@@ -14,6 +14,7 @@
 //! | `rcb` | root caused by: the human at the root of the tree |
 //! | `org` | the organization the task runs in, `"<iss>#<org>"` |
 //! | `ahs`, `aha` | the args hash (`canonical`) and how it was computed |
+//! | `aid`, `ach`, `anm` | the action that ran: its id here, its hash (the same function on any instance), its name when assigned |
 
 use serde_json::{json, Map, Value};
 use sqlx::PgConnection;
@@ -103,8 +104,17 @@ pub async fn mint_token_for_task(
     task: &MintTask<'_>,
     ctx: &CallerContext,
 ) -> Result<Option<String>, MintError> {
-    let (needs_token, audience): (bool, Option<Value>) = sqlx::query_as(
-        "SELECT needs_token, provenance_audience FROM facade_implementation WHERE id = $1",
+    let (needs_token, audience, action_id, action_hash, action_name): (
+        bool,
+        Option<Value>,
+        i64,
+        String,
+        String,
+    ) = sqlx::query_as(
+        "SELECT i.needs_token, i.provenance_audience, a.id, a.hash, a.name
+           FROM facade_implementation i
+           JOIN facade_action a ON a.id = i.action_id
+          WHERE i.id = $1",
     )
     .bind(task.implementation_id)
     .fetch_one(&mut *conn)
@@ -181,6 +191,9 @@ pub async fn mint_token_for_task(
         "org": ctx.organization_identifier,
         "ahs": canonical::args_hash(task.args),
         "aha": canonical::algorithm(),
+        "aid": action_id.to_string(),
+        "ach": action_hash,
+        "anm": action_name,
     });
     let header = json!({"alg": keys::ALGORITHM, "kid": key.kid(), "typ": "JWT"});
     Ok(Some(key.sign_jwt(&header, &claims)))

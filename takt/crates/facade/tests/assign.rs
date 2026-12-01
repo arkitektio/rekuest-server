@@ -178,12 +178,13 @@ struct Row {
     caller_id: Option<i64>,
     args_hash: Option<String>,
     revision: i64,
+    action_id: i64,
 }
 
 async fn row(ctx: &Context, task: i64) -> Row {
     sqlx::query_as(
         "SELECT latest_event_kind, latest_instruct_kind, is_done, dispatched_at, dispatch_attempts,
-                interrupt_at, root_id, parent_step, caller_id, args_hash, revision
+                interrupt_at, root_id, parent_step, caller_id, args_hash, revision, action_id
            FROM facade_task WHERE id = $1",
     )
     .bind(task)
@@ -473,6 +474,10 @@ async fn an_assign_is_persisted_dispatched_once_and_deduped() {
     assert_eq!(claims["rtk"], first.task.to_string());
     assert_eq!(claims["aud"], json!(["mikro"]));
     assert_eq!(claims["ahs"], json!(task.args_hash));
+    // The action that ran, so a service can say which function made what without asking.
+    assert_eq!(claims["aid"], task.action_id.to_string());
+    assert!(claims["ach"].as_str().is_some_and(|hash| !hash.is_empty()));
+    assert!(claims["anm"].as_str().is_some_and(|name| !name.is_empty()));
     assert_eq!(
         assign["assigner"], principal.user_sub,
         "a root's assigner is its caller"
