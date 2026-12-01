@@ -7,12 +7,12 @@
 //! states and the actions the tree names are the ones registered with it.
 //!
 //! The walk's scoping is the checker's (`blok::check`): a path whose root is a name in scope (an
-//! `into` name, a `<local>`, a `foreach`'s `let` or `index`) reads that name, not the agent.
+//! `into` name, a `<local>`, a `<let>`, a `foreach`'s `let` or `index`) reads that name, not the agent.
 
 use std::collections::{BTreeSet, HashSet};
 
 use super::check::{action_key_for, foreach_index, foreach_let, into_sites, FOREACH_ITEMS_PROP};
-use super::declared::{local_declared, local_like};
+use super::declared::{let_name, let_value, local_declared, local_like, LET_COMPONENT};
 use super::expr::s;
 use super::vocabulary::{vocabulary, Finding};
 use crate::inputs::{
@@ -109,13 +109,19 @@ impl SelfReads {
             self.walk_prop(prop, prop_scope);
         }
         let children = node.children.as_deref().unwrap_or_default();
+        // Locals and lets in order: a let reads what is declared above it, never below.
         for child in children {
             if let Some(name) = local_declared(child) {
                 self.bind_local(child);
                 inner.insert(name.to_owned());
+            } else if let Some(name) = let_name(child) {
+                if let Some(value) = let_value(child) {
+                    self.walk_prop(value, &inner);
+                }
+                inner.insert(name.to_owned());
             }
         }
-        for child in children {
+        for child in children.iter().filter(|c| c.component != LET_COMPONENT) {
             self.walk_node(child, &inner);
         }
     }

@@ -27,7 +27,14 @@ from rekuest_core.inputs.models import (
     ComponentPropInputModel,
     UtilCallInputModel,
 )
-from rekuest_core.vocabulary.declared import LOCAL_COMPONENT, LOGO_COMPONENT, NAME_PROP
+from rekuest_core.vocabulary.declared import (
+    LET_COMPONENT,
+    LOCAL_COMPONENT,
+    LOGO_COMPONENT,
+    NAME_PROP,
+    let_name,
+    let_value,
+)
 from rekuest_core.vocabulary.vocabulary import load_vocabulary
 
 FOREACH_COMPONENT = "foreach"
@@ -221,6 +228,14 @@ class TreeVisitor(Protocol[Binding]):
         subtree; ``scope`` is what is in scope where it is declared."""
         ...
 
+    def bind_value(
+        self, name: str, node: ComponentNodeInputModel, scope: Mapping[str, Binding]
+    ) -> Binding:  # pragma: no cover - protocol
+        """What a ``<let>`` named ``name`` (the node ``node``) is bound to in its parent's
+        subtree; ``scope`` is what is in scope where it is declared (its value was walked in
+        it)."""
+        ...
+
 
 def walk_tree(node: ComponentNodeInputModel, visitor: TreeVisitor[Binding]) -> None:
     """Walk ``node`` with ``visitor``: every node, then every value of its props, in scope."""
@@ -267,14 +282,23 @@ def _walk_node(
         and ancestors[-1].component == SUSPENSE_COMPONENT
     )
     children = node.children or ()
+    # Locals and lets in order: a let reads what is declared above it, never below.
     for child in children:
         name = local_declared(child)
         if name is not None:
             inner[name] = visitor.bind_local(name, child, dict(inner))
+            continue
+        named = let_name(child)
+        if named is not None:
+            value = let_value(child)
+            if value is not None:
+                _walk_prop(child, value, visitor, dict(inner), in_slot)
+            inner[named] = visitor.bind_value(named, child, dict(inner))
     for child in children:
         # A blok's own <logo> draws nothing in it and reads nothing: it is checked as a logo
-        # blok of its own (`blok_logo_tree`), never as part of the blok it stands for.
-        if child.component == LOGO_COMPONENT:
+        # blok of its own (`blok_logo_tree`), never as part of the blok it stands for. A
+        # let's value was walked where it is declared.
+        if child.component in (LOGO_COMPONENT, LET_COMPONENT):
             continue
         _walk_node(child, visitor, inner, (*ancestors, node), in_slot)
 

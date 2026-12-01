@@ -267,7 +267,7 @@ fn text_is_stored_as_nodes_and_no_component_is_looked_up() {
 
 #[test]
 fn a_parse_error_says_where_in_code_points() {
-    let error = parse_bsx_default("<Card>\n  <Text>é {a +}</Text>\n</Card>").unwrap_err();
+    let error = parse_bsx_default("<Card>\n  <Text>é {a ** 1}</Text>\n</Card>").unwrap_err();
     assert_eq!(
         (error.code.as_str(), error.line, error.column),
         ("expr.arithmetic", Some(2), Some(14)),

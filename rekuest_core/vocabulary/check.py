@@ -67,6 +67,7 @@ from rekuest_core.inputs.models import (
 )
 from rekuest_core.vocabulary.declared import (
     DEPENDENCIES_COMPONENT,
+    LET_COMPONENT,
     LIKE_PROP,
     LOCAL_COMPONENT,
     LOGO_COMPONENT,
@@ -91,6 +92,8 @@ from rekuest_core.vocabulary.declared import (
     field_path_problem,
     header_problem,
     iter_with_parents,
+    let_name,
+    let_problem,
     local_name,
     local_problem,
     operation_keyword,
@@ -595,6 +598,9 @@ class _Checker:
                     component="var",
                     problem="belongs inside a <query> or <subscription>",
                 )
+            if node.component == LET_COMPONENT:
+                self.check_let(node, ancestors)
+                continue
             if node.component != LOCAL_COMPONENT:
                 continue
             name = local_name(node) or "?"
@@ -626,7 +632,11 @@ class _Checker:
             siblings = parent.children or []
             before = siblings[: siblings.index(node)]
             other = next(
-                (sibling for sibling in before if sibling.component != LOCAL_COMPONENT),
+                (
+                    sibling
+                    for sibling in before
+                    if sibling.component not in (LOCAL_COMPONENT, LET_COMPONENT)
+                ),
                 None,
             )
             if other is not None:
@@ -1577,6 +1587,75 @@ class _Checker:
         if resolved is None:
             return open_match(name)
         return LocalBinding(node=node.id, name=name, local=resolved.local)
+
+    def check_let(
+        self,
+        node: ComponentNodeInputModel,
+        ancestors: tuple[ComponentNodeInputModel, ...],
+    ) -> None:
+        """A ``<let>``'s own attributes and where it stands, as a ``<local>``'s. (Whether its
+        parent takes children is its catalog's to say.)"""
+        problem = let_problem(node)
+        if problem is not None:
+            self.findings.append(problem)
+            return
+        name = let_name(node) or "?"
+        parent = ancestors[-1] if ancestors else None
+        if parent is None:
+            self.add(
+                "let.position",
+                node.id,
+                name=name,
+                problem="is a blok's root; a blok is a <Blok>",
+            )
+            return
+        siblings = parent.children or []
+        before = siblings[: siblings.index(node)]
+        other = next(
+            (
+                sibling
+                for sibling in before
+                if sibling.component not in (LOCAL_COMPONENT, LET_COMPONENT)
+            ),
+            None,
+        )
+        if other is not None:
+            shown = "text" if other.component == TEXT_NODE else f"<{other.component}>"
+            self.add(
+                "let.position",
+                node.id,
+                name=name,
+                problem=f"comes after {shown} ({other.id}); lets come first among their parent's children, with the locals",
+            )
+        if parent.component in (
+            QUERY_COMPONENT,
+            SUBSCRIPTION_COMPONENT,
+            LOCAL_COMPONENT,
+            LET_COMPONENT,
+            VAR_COMPONENT,
+        ):
+            self.add(
+                "let.position",
+                node.id,
+                name=name,
+                problem=f"is inside <{parent.component}>, which declares, and draws nothing",
+            )
+
+    def bind_value(
+        self, name: str, node: ComponentNodeInputModel, scope: Mapping[str, Binding]
+    ) -> Binding:
+        if name in self.vocabulary.reserved:
+            self.add("roots.reserved", node.id, name=name)
+        elif name in scope:
+            self.add(
+                "roots.shadow",
+                node.id,
+                name=name,
+                first=_binding_what(name, scope[name], self.into),
+                second=f"the let {node.id}",
+            )
+        # Its shape is the expression's: open, every path below it read as written.
+        return open_match(name)
 
     def bind_into(self, name: str, call: AgentProbeInputModel) -> Binding:
         dependency = self.dependencies.get(call.dependency)

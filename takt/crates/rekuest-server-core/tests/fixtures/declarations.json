@@ -18718,7 +18718,7 @@
     }
    ]
   },
-  "error": "Text[0]: open reads 'open', which is no root, local, loop variable or record of this blok. [roots.unknown]",
+  "error": "Text[0]: open reads 'open', which is no root, local, let, loop variable or record of this blok. [roots.unknown]",
   "error_type": "value_error"
  },
  "blok with a catalog badly spelled": {
@@ -20828,7 +20828,7 @@
     }
    ]
   },
-  "error": "Text[0]: now reads 'now', which is no root, local, loop variable or record of this blok. [roots.unknown]",
+  "error": "Text[0]: now reads 'now', which is no root, local, let, loop variable or record of this blok. [roots.unknown]",
   "error_type": "value_error"
  },
  "blok reading then": {
@@ -22789,7 +22789,7 @@
     }
    ]
   },
-  "error": "t: stage.position reads 'stage', which is no root, local, loop variable or record of this blok. [roots.unknown]",
+  "error": "t: stage.position reads 'stage', which is no root, local, let, loop variable or record of this blok. [roots.unknown]",
   "error_type": "value_error"
  },
  "action blok reading an undeclared arg": {

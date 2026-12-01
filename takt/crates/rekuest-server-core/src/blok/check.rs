@@ -30,9 +30,10 @@ use serde_json::Value;
 
 use super::declared::{
     blok_header, blok_logo_tree, content, declaration_problem, declared_dependencies,
-    declared_queries, declared_subscriptions, header_problem, iter_with_parents, local_declared,
-    local_name, local_problem, BlokHeader, DeclaredDependencies, DEPENDENCIES_COMPONENT, KEY_PROP,
-    LIKE_PROP, LOCAL_COMPONENT, LOGO_COMPONENT, NAME_PROP, QUERY_COMPONENT, SUBSCRIPTION_COMPONENT,
+    declared_queries, declared_subscriptions, header_problem, iter_with_parents, let_name,
+    let_problem, let_value, local_declared, local_name, local_problem, BlokHeader,
+    DeclaredDependencies, DEPENDENCIES_COMPONENT, KEY_PROP, LET_COMPONENT, LIKE_PROP,
+    LOCAL_COMPONENT, LOGO_COMPONENT, NAME_PROP, QUERY_COMPONENT, SUBSCRIPTION_COMPONENT,
     VAR_COMPONENT,
 };
 use super::expr::{s, AGENTS_ROOT, PICK_VERB, REFERENCE_SEPARATOR};
@@ -1094,6 +1095,68 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// A `<let>`'s own attributes and where it stands, as a `<local>`'s.
+    fn check_let(
+        &mut self,
+        node: &ComponentNodeInputModel,
+        ancestors: &[&ComponentNodeInputModel],
+    ) {
+        if let Some(problem) = let_problem(node) {
+            self.findings.push(problem);
+            return;
+        }
+        let name = let_name(node).unwrap_or("?").to_owned();
+        let Some(parent) = ancestors.last() else {
+            let fields = [
+                ("name", s(name)),
+                ("problem", s("is a blok's root; a blok is a <Blok>")),
+            ];
+            self.add("let.position", Some(&node.id), &fields);
+            return;
+        };
+        let siblings = parent.children.as_deref().unwrap_or_default();
+        let other = siblings
+            .iter()
+            .take_while(|sibling| !std::ptr::eq(*sibling, node))
+            .find(|sibling| !is_local_or_let(sibling));
+        if let Some(other) = other {
+            let shown = if other.component == TEXT_NODE {
+                "text".to_owned()
+            } else {
+                format!("<{}>", other.component)
+            };
+            let problem = format!(
+                "comes after {shown} ({}); lets come first among their parent's children, with the locals",
+                other.id
+            );
+            self.add(
+                "let.position",
+                Some(&node.id),
+                &[("name", s(name.clone())), ("problem", s(problem))],
+            );
+        }
+        if [
+            QUERY_COMPONENT,
+            SUBSCRIPTION_COMPONENT,
+            LOCAL_COMPONENT,
+            LET_COMPONENT,
+            VAR_COMPONENT,
+        ]
+        .contains(&parent.component.as_str())
+        {
+            let problem = format!(
+                "is inside <{}>, which declares, and draws nothing",
+                parent.component
+            );
+            self.add(
+                "let.position",
+                Some(&node.id),
+                &[("name", s(name)), ("problem", s(problem))],
+            );
+        }
+        // Whether the parent takes children at all is its catalog's to say: none is read here.
+    }
+
     /// Each `<local>` reads, comes first among its parent's children, inside an element that
     /// takes children, in a kind that has locals; a persisted one inside a keyless foreach is a
     /// warning.
@@ -1110,6 +1173,10 @@ impl<'a> Checker<'a> {
                     ("problem", s("belongs inside a <query> or <subscription>")),
                 ];
                 self.add("query.declaration", Some(&node.id), &fields);
+            }
+            if node.component == LET_COMPONENT {
+                self.check_let(node, &ancestors);
+                continue;
             }
             if node.component != LOCAL_COMPONENT {
                 continue;
@@ -1142,7 +1209,7 @@ impl<'a> Checker<'a> {
             let other = siblings
                 .iter()
                 .take_while(|sibling| !std::ptr::eq(*sibling, node))
-                .find(|sibling| sibling.component != LOCAL_COMPONENT);
+                .find(|sibling| !is_local_or_let(sibling));
             if let Some(other) = other {
                 let shown = if other.component == TEXT_NODE {
                     "text".to_owned()
@@ -1484,17 +1551,26 @@ impl<'a> Checker<'a> {
                     .last()
                     .is_some_and(|a| a.component == SUSPENSE_COMPONENT));
         let children = node.children.as_deref().unwrap_or_default();
+        // Locals and lets in order: a let reads what is declared above it, never below.
         for child in children {
             if let Some(name) = local_declared(child) {
                 let bound = self.bind_local(name, child, &inner);
+                inner.insert(name.to_owned(), bound);
+            } else if let Some(name) = let_name(child) {
+                if let Some(value) = let_value(child) {
+                    let declared = inner.clone();
+                    self.walk_prop(child, value, &declared, in_slot);
+                }
+                let bound = self.bind_value(name, child, &inner);
                 inner.insert(name.to_owned(), bound);
             }
         }
         ancestors.push(node);
         for child in children {
             // A blok's own <logo> draws nothing in it and reads nothing: it is checked as a logo
-            // blok of its own (`blok_logo_tree`), never as part of the blok it stands for.
-            if child.component == LOGO_COMPONENT {
+            // blok of its own (`blok_logo_tree`), never as part of the blok it stands for. A
+            // let's value was walked where it is declared.
+            if child.component == LOGO_COMPONENT || child.component == LET_COMPONENT {
                 continue;
             }
             self.walk_node(child, &inner, ancestors, in_slot);
@@ -2252,6 +2328,23 @@ impl<'a> Checker<'a> {
             },
             None => Bound::Shape(Shape::open(Some(name))),
         }
+    }
+
+    /// What a `<let>` named `name` (the node `node`) is bound to in its parent's subtree;
+    /// `scope` is what is in scope where it is declared (its value was walked in it).
+    fn bind_value(&mut self, name: &str, node: &ComponentNodeInputModel, scope: &Scope) -> Bound {
+        if self.vocabulary.is_reserved(name) {
+            self.add("roots.reserved", Some(&node.id), &[("name", s(name))]);
+        } else if let Some(bound) = scope.get(name) {
+            let fields = [
+                ("name", s(name)),
+                ("first", s(self.binding_what(name, bound))),
+                ("second", s(format!("the let {}", node.id))),
+            ];
+            self.add("roots.shadow", Some(&node.id), &fields);
+        }
+        // Its shape is the expression's: open, every path below it read as written.
+        Bound::Shape(Shape::open(Some(name)))
     }
 
     /// What a name in scope is, for a message.
@@ -3028,4 +3121,9 @@ pub fn unportable_class(token: &str, vocabulary: &Vocabulary) -> Option<String> 
         .iter()
         .find(|prefix| utility == prefix.as_str() || utility.starts_with(&format!("{prefix}-")))
         .map(|prefix| format!("the {prefix} utility"))
+}
+
+/// Whether `node` is a `<local>` or a `<let>`: what may come before a local or a let.
+fn is_local_or_let(node: &ComponentNodeInputModel) -> bool {
+    node.component == LOCAL_COMPONENT || node.component == LET_COMPONENT
 }

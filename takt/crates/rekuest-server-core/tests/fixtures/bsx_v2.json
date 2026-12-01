@@ -1,6 +1,6 @@
 {
  "vocab": 2,
- "minor": 9,
+ "minor": 10,
  "catalogs": {
   "base": "https://arkitekt.live/catalogs/base/v4",
   "bundled": {
@@ -121,6 +121,257 @@
     ]
    },
    "printed": "<Card id=\"ot2-monitor\">\n  <Button />\n</Card>"
+  },
+  {
+   "name": "arithmetic",
+   "source": "<Text text={a + b * 2 - c % 3} />",
+   "tree": {
+    "id": "Text[0]",
+    "component": "Text",
+    "props": [
+     {
+      "key": "text",
+      "util_call": {
+       "operation": "math.sub",
+       "arguments": [
+        {
+         "key": "a",
+         "util_call": {
+          "operation": "math.add",
+          "arguments": [
+           {
+            "key": "a",
+            "value_path": "a"
+           },
+           {
+            "key": "b",
+            "util_call": {
+             "operation": "math.mul",
+             "arguments": [
+              {
+               "key": "a",
+               "value_path": "b"
+              },
+              {
+               "key": "b",
+               "value_literal": 2
+              }
+             ]
+            }
+           }
+          ]
+         }
+        },
+        {
+         "key": "b",
+         "util_call": {
+          "operation": "math.mod",
+          "arguments": [
+           {
+            "key": "a",
+            "value_path": "c"
+           },
+           {
+            "key": "b",
+            "value_literal": 3
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Text text={a + b * 2 - c % 3} />"
+  },
+  {
+   "name": "arithmetic is left-associative",
+   "source": "<Text text={a - b - c} />",
+   "tree": {
+    "id": "Text[0]",
+    "component": "Text",
+    "props": [
+     {
+      "key": "text",
+      "util_call": {
+       "operation": "math.sub",
+       "arguments": [
+        {
+         "key": "a",
+         "util_call": {
+          "operation": "math.sub",
+          "arguments": [
+           {
+            "key": "a",
+            "value_path": "a"
+           },
+           {
+            "key": "b",
+            "value_path": "b"
+           }
+          ]
+         }
+        },
+        {
+         "key": "b",
+         "value_path": "c"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Text text={a - b - c} />"
+  },
+  {
+   "name": "arithmetic binds tighter than a comparison",
+   "source": "<Badge when={a + 1 > b * 2} />",
+   "tree": {
+    "id": "Badge[0]",
+    "component": "Badge",
+    "props": [
+     {
+      "key": "when",
+      "util_call": {
+       "operation": "cmp.gt",
+       "arguments": [
+        {
+         "key": "a",
+         "util_call": {
+          "operation": "math.add",
+          "arguments": [
+           {
+            "key": "a",
+            "value_path": "a"
+           },
+           {
+            "key": "b",
+            "value_literal": 1
+           }
+          ]
+         }
+        },
+        {
+         "key": "b",
+         "util_call": {
+          "operation": "math.mul",
+          "arguments": [
+           {
+            "key": "a",
+            "value_path": "b"
+           },
+           {
+            "key": "b",
+            "value_literal": 2
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Badge when={a + 1 > b * 2} />"
+  },
+  {
+   "name": "negating a path",
+   "source": "<Text text={-a} />",
+   "tree": {
+    "id": "Text[0]",
+    "component": "Text",
+    "props": [
+     {
+      "key": "text",
+      "util_call": {
+       "operation": "math.neg",
+       "arguments": [
+        {
+         "key": "a",
+         "value_path": "a"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Text text={-a} />"
+  },
+  {
+   "name": "a negated number stays a literal",
+   "source": "<Text text={-5} />",
+   "tree": {
+    "id": "Text[0]",
+    "component": "Text",
+    "props": [
+     {
+      "key": "text",
+      "static_value": -5
+     }
+    ]
+   },
+   "printed": "<Text text={-5} />"
+  },
+  {
+   "name": "a let",
+   "source": "<Blok kind=\"agent\" context=\"panel\">\n  <let name=\"total\" value={a + b} />\n  <Text text={total} />\n</Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "total",
+        "declares_value": "total"
+       },
+       {
+        "key": "value",
+        "util_call": {
+         "operation": "math.add",
+         "arguments": [
+          {
+           "key": "a",
+           "value_path": "a"
+          },
+          {
+           "key": "b",
+           "value_path": "b"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Text[0]",
+      "component": "Text",
+      "props": [
+       {
+        "key": "text",
+        "dynamic_value": {
+         "path": "total"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "printed": "<Blok kind=\"agent\" context=\"panel\">\n  <let name=\"total\" value={a + b} />\n  <Text text={total} />\n</Blok>"
   },
   {
    "name": "ids by name and occurrence",
@@ -3116,7 +3367,7 @@
      }
     ]
    },
-   "printed": "<foreach items={self.names} let=\"n\" index=\"i\">\n  <Text>{math.add(i, 1)}</Text>\n</foreach>"
+   "printed": "<foreach items={self.names} let=\"n\" index=\"i\">\n  <Text>{i + 1}</Text>\n</foreach>"
   },
   {
    "name": "coalesce",
@@ -3744,8 +3995,8 @@
    }
   },
   {
-   "name": "arithmetic",
-   "source": "<Text text={a + 1} />",
+   "name": "a power",
+   "source": "<Text text={a ** 2} />",
    "error": {
     "code": "expr.arithmetic",
     "line": 1,
@@ -3753,12 +4004,30 @@
    }
   },
   {
-   "name": "negating a path",
-   "source": "<Text text={-a} />",
+   "name": "a let of a task call",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"r\" value={self.go()} /></Blok>",
    "error": {
-    "code": "expr.arithmetic",
+    "code": "let.value",
     "line": 1,
-    "column": 13
+    "column": 57
+   }
+  },
+  {
+   "name": "a let of a named task call",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"r\" value={self.go() into run} /></Blok>",
+   "error": {
+    "code": "let.value",
+    "line": 1,
+    "column": 67
+   }
+  },
+  {
+   "name": "a let named by no identifier",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"a b\" value={1} /></Blok>",
+   "error": {
+    "code": "let.attribute",
+    "line": 1,
+    "column": 41
    }
   },
   {
@@ -22619,6 +22888,785 @@
      }
     },
     "codes": []
+   }
+  },
+  {
+   "name": "val.ref, a let of it and a query's object are structures",
+   "source": "<Blok kind=\"agent\" context=\"panel\" catalog=\"https://arkitekt.live/catalogs/orkestrator/v1\"><query name=\"runs\" service=\"mikro\" document='query R($path: ID!) { scenes(filters: {showsDerivedFromAnnotation: $path}) { id } }'><var key=\"path\" value={args.path} /></query><foreach items={queries.runs.value.scenes} let=\"found\" key={found.id}><let name=\"ref\" value={val.ref(found.id, \"@mikro/scene\")} /><StructureDisplay value={ref} /><StructureDisplay value={val.ref(found.id, \"@mikro/scene\")} /><StructureDisplay value={found} /></foreach></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     },
+     {
+      "key": "catalog",
+      "static_value": "https://arkitekt.live/catalogs/orkestrator/v1"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/query[0]",
+      "component": "query",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "runs"
+       },
+       {
+        "key": "service",
+        "static_value": "mikro"
+       },
+       {
+        "key": "document",
+        "static_value": "query R($path: ID!) { scenes(filters: {showsDerivedFromAnnotation: $path}) { id } }"
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/query[0]/var[0]",
+        "component": "var",
+        "props": [
+         {
+          "key": "key",
+          "static_value": "path"
+         },
+         {
+          "key": "value",
+          "dynamic_value": {
+           "path": "args.path"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/foreach[0]",
+      "component": "foreach",
+      "props": [
+       {
+        "key": "items",
+        "dynamic_value": {
+         "path": "queries.runs.value.scenes"
+        }
+       },
+       {
+        "key": "let",
+        "static_value": "found",
+        "declares_value": "found"
+       },
+       {
+        "key": "key",
+        "dynamic_value": {
+         "path": "found.id"
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/foreach[0]/let[0]",
+        "component": "let",
+        "props": [
+         {
+          "key": "name",
+          "static_value": "ref",
+          "declares_value": "ref"
+         },
+         {
+          "key": "value",
+          "util_call": {
+           "operation": "val.ref",
+           "arguments": [
+            {
+             "key": "object",
+             "value_path": "found.id"
+            },
+            {
+             "key": "identifier",
+             "value_literal": "@mikro/scene"
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "Blok[0]/foreach[0]/StructureDisplay[0]",
+        "component": "StructureDisplay",
+        "props": [
+         {
+          "key": "value",
+          "dynamic_value": {
+           "path": "ref"
+          }
+         }
+        ]
+       },
+       {
+        "id": "Blok[0]/foreach[0]/StructureDisplay[1]",
+        "component": "StructureDisplay",
+        "props": [
+         {
+          "key": "value",
+          "util_call": {
+           "operation": "val.ref",
+           "arguments": [
+            {
+             "key": "object",
+             "value_path": "found.id"
+            },
+            {
+             "key": "identifier",
+             "value_literal": "@mikro/scene"
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "Blok[0]/foreach[0]/StructureDisplay[2]",
+        "component": "StructureDisplay",
+        "props": [
+         {
+          "key": "value",
+          "dynamic_value": {
+           "path": "found"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": [
+     "path"
+    ],
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "a let is read like a local",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"t\" value={args.a * 2} /><Text text={t} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "t",
+        "declares_value": "t"
+       },
+       {
+        "key": "value",
+        "util_call": {
+         "operation": "math.mul",
+         "arguments": [
+          {
+           "key": "a",
+           "value_path": "args.a"
+          },
+          {
+           "key": "b",
+           "value_literal": 2
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Text[0]",
+      "component": "Text",
+      "props": [
+       {
+        "key": "text",
+        "dynamic_value": {
+         "path": "t"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": [
+     "a"
+    ],
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "a let reads the lets above it",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"a\" value={1} /><let name=\"b\" value={a * 2} /><Text text={b} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "a",
+        "declares_value": "a"
+       },
+       {
+        "key": "value",
+        "static_value": 1
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/let[1]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "b",
+        "declares_value": "b"
+       },
+       {
+        "key": "value",
+        "util_call": {
+         "operation": "math.mul",
+         "arguments": [
+          {
+           "key": "a",
+           "value_path": "a"
+          },
+          {
+           "key": "b",
+           "value_literal": 2
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Text[0]",
+      "component": "Text",
+      "props": [
+       {
+        "key": "text",
+        "dynamic_value": {
+         "path": "b"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "a let reads only what is above it",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"b\" value={a * 2} /><let name=\"a\" value={1} /><Text text={b} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "b",
+        "declares_value": "b"
+       },
+       {
+        "key": "value",
+        "util_call": {
+         "operation": "math.mul",
+         "arguments": [
+          {
+           "key": "a",
+           "value_path": "a"
+          },
+          {
+           "key": "b",
+           "value_literal": 2
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/let[1]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "a",
+        "declares_value": "a"
+       },
+       {
+        "key": "value",
+        "static_value": 1
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Text[0]",
+      "component": "Text",
+      "props": [
+       {
+        "key": "text",
+        "dynamic_value": {
+         "path": "b"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "roots.unknown"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "roots.unknown"
+    ]
+   }
+  },
+  {
+   "name": "a let is read only",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"a\" value={1} /><Slider bind={a} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "a",
+        "declares_value": "a"
+       },
+       {
+        "key": "value",
+        "static_value": 1
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Slider[0]",
+      "component": "Slider",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "a"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "local.unknown"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "local.unknown"
+    ]
+   }
+  },
+  {
+   "name": "a let comes first among its siblings",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><Card><Text /><let name=\"a\" value={1} /></Card></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/Card[0]",
+      "component": "Card",
+      "children": [
+       {
+        "id": "Blok[0]/Card[0]/Text[0]",
+        "component": "Text"
+       },
+       {
+        "id": "Blok[0]/Card[0]/let[0]",
+        "component": "let",
+        "props": [
+         {
+          "key": "name",
+          "static_value": "a",
+          "declares_value": "a"
+         },
+         {
+          "key": "value",
+          "static_value": 1
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "let.position"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "let.position"
+    ]
+   }
+  },
+  {
+   "name": "a let shadowing a local",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"a\" default={1} /><let name=\"a\" value={2} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "a",
+        "declares_value": "a"
+       },
+       {
+        "key": "default",
+        "static_value": 1
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "a",
+        "declares_value": "a"
+       },
+       {
+        "key": "value",
+        "static_value": 2
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "a",
+      "nullable": false,
+      "default": 1,
+      "kind": "INT",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "roots.shadow"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "a",
+       "nullable": false,
+       "default": 1,
+       "kind": "INT",
+       "persist": false
+      }
+     }
+    },
+    "codes": [
+     "roots.shadow"
+    ]
+   }
+  },
+  {
+   "name": "a let without a value",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"a\" /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "a",
+        "declares_value": "a"
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "let.attribute"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "let.attribute"
+    ]
+   }
+  },
+  {
+   "name": "a let under a reserved name",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><let name=\"logic\" value={1} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/let[0]",
+      "component": "let",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "logic",
+        "declares_value": "logic"
+       },
+       {
+        "key": "value",
+        "static_value": 1
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "roots.reserved"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "roots.reserved"
+    ]
    }
   },
   {

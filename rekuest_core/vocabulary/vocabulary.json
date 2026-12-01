@@ -1,6 +1,6 @@
 {
  "vocab": 2,
- "minor": 9,
+ "minor": 10,
  "description": "The blok language, version 2: what a blok may read, call and store. The spec's parser, the server (rekuest_core, takt) and the renderer (orkestrator) load this file or are generated from it. The design is the blok-vocab-v2 proposal of 2026-10-25. Three layers, each versioned on its own: this language (vocab, and minor for what it gained since); the base catalog, everything every renderer draws; and the app catalogs that extend it with what one frontend draws beyond (see catalogs). A server holds a blok to the language alone, never to a catalog: whoever draws a blok checks it against the catalog it has, and an author's tooling checks it when asked.",
  "roots": {
   "data": {
@@ -96,6 +96,7 @@
   "declarations": {
    "description": "What a blok owns, declared in its tree. Each is stored as a node of its own and draws nothing.",
    "local": "<local name=\"x\" default={...} persist kind=... />: a local (see locals). It comes before every other child of its parent and is in scope in its parent's subtree only; inside a foreach there is one per item. Every attribute but name is a literal: a port field (kind, identifier, nullable, choices, children, label, description, default, ...), persist, or like=\"self.<action>.<arg>\" / like=\"deps.<key>.<action>.<arg>\" (the port of that argument, resolved where the blok is mounted; a custom blok writes like=\"agents.<key>.<action>.<arg>\").",
+   "let": "<let name=\"x\" value={...} />: a name for an expression's value, read bare like a local (x, x.field) and recomputed as what it reads changes. It is read-only: no control binds it. Placed as a local is, first among its parent's children with the locals, in scope in its parent's subtree; it reads the locals and the lets above it. Its value is any expression but a callback (no task call, no effect).",
    "query": "<query name=\"x\" service=\"mikro\" document=\"query (...) {...}\" poll={5} more=\"items\"><var key=\"k\" value={...} /></query>: a declared read, queries.<name>. A child of <Blok>, before its content.",
    "subscription": "<subscription name=\"x\" service=\"mikro\" document=\"subscription (...) {...}\" keep={10} history=\"q\"><var key=\"k\" value={...} /></subscription>: a declared stream, subscriptions.<name>. A child of <Blok>, before its content.",
    "dependencies": "<dependencies key=\"cells\" like=\"self.<action>\" />: the dependencies of one of the app's own actions, for an agent blok to read, call and hand to a run of it. A custom blok declares those of an action of an agent it is bound to: like=\"agents.<name>.<action>\" (stored deps.<name>.<action>). Each is read through the key, bare: cells.<dependency>.<state>.<field>, cells.<dependency>.<action>(...), cells.<dependency>.connected (stored as the blok's dependency deps.cells__<dependency>). cells.options.<dependency> lists the agents that fit one ({id, name, connected, picked}) and cells.pick(<dependency>: <agent id>) binds it; <deppicker key=\"cells.<dependency>\" /> is the ready-made picker. Which agent each is bound to is the viewer's own choice, kept on their device and never on a server; until they choose it is seeded once, with the agent the latest run of the action had, else the only one that fits. A child of <Blok>, after its locals and before what reads through it; an agent blok only. An action whose dependency is called options or pick cannot be read through one.",
@@ -322,6 +323,7 @@
   "val.to_bool": {"params": [["value", "ANY"]], "returns": "BOOL", "description": "JavaScript truthiness.", "null": "false"},
   "val.status": {"params": [["value", "ANY"]], "returns": "STRING", "sees_status": true, "description": "pending|ready|stale|failed.", "null": "'ready'"},
   "val.is_pending": {"params": [["value", "ANY"]], "returns": "BOOL", "sees_status": true, "null": "false"},
+  "val.ref": {"params": [["object", "ANY"], ["identifier", "STRING"]], "returns": "DICT", "description": "A structure reference: {object, __identifier}, the id as a string. For a prop or an argument that takes a structure, e.g. value={val.ref(scene.id, \"@mikro/scene\")}.", "null": "null when object or identifier is null or empty"},
   "val.is_ready": {"params": [["value", "ANY"]], "returns": "BOOL", "sees_status": true, "description": "ready or stale.", "null": "true"},
   "fmt.number": {"params": [["value", "FLOAT"], ["digits", "INT", false]], "returns": "STRING", "description": "In the viewer's locale.", "null": "empty string"},
   "fmt.percent": {"params": [["value", "FLOAT"], ["digits", "INT", false]], "returns": "STRING", "description": "0.42 -> 42%.", "null": "empty string"},
@@ -356,8 +358,9 @@
   "description": "Operators desugar to stored calls; there is no operator in the stored tree.",
   "==": "cmp.eq", "!=": "cmp.ne", ">": "cmp.gt", ">=": "cmp.gte", "<": "cmp.lt", "<=": "cmp.lte",
   "&&": "logic.all", "||": "logic.any", "!": "logic.negate", "?:": "logic.choose", "??": "logic.coalesce",
-  "precedence": ["?:", "??", "||", "&&", "== !=", "> >= < <=", "!"],
-  "notes": "a && b && c is one logic.all over [a, b, c] (likewise || and ??: a ?? b ?? c is one logic.coalesce over [a, b, c]); a parenthesized group stays one operand ((a ?? b) ?? c nests). ?? binds looser than || and && and may be mixed with them unparenthesized (a || b ?? c is (a || b) ?? c), tighter than ?: (a ?? b ? c : d is (a ?? b) ? c : d). Comparisons do not chain; arithmetic (+ - * / %), subscripts (a[0]), optional chaining (?.), lambdas (=>), assignment (=) and sequences (;) are refused."
+  "+": "math.add", "-": "math.sub", "*": "math.mul", "/": "math.div", "%": "math.mod", "unary -": "math.neg",
+  "precedence": ["?:", "??", "||", "&&", "== !=", "> >= < <=", "+ -", "* / %", "! unary -"],
+  "notes": "a && b && c is one logic.all over [a, b, c] (likewise || and ??: a ?? b ?? c is one logic.coalesce over [a, b, c]); a parenthesized group stays one operand ((a ?? b) ?? c nests). ?? binds looser than || and && and may be mixed with them unparenthesized (a || b ?? c is (a || b) ?? c), tighter than ?: (a ?? b ? c : d is (a ?? b) ? c : d). Comparisons do not chain. + - * / % are left-associative (a - b - c is (a - b) - c) and call math.add, math.sub, math.mul, math.div and math.mod with a and b; -x of anything but a number literal is math.neg (-1 stays the literal). ** (call math.pow), subscripts (a[0]), optional chaining (?.), lambdas (=>), assignment (=) and sequences (;) are refused."
  },
  "calls": {
   "description": "What a prop or an argument may hold besides a literal, a path or a util call.",
@@ -483,7 +486,7 @@
   "callback.not_callback": {"level": "error", "message": "{key} of <{component}> is not a callback prop, so it cannot hold {what}.", "hint": "Use a callback prop of <{component}> (the catalog types them CALLBACK), or compute {key} without a call."},
   "callback.unbound": {"level": "error", "message": "{key} of <{component}> is a callback prop: it holds one task call or one effect (queries.<name>.refetch(), queries.<name>.fetch_more(...), ui.copy, task.answer, assign.start, port.set).", "hint": "Give {key} a task call (deps.<key>.<action>(name: value)) or one effect, not a value."},
   "callback.event_field": {"level": "error", "message": "event has no field {field!r} in {key} of <{component}> (its fields: {fields}).", "hint": "Read one of the fields its CALLBACK port lists for {key}: {fields}."},
-  "roots.unknown": {"level": "error", "message": "{path} reads {root!r}, which is no root, local, loop variable or record of this blok.", "hint": "Read a root this blok has (deps.<key>, args.<key>, queries.<name>, ...), a declared local, a foreach let or index, or an into record."},
+  "roots.unknown": {"level": "error", "message": "{path} reads {root!r}, which is no root, local, let, loop variable or record of this blok.", "hint": "Read a root this blok has (deps.<key>, args.<key>, queries.<name>, ...), a declared local or let (one declared above), a foreach let or index, or an into record."},
   "roots.not_in_kind": {"level": "error", "message": "{path}: a{n} {kind} blok has no {root!r} (it reads {roots}).", "hint": "Read one of {roots} instead."},
   "roots.custom_deps": {"level": "error", "message": "{path}: a custom blok reads an agent it is bound to as agents.<key>, not deps.<key>.", "hint": "Write agents.<key> instead: the same path, from agents."},
   "roots.reserved": {"level": "error", "message": "{name!r} is reserved: no local, let, index or into may use it."},
@@ -509,6 +512,9 @@
   "local.default": {"level": "error", "message": "local {name!r}: its default {default!r} is not a {kind}.", "hint": "Give a default of that kind, or leave the kind out so the default sets it."},
   "local.kind": {"level": "error", "message": "local {name!r}: type={type!r} is a name, not an annotation; give the type itself (int, list[str], a registered structure)."},
   "local.like": {"level": "error", "message": "local {name!r}: like={like!r} {problem}.", "hint": "Write like=\"self.<action>.<arg>\" or like=\"deps.<key>.<action>.<arg>\"."},
+  "let.attribute": {"level": "error", "message": "let {name!r}: {key} {problem}.", "hint": "Write <let name=\"x\" value={{...}} />: a plain identifier and an expression, nothing else."},
+  "let.value": {"level": "error", "message": "let {name!r}: its value {problem}.", "hint": "A let names a value: any expression but a task call or an effect."},
+  "let.position": {"level": "error", "message": "let {name!r} {problem}.", "hint": "Declare a let first among its parent's children, with the locals, inside an element that takes children."},
   "local.position": {"level": "error", "message": "local {name!r} {problem}.", "hint": "Declare a local first among its parent's children, inside an element that takes children."},
   "local.attribute": {"level": "error", "message": "local {name!r}: {key} {problem}.", "hint": "Every attribute of a local but name is a literal: default={{3}}, persist, kind=\"INT\"."},
   "local.persist_id": {"level": "warning", "message": "local {name!r} persists inside a foreach without key: its kept value follows the item's position, not the item.", "hint": "Give the foreach a key={{...}}."},

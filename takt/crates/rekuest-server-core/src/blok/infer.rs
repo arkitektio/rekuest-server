@@ -24,7 +24,10 @@ use serde_json::{Map, Value};
 use super::check::{
     action_key_for, foreach_index, foreach_let, into_sites, iter_nodes, FOREACH_ITEMS_PROP,
 };
-use super::declared::{declared_local, local_declared, local_like, local_problem, LOCAL_COMPONENT};
+use super::declared::{
+    declared_local, let_name, let_value, local_declared, local_like, local_problem, LET_COMPONENT,
+    LOCAL_COMPONENT,
+};
 use crate::inputs::{
     ActionArgumentInputModel, AgentDependencyInputModel, AgentProbeInputModel, ArgPortInputModel,
     BlokLocalInputModel, ComponentNodeInputModel, ComponentPropInputModel, PortMatchInputModel,
@@ -310,12 +313,18 @@ impl Uses<'_> {
             self.walk_prop(prop, prop_scope);
         }
         let children = node.children.as_deref().unwrap_or_default();
+        // Locals and lets in order: a let reads what is declared above it, never below.
         for child in children {
             if let Some(name) = local_declared(child) {
                 inner.insert(name.to_owned(), Some(child.id.clone()));
+            } else if let Some(name) = let_name(child) {
+                if let Some(value) = let_value(child) {
+                    self.walk_prop(value, &inner);
+                }
+                inner.insert(name.to_owned(), None);
             }
         }
-        for child in children {
+        for child in children.iter().filter(|c| c.component != LET_COMPONENT) {
             self.walk_node(child, &inner);
         }
     }

@@ -10,8 +10,10 @@
 //! or         := and ('||' and)*
 //! and        := equality ('&&' equality)*
 //! equality   := relation (('==' | '!=') relation)?
-//! relation   := unary (('>' | '>=' | '<' | '<=') unary)?
-//! unary      := '!' unary | '-' number | primary
+//! relation   := additive (('>' | '>=' | '<' | '<=') additive)?
+//! additive   := multiplicative (('+' | '-') multiplicative)*
+//! multiplicative := unary (('*' | '/' | '%') unary)*
+//! unary      := '!' unary | '-' number | '-' unary | primary
 //! primary    := literal | path | call | list | object | '(' expression ')'
 //! ```
 //!
@@ -144,6 +146,18 @@ pub enum Expr {
         right: Box<Expr>,
         offset: usize,
     },
+    /// `a + b`, `a * b`, ...: a math call over two operands.
+    Arithmetic {
+        operator: String,
+        left: Box<Expr>,
+        right: Box<Expr>,
+        offset: usize,
+    },
+    /// `-a` of anything but a number literal.
+    Negate {
+        operand: Box<Expr>,
+        offset: usize,
+    },
     /// `a && b && c`, `a || b` or `a ?? b`: one operator over every operand.
     Logical {
         operator: String,
@@ -173,6 +187,8 @@ impl Expr {
             | Expr::Path { offset, .. }
             | Expr::Not { offset, .. }
             | Expr::Compare { offset, .. }
+            | Expr::Arithmetic { offset, .. }
+            | Expr::Negate { offset, .. }
             | Expr::Logical { offset, .. }
             | Expr::Ternary { offset, .. }
             | Expr::Into { offset, .. } => *offset,
@@ -185,8 +201,10 @@ impl Expr {
         match self {
             Expr::List { items, .. } => items.iter().collect(),
             Expr::Object { entries, .. } => entries.iter().map(|(_, e)| e).collect(),
-            Expr::Not { operand, .. } => vec![operand],
-            Expr::Compare { left, right, .. } => vec![left, right],
+            Expr::Not { operand, .. } | Expr::Negate { operand, .. } => vec![operand],
+            Expr::Compare { left, right, .. } | Expr::Arithmetic { left, right, .. } => {
+                vec![left, right]
+            }
             Expr::Logical { operands, .. } => operands.iter().collect(),
             Expr::Ternary {
                 cond,
@@ -223,16 +241,9 @@ const OPERATORS: [&str; 37] = [
     "~", "`",
 ];
 
+/// Operators refused, with the math function to call instead.
 fn arithmetic(operator: &str) -> Option<&'static str> {
-    Some(match operator {
-        "+" => "add",
-        "-" => "sub",
-        "*" => "mul",
-        "/" => "div",
-        "%" => "mod",
-        "**" => "pow",
-        _ => return None,
-    })
+    (operator == "**").then_some("pow")
 }
 
 fn is_name_start(c: char) -> bool {
@@ -732,12 +743,12 @@ impl<'a> Parser<'a> {
     }
 
     fn relation(&mut self) -> Parsed<Expr> {
-        let left = self.unary()?;
+        let left = self.additive()?;
         if !self.is_op(&[">", ">=", "<", "<="]) {
             return Ok(left);
         }
         let operator = self.advance();
-        let right = self.unary()?;
+        let right = self.additive()?;
         if self.is_op(&[">", ">=", "<", "<="]) {
             return Err(self.fail("expr.chained_comparison", None, &[]));
         }
@@ -747,6 +758,36 @@ impl<'a> Parser<'a> {
             right: Box::new(right),
             offset: operator.offset,
         })
+    }
+
+    fn additive(&mut self) -> Parsed<Expr> {
+        let mut left = self.multiplicative()?;
+        while self.is_op(&["+", "-"]) {
+            let operator = self.advance();
+            let right = self.multiplicative()?;
+            left = Expr::Arithmetic {
+                operator: operator.value,
+                left: Box::new(left),
+                right: Box::new(right),
+                offset: operator.offset,
+            };
+        }
+        Ok(left)
+    }
+
+    fn multiplicative(&mut self) -> Parsed<Expr> {
+        let mut left = self.unary()?;
+        while self.is_op(&["*", "/", "%"]) {
+            let operator = self.advance();
+            let right = self.unary()?;
+            left = Expr::Arithmetic {
+                operator: operator.value,
+                left: Box::new(left),
+                right: Box::new(right),
+                offset: operator.offset,
+            };
+        }
+        Ok(left)
     }
 
     fn unary(&mut self) -> Parsed<Expr> {
@@ -761,11 +802,11 @@ impl<'a> Parser<'a> {
         if self.is_op(&["-"]) {
             let offset = self.advance().offset;
             if self.token().kind != TokenKind::Number {
-                return Err(self.fail(
-                    "expr.arithmetic",
-                    Some(offset),
-                    &[("operator", s("-")), ("function", s("neg"))],
-                ));
+                let operand = self.unary()?;
+                return Ok(Expr::Negate {
+                    operand: Box::new(operand),
+                    offset,
+                });
             }
             let number = self.advance();
             let value = match &number.literal {

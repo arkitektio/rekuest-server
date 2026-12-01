@@ -10,6 +10,7 @@
 //! - `className={[...]}` and `className={{...}}` desugar to `str.classes` (clsx).
 //! - `<local name="x" .../>` declares `x` (stored as its `name` prop's `declares_value`, like a
 //!   `let`); a name that is no plain identifier is refused (`local.attribute`).
+//!   `<let name="x" value={...} />` declares `x` the same way, its `value` no callback.
 //! - Operators desugar to `cmp.*` / `logic.*` calls; a callback holds one task call (`into
 //!   name` names its record) or one effect. `queries.<name>.refetch()` and
 //!   `queries.<name>.fetch_more(name: value, ...)` desugar to the effects `query.refetch` and
@@ -51,6 +52,7 @@ const ELSE: &str = "else";
 const IF: &str = "if";
 const FOREACH: &str = "foreach";
 const LOCAL: &str = "local";
+const LET: &str = "let";
 const LOCAL_NAME: &str = "name";
 
 type Parsed<T> = Result<T, BsxError>;
@@ -631,8 +633,23 @@ impl Lowering<'_> {
             node_id = written;
         }
 
+        let let_name = element
+            .attributes
+            .iter()
+            .find_map(|a| match &a.value {
+                AttributeValue::Text(name) if a.name == LOCAL_NAME => Some(name.as_str()),
+                _ => None,
+            })
+            .unwrap_or("?");
         let mut props = vec![];
         for attribute in element.attributes.iter().filter(|a| a.name != "id") {
+            if let (LET, "value", AttributeValue::Expression(value)) = (
+                element.name.as_str(),
+                attribute.name.as_str(),
+                &attribute.value,
+            ) {
+                self.check_let_value(let_name, value)?;
+            }
             props.push(self.prop(&element.name, attribute)?);
         }
         if element.name == FOREACH {
@@ -842,7 +859,7 @@ impl Lowering<'_> {
     fn prop(&self, component: &str, attribute: &Attribute) -> Parsed<ComponentPropInputModel> {
         let key = attribute.name.as_str();
         // `<local name="x">` declares `x` to its parent's subtree, as a `let` does to its loop.
-        if component == LOCAL && key == LOCAL_NAME {
+        if (component == LOCAL || component == LET) && key == LOCAL_NAME {
             return match &attribute.value {
                 AttributeValue::Text(name) if is_local(name) => Ok(ComponentPropInputModel {
                     static_value: Some(s(name.clone())),
@@ -855,7 +872,7 @@ impl Lowering<'_> {
                         _ => "{...}".to_owned(),
                     };
                     Err(self.fail(
-                        "local.attribute",
+                        &format!("{component}.attribute"),
                         attribute.offset,
                         &[
                             ("name", s(written)),
@@ -901,6 +918,42 @@ impl Lowering<'_> {
     }
 
     /// A custom blok's `like="agents.<key>..."` as it is stored: `deps.<key>...`.
+    /// Refuse a callback as a `<let>`'s value: it names a value, it runs nothing.
+    fn check_let_value(&self, name: &str, expression: &Expr) -> Parsed<()> {
+        let refuse = |offset: usize, problem: String| {
+            self.fail(
+                "let.value",
+                offset,
+                &[("name", s(name)), ("problem", s(problem))],
+            )
+        };
+        if let Expr::Into {
+            name: into, offset, ..
+        } = expression
+        {
+            return Err(refuse(
+                *offset,
+                format!("is a task call (into {into}), not a value"),
+            ));
+        }
+        if let Expr::Call(call) = expression {
+            let sugar = call.callee.len() == 3
+                && (call.callee[0] == "queries" || call.callee[0] == "subscriptions")
+                && is_query_verb(&call.callee[2]);
+            let effect = vocabulary()
+                .functions
+                .get(&call.name())
+                .is_some_and(|f| f.effect);
+            if is_agent_call(call) || sugar || effect {
+                return Err(refuse(
+                    call.offset,
+                    format!("is a callback ({}(...)), not a value", call.name()),
+                ));
+            }
+        }
+        self.check_pure(expression, expression.offset(), false)
+    }
+
     fn custom_like(&self, like: &str, offset: usize) -> Parsed<String> {
         let (root, rest) = like.split_once('.').unwrap_or((like, ""));
         if root == "deps" {
@@ -1294,11 +1347,21 @@ impl Lowering<'_> {
                 .unwrap_or_else(|| symbol.to_owned())
         };
         Ok(match expression {
+            Expr::Negate { operand, .. } => UtilCallInputModel {
+                operation: operation("unary -"),
+                arguments: Some(vec![self.argument(Some("a"), operand)?]),
+            },
             Expr::Not { operand, .. } => UtilCallInputModel {
                 operation: operation("!"),
                 arguments: Some(vec![self.argument(Some("a"), operand)?]),
             },
             Expr::Compare {
+                operator,
+                left,
+                right,
+                ..
+            }
+            | Expr::Arithmetic {
                 operator,
                 left,
                 right,

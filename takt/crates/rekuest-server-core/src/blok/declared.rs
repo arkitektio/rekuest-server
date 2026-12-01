@@ -23,6 +23,8 @@ use crate::pyjson::repr;
 
 pub const BLOK_COMPONENT: &str = "Blok";
 pub const LOCAL_COMPONENT: &str = "local";
+/// `<let name value>`: a read-only name for an expression's value.
+pub const LET_COMPONENT: &str = "let";
 pub const QUERY_COMPONENT: &str = "query";
 pub const SUBSCRIPTION_COMPONENT: &str = "subscription";
 pub const VAR_COMPONENT: &str = "var";
@@ -30,8 +32,9 @@ pub const DEPENDENCIES_COMPONENT: &str = "dependencies";
 /// A blok's own logo: a child of its `<Blok>` holding a drawing of the logo catalog.
 pub const LOGO_COMPONENT: &str = "logo";
 /// The components that declare what a blok owns and draw nothing.
-pub const DECLARATION_COMPONENTS: [&str; 6] = [
+pub const DECLARATION_COMPONENTS: [&str; 7] = [
     LOCAL_COMPONENT,
+    LET_COMPONENT,
     QUERY_COMPONENT,
     SUBSCRIPTION_COMPONENT,
     VAR_COMPONENT,
@@ -282,6 +285,62 @@ pub fn local_problem(node: &ComponentNodeInputModel) -> Option<Finding> {
             name,
             "its port",
             format!("is no valid port ({error})"),
+        ));
+    }
+    None
+}
+
+/// The name a `<let>` declares, or none when it has none.
+pub fn let_name(node: &ComponentNodeInputModel) -> Option<&str> {
+    if node.component != LET_COMPONENT {
+        return None;
+    }
+    local_name(node)
+}
+
+/// The `value` of a `<let>`: the expression its name reads.
+pub fn let_value(node: &ComponentNodeInputModel) -> Option<&ComponentPropInputModel> {
+    if node.component != LET_COMPONENT {
+        return None;
+    }
+    node.props
+        .iter()
+        .flatten()
+        .find(|prop| prop.key == VALUE_PROP)
+}
+
+/// Why a `<let>` names nothing readable, or none: `let.attribute`.
+pub fn let_problem(node: &ComponentNodeInputModel) -> Option<Finding> {
+    let attribute = |name: &str, key: &str, problem: &str| {
+        Finding::of(
+            "let.attribute",
+            Some(&node.id),
+            &[("name", s(name)), ("key", s(key)), ("problem", s(problem))],
+        )
+    };
+    let Some(name) = let_name(node) else {
+        return Some(attribute("?", NAME_PROP, "is missing: write name=\"x\""));
+    };
+    if let Some(prop) = node
+        .props
+        .iter()
+        .flatten()
+        .find(|prop| prop.key != NAME_PROP && prop.key != VALUE_PROP)
+    {
+        return Some(attribute(
+            name,
+            &prop.key,
+            "is no attribute of a let (name, value)",
+        ));
+    }
+    if let_value(node).is_none() {
+        return Some(attribute(name, VALUE_PROP, "is missing: write value={...}"));
+    }
+    if node.children.as_ref().is_some_and(|c| !c.is_empty()) {
+        return Some(attribute(
+            name,
+            "children",
+            "are not elements: a let holds nothing",
         ));
     }
     None
