@@ -16,8 +16,6 @@ from facade.models import (
     BlokAgentMapping,
     BlokDependency,
     Caller,
-    Dashboard,
-    DashboardPlacement,
     MaterializedBlok,
     Module,
 )
@@ -54,7 +52,7 @@ def _agent_in(org: Organization, user: User, prefix: str) -> Agent:
 
 @sync_to_async
 def _seed(context: HttpContext, prefix: str, *, camera_optional: bool = False) -> dict:
-    """A blok with two dependencies, a dashboard and one agent per dependency, all in the caller's org."""
+    """A blok with two dependencies and one agent per dependency, all in the caller's org."""
     org, user = context.request.organization, context.request.user
     catalog = Module.objects.get_or_create(name="default", organization=org)[0]
     blok = Blok.objects.create(
@@ -62,22 +60,19 @@ def _seed(context: HttpContext, prefix: str, *, camera_optional: bool = False) -
     )
     BlokDependency.objects.create(blok=blok, key="stage", optional=False)
     BlokDependency.objects.create(blok=blok, key="camera", optional=camera_optional)
-    dashboard = Dashboard.objects.create(name=f"{prefix}-dash", organization=org)
     return {
         "blok": blok,
-        "dashboard": dashboard,
         "stage_agent": _agent_in(org, user, f"{prefix}-stage"),
         "camera_agent": _agent_in(org, user, f"{prefix}-camera"),
     }
 
 
 @sync_to_async
-def _counts() -> tuple[int, int, int]:
-    """Row counts of MaterializedBlok, BlokAgentMapping and DashboardPlacement."""
+def _counts() -> tuple[int, int]:
+    """Row counts of MaterializedBlok and BlokAgentMapping."""
     return (
         MaterializedBlok.objects.count(),
         BlokAgentMapping.objects.count(),
-        DashboardPlacement.objects.count(),
     )
 
 
@@ -150,12 +145,11 @@ class TestBlokWritePath:
     async def test_materialize_blok_with_two_dependencies(
         self, authenticated_context: HttpContext
     ) -> None:
-        """Both mappings are written under their own keys, the placement is created, and a second materialization is a second row."""
+        """Both mappings are written under their own keys, and a second materialization is a second row."""
         env = await _seed(authenticated_context, "two")
         variables = {
             "input": {
                 "blok": str(env["blok"].id),
-                "dashboard": str(env["dashboard"].id),
                 "agentMappings": [
                     {"key": "stage", "agent": str(env["stage_agent"].id)},
                     {"key": "camera", "agent": str(env["camera_agent"].id)},
@@ -175,7 +169,6 @@ class TestBlokWritePath:
             "stage": str(env["stage_agent"].id),
             "camera": str(env["camera_agent"].id),
         }
-        assert len(mblok["dashboardPlacements"]) == 1
 
         second = await schema.execute(
             MATERIALIZE_BLOK,
@@ -227,14 +220,13 @@ class TestBlokWritePath:
             variable_values={
                 "input": {
                     "blok": str(env["blok"].id),
-                    "dashboard": str(env["dashboard"].id),
                     "agentMappings": [],
                 }
             },
         )
 
         assert result.errors and "required" in result.errors[0].message
-        assert await _counts() == (0, 0, 0)
+        assert await _counts() == (0, 0)
 
     async def test_materialize_rejects_unknown_mapping_key(
         self, authenticated_context: HttpContext
@@ -257,7 +249,7 @@ class TestBlokWritePath:
         )
 
         assert result.errors and "laser" in result.errors[0].message
-        assert await _counts() == (0, 0, 0)
+        assert await _counts() == (0, 0)
 
     async def test_materialize_enforces_app_filter(
         self, authenticated_context: HttpContext
@@ -282,7 +274,7 @@ class TestBlokWritePath:
         )
 
         assert result.errors and "some-other-app" in result.errors[0].message
-        assert await _counts() == (0, 0, 0)
+        assert await _counts() == (0, 0)
 
     async def test_update_and_delete_materialized_blok(
         self, authenticated_context: HttpContext
@@ -333,7 +325,7 @@ class TestBlokWritePath:
         )
         assert not deleted.errors, deleted.errors
         assert deleted.data["deleteMaterializedBlok"] is True
-        assert await _counts() == (0, 0, 0)
+        assert await _counts() == (0, 0)
 
     async def test_update_blok_validates_the_merged_manifest(
         self, authenticated_context: HttpContext

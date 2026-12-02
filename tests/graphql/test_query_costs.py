@@ -5,7 +5,7 @@
 - `bloksForModels(refs)` answers every model a scene shows at once.
 - `ClientFilter.search` and `BlokFilter.nameStartsWith` narrow on the server what clients used
   to load whole and narrow themselves.
-- `dashboards`, `structures`, `interfaces` and `structurePackages` take `pagination`.
+- `structures`, `interfaces` and `structurePackages` take `pagination`.
 """
 
 import pytest
@@ -256,16 +256,3 @@ class TestPagedDerivedLists:
             "@qcpkg2/iface",
         ]
         assert page("structurePackages", "key", 3, 10) == ["qcpkg3", "qcpkg4"]
-
-    def test_dashboards_take_pagination(self) -> None:
-        context, *_, organization = tenant_context(TEST_TOKEN)
-        for index in range(3):
-            models.Dashboard.objects.create(
-                name=f"qc-board-{index}", organization=organization
-            )
-
-        data = _run(
-            "query { dashboards(pagination: {offset: 0, limit: 2}) { name } }", context
-        )
-
-        assert len(data["dashboards"]) == 2

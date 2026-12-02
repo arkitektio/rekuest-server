@@ -30,8 +30,6 @@ from .blok import (
     BlokArgPort,
     BlokDependency,
     BlokRevision,
-    Dashboard,
-    DashboardPlacement,
     MaterializedBlok,
 )
 from .caller import Caller
@@ -135,12 +133,10 @@ __all__ = [
     "Patch",
     "Snapshot",
     # blok
-    "Dashboard",
     "ActionBlok",
     "Blok",
     "BlokDependency",
     "MaterializedBlok",
-    "DashboardPlacement",
     "BlokAgentMapping",
     "BlokArgPort",
     "BlokRevision",

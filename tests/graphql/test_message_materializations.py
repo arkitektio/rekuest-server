@@ -2,14 +2,12 @@
 
 An agent that wants to show a blok in its message materializes it for that message, bound to its
 own agents, and attaches it to the message. Such a materialization may be of a blok an app
-provides, takes no dashboard, and never shows up in a list: it is opened by its id.
+provides, and never shows up in a list: it is opened by its id.
 """
 
 import pytest
-from asgiref.sync import sync_to_async
 from kante.context import HttpContext
 
-from facade.models import Dashboard, MaterializedBlok
 from facade.schema import schema
 from tests.graphql.test_provided_bloks import _provided
 from tests.graphql_ops import MATERIALIZE_BLOK
@@ -73,31 +71,3 @@ class TestMessageMaterializations:
         assert str(env["slot"].id) in {
             row["id"] for row in listed.data["materializedBloks"]
         }
-
-    async def test_a_message_materialization_takes_no_dashboard(
-        self, authenticated_context: HttpContext
-    ) -> None:
-        env = await _provided(authenticated_context)
-        dashboard = await sync_to_async(Dashboard.objects.create)(
-            name="board", organization=authenticated_context.request.organization
-        )
-
-        refused = await schema.execute(
-            MATERIALIZE_BLOK,
-            context_value=authenticated_context,
-            variable_values={
-                "input": {
-                    "blok": str(env["blok"].id),
-                    "scope": "MESSAGE",
-                    "dashboard": str(dashboard.id),
-                    "agentMappings": [{"key": "self", "agent": str(env["agent"].id)}],
-                }
-            },
-        )
-        assert refused.errors
-        assert (
-            await sync_to_async(
-                MaterializedBlok.objects.filter(scope="MESSAGE").count
-            )()
-            == 0
-        )

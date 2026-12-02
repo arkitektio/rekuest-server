@@ -1,16 +1,16 @@
-"""GraphQL UI-component operations: bloks and dashboards."""
+"""GraphQL UI-component operations: bloks."""
 
 import pytest
 from kante.context import HttpContext
 
 from facade.schema import schema
-from tests.graphql_ops import CREATE_BLOK, CREATE_DASHBOARD
+from tests.graphql_ops import CREATE_BLOK
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
 class TestGraphQLUI:
-    """GraphQL operations over UI components (Blok / Dashboard)."""
+    """GraphQL operations over UI components (Blok)."""
 
     async def test_bloks_query(self, authenticated_context: HttpContext) -> None:
         """Test fetching all UI bloks via GraphQL query."""
@@ -54,19 +54,3 @@ class TestGraphQLUI:
         blok = result.data["createBlok"]
         assert blok["name"] == "Test UI Blok"
         assert blok["description"] == "A test UI component"
-
-    async def test_create_dashboard_mutation(
-        self, authenticated_context: HttpContext
-    ) -> None:
-        """Test creating a dashboard via mutation."""
-        result = await schema.execute(
-            CREATE_DASHBOARD,
-            context_value=authenticated_context,
-            variable_values={"input": {"name": "Test Dashboard"}},
-        )
-
-        assert result.data is not None, f"Errors: {result.errors}"
-        assert "createDashboard" in result.data
-
-        dashboard = result.data["createDashboard"]
-        assert dashboard["name"] == "Test Dashboard"

@@ -1,13 +1,13 @@
-"""UI-component model tests: Blok and Dashboard creation."""
+"""UI-component model tests: Blok creation."""
 
 import pytest
 from authentikate.models import Organization
 
-from facade.models import Blok, Dashboard, Module
+from facade.models import Blok, Module
 
 
 def _org(name: str = "test-org-scope") -> Organization:
-    """Protocol / StateDefinition / Blok / Dashboard are organization-scoped; any org will do here."""
+    """Protocol / StateDefinition / Blok are organization-scoped; any org will do here."""
     return Organization.objects.get_or_create(identifier=name)[0]
 
 
@@ -17,7 +17,7 @@ def _catalog(org: Organization, name: str = "default") -> Module:
 
 @pytest.mark.django_db(transaction=True)
 class TestUIModels:
-    """Test suite for the Blok / Dashboard UI models."""
+    """Test suite for the Blok UI models."""
 
     def test_blok_creation(self) -> None:
         """Test creating a Blok model instance."""
@@ -46,12 +46,6 @@ class TestUIModels:
             and blok.vocab == 2
             and blok.context == "PANEL"
         )
-
-    def test_dashboard_creation(self) -> None:
-        """Test creating a Dashboard model instance."""
-        dashboard = Dashboard.objects.create(name="Test Dashboard", organization=_org())
-
-        assert dashboard.name == "Test Dashboard"
 
     def test_blok_name_unique_per_organization(self) -> None:
         """The (organization, name) pair every write path upserts on is enforced by the database."""

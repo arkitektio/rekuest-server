@@ -54,15 +54,6 @@ CREATE_BLOK = """
     }
 """
 
-CREATE_DASHBOARD = """
-    mutation CreateDashboard($input: CreateDashboardInput!) {
-        createDashboard(input: $input) {
-            id
-            name
-        }
-    }
-"""
-
 UPDATE_BLOK = """
     mutation UpdateBlok($input: UpdateBlokInput!) {
         updateBlok(input: $input) {
@@ -145,9 +136,6 @@ MATERIALIZE_BLOK = """
                 agent {
                     id
                 }
-            }
-            dashboardPlacements {
-                id
             }
         }
     }

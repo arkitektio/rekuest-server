@@ -13,19 +13,6 @@ from rekuest_core.inputs.models import (
 from .action import BasePort, port_indexes
 
 
-class Dashboard(models.Model):
-    # Declared for the type checker: Django adds these (a foreign key's id column, a
-    # reverse relation's manager) without saying so in a way it can read.
-    placements: "models.Manager[DashboardPlacement]"
-    organization = models.ForeignKey(
-        "authentikate.Organization",
-        on_delete=models.CASCADE,
-        related_name="dashboards",
-        help_text="The organization this Dashboard belongs to. Access is scoped to it.",
-    )
-    name = models.CharField(max_length=2000)
-
-
 class Blok(models.Model):
     """A UI template. Either custom (``app`` NULL: a user wrote it, it is unique by name in its
     organization and lives until deleted) or provided (``app`` set: an agent of that app declared
@@ -173,6 +160,12 @@ class Blok(models.Model):
         related_name="pinned_bloks",
         blank=True,
         help_text="The users that pinned this Blok. Rows go with the Blok in the database (ON DELETE CASCADE), as takt deletes bloks in SQL.",
+    )
+    remixed_from = models.ManyToManyField(
+        "MaterializedBlok",
+        related_name="remixes",
+        blank=True,
+        help_text="The agents' own bloks (their materializations) this custom blok was remixed from. Rows go with either side in the database (ON DELETE CASCADE), as takt deletes bloks and materializations in SQL.",
     )
 
     class Meta:
@@ -554,17 +547,6 @@ class MaterializedBlok(models.Model):
                 name="mblok_unique_slot_per_agent",
             ),
         ]
-
-
-class DashboardPlacement(models.Model):
-    dashboard = models.ForeignKey(
-        Dashboard, on_delete=models.CASCADE, related_name="placements"
-    )
-    blok = models.ForeignKey(
-        MaterializedBlok, on_delete=models.CASCADE, related_name="dashboard_placements"
-    )
-    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
-    updated_at = models.DateTimeField(auto_now=True, db_default=Now())
 
 
 class BlokAgentMapping(models.Model):

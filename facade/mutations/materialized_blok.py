@@ -117,7 +117,7 @@ def write_mappings(
 def materialize_blok(
     info: Info, input: inputs.MaterializeBlokInput
 ) -> types.MaterializedBlok:
-    """Create a materialization of a blok with validated agent bindings, optionally placed on a dashboard."""
+    """Create a materialization of a blok with validated agent bindings."""
     organization = organization_of(info)
     blok = scoped_get(models.Blok, info, input.blok, field="organization")
     if blok.held_by_action:
@@ -130,15 +130,6 @@ def materialize_blok(
         raise ValueError(
             f"Blok '{blok.name}' is provided by its agents, each materializing it for itself; fork it to bind other agents."
         )
-    if for_message and input.dashboard:
-        raise ValueError(
-            "A materialization made for a message is shown in it, not placed on a dashboard."
-        )
-    dashboard = (
-        scoped_get(models.Dashboard, info, input.dashboard, field="organization")
-        if input.dashboard
-        else None
-    )
 
     resolved = _resolve_agent_mappings(
         organization,
@@ -146,8 +137,8 @@ def materialize_blok(
         {mapping.key: str(mapping.agent) for mapping in input.agent_mappings or []},
     )
 
-    # Each materialization is its own instance: the same blok can live on several dashboards
-    # with different agent bindings.
+    # Each materialization is its own instance: the same blok can be materialized several
+    # times with different agent bindings.
     mblok = models.MaterializedBlok.objects.create(
         blok=blok,
         name=input.name or blok.name,
@@ -155,9 +146,6 @@ def materialize_blok(
         scope=input.scope.value,
     )
     write_mappings(mblok, resolved)
-
-    if dashboard is not None:
-        models.DashboardPlacement.objects.create(dashboard=dashboard, blok=mblok)
 
     return cast("types.MaterializedBlok", mblok)
 

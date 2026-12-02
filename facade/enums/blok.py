@@ -13,7 +13,7 @@ class MaterializationScopeChoices(TextChoices):
 
 
 @strawberry.enum(
-    description="Where a materialization lives: DASHBOARD ones are listed and placed on dashboards; a MESSAGE one belongs to the message it was made for, a TASK one to the task that showed it (to ask or to inform). Neither is listed; each is reached by its id."
+    description="Where a materialization lives: DASHBOARD ones are listed (a user made them; the name is historical); a MESSAGE one belongs to the message it was made for, a TASK one to the task that showed it (to ask or to inform). Neither is listed; each is reached by its id."
 )
 class MaterializationScope(str, Enum):
     DASHBOARD = "DASHBOARD"

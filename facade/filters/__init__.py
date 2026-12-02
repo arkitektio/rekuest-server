@@ -13,7 +13,6 @@ from . import (
     automation,
     blok,
     common,
-    dashboard,
     dependency,
     implementation,
     session,
@@ -51,7 +50,6 @@ from .automation import (
 )
 from .blok import BlokFilter, MaterializedBlokFilter, MaterializedBlokOrder
 from .common import ParamPair
-from .dashboard import DashboardPlacementFilter, DashboardPlacementOrder
 from .dependency import (
     BlokDependencyFilter,
     DependencyFilter,
@@ -142,8 +140,6 @@ __all__ = [
     "MaterializedBlokOrder",
     "BlokFilter",
     "MaterializedBlokFilter",
-    "DashboardPlacementFilter",
-    "DashboardPlacementOrder",
     "SessionOrder",
     "SessionFilter",
     "ScheduleFilter",
@@ -174,7 +170,6 @@ _SUBMODULES = (
     auth,
     blok,
     common,
-    dashboard,
     dependency,
     implementation,
     session,

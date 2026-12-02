@@ -1725,6 +1725,11 @@ type Blok {
   heldByAction: Boolean!
 
   """
+  The agents' own bloks this custom blok was remixed from (`remixBlok`, or an edit that made an agent's blok a user's own). Empty for one written from scratch.
+  """
+  remixedFrom(filters: MaterializedBlokFilter, ordering: [MaterializedBlokOrder!]! = [], pagination: OffsetPaginationInput): [MaterializedBlok!]!
+
+  """
   Materialized bloks that are instances of this blok, but the ones made for a message.
   """
   materializedBloks(filters: MaterializedBlokFilter, ordering: [MaterializedBlokOrder!]! = [], pagination: OffsetPaginationInput): [MaterializedBlok!]!
@@ -2900,17 +2905,6 @@ input CreateBlokInput {
 }
 
 """
-Input for creating a dashboard, optionally specifying its name and the bloks to include. It is owned by the caller's organization.
-"""
-input CreateDashboardInput {
-  """The name of the dashboard."""
-  name: String!
-
-  """The list of blok IDs to include in the dashboard."""
-  bloks: [String!]! = []
-}
-
-"""
 Deploy a higher-order implementation: a wrapper onto the agent of the implementation it wraps.
 """
 input CreateHigherOrderImplementationInput {
@@ -3162,44 +3156,6 @@ input CustomReturnWidgetInput @unionElementOf(union: "ReturnWidgetInput", discri
   props: [ComponentPropInput!] = null
 }
 
-type Dashboard {
-  id: ID!
-  name: String
-  placements(filters: DashboardPlacementFilter, ordering: [DashboardPlacementOrder!]! = [], pagination: OffsetPaginationInput): [DashboardPlacement!]!
-}
-
-"""A placement of an agent in a space."""
-type DashboardPlacement {
-  id: ID!
-  dashboard: Dashboard!
-  blok: MaterializedBlok
-}
-
-"""A way to filter placements (space memberships)"""
-input DashboardPlacementFilter {
-  AND: DashboardPlacementFilter
-  OR: DashboardPlacementFilter
-  NOT: DashboardPlacementFilter
-  DISTINCT: Boolean
-
-  """Filter by IDs"""
-  ids: [ID!]
-
-  """Filter by space"""
-  space: ID
-
-  """Filter by agent"""
-  agent: ID
-
-  """Search by name"""
-  search: String
-}
-
-input DashboardPlacementOrder @oneOf {
-  role: Ordering
-  createdAt: Ordering
-}
-
 """Date with time (isoformat)"""
 scalar DateTime
 
@@ -3335,14 +3291,6 @@ input DeleteBlokInput {
   id: ID!
 }
 
-"""
-Input for deleting a dashboard. This is used to delete a dashboard by its ID.
-"""
-input DeleteDashboardInput {
-  """The ID of the dashboard to delete."""
-  id: ID!
-}
-
 """The input for deleting a implementation."""
 input DeleteImplementationInput {
   """
@@ -3351,9 +3299,7 @@ input DeleteImplementationInput {
   implementation: ID!
 }
 
-"""
-Input for updating a dashboard. This is used to update the properties of a dashboard, such as its name, associated bloks, or organization.
-"""
+"""Input for deleting a materialized blok."""
 input DeleteMaterializedBlokInput {
   """The ID of the materialized blok to delete."""
   id: ID!
@@ -4775,7 +4721,7 @@ input MappedAgentInput {
 }
 
 """
-Where a materialization lives: DASHBOARD ones are listed and placed on dashboards; a MESSAGE one belongs to the message it was made for, a TASK one to the task that showed it (to ask or to inform). Neither is listed; each is reached by its id.
+Where a materialization lives: DASHBOARD ones are listed (a user made them; the name is historical); a MESSAGE one belongs to the message it was made for, a TASK one to the task that showed it (to ask or to inform). Neither is listed; each is reached by its id.
 """
 enum MaterializationScope {
   DASHBOARD
@@ -4786,11 +4732,6 @@ enum MaterializationScope {
 """The input for creating a blok."""
 input MaterializeBlokInput {
   blok: ID!
-
-  """
-  The dashboard ID to materialize the blok in. If not provided, the blok will be materialized in the default dashboard.
-  """
-  dashboard: ID = null
 
   """
   The agent mappings for the blok. This is used to map the blok dependencies to agents in the system.
@@ -4806,13 +4747,13 @@ input MaterializeBlokInput {
   description: String = null
 
   """
-  MESSAGE: made for one chat message, to show inline in it. It is never listed, takes no dashboard, and may materialize a blok an app provides (bound to any agents).
+  DASHBOARD (the default): a listed materialization a user made. MESSAGE: made for one chat message, to show inline in it. It is never listed, and may materialize a blok an app provides (bound to any agents).
   """
   scope: MaterializationScope! = DASHBOARD
 }
 
 """
-A materialized instance of a Blok that can be placed on dashboards and linked to agent states.
+A materialized instance of a Blok: the blok bound to the agents it runs on.
 """
 type MaterializedBlok {
   id: ID!
@@ -4835,8 +4776,10 @@ type MaterializedBlok {
   """Mappings of states to this materialized blok."""
   agentMappings: [BlokAgentMapping!]!
 
-  """Placements of this materialized blok on dashboards."""
-  dashboardPlacements(filters: DashboardPlacementFilter, ordering: [DashboardPlacementOrder!]! = [], pagination: OffsetPaginationInput): [DashboardPlacement!]!
+  """
+  The custom bloks remixed from this agent's own blok. Empty for any other materialization.
+  """
+  remixes(filters: BlokFilter, pagination: OffsetPaginationInput): [Blok!]!
 
   """
   The revision this materialization stays at; null when it follows its blok's head.
@@ -4849,7 +4792,7 @@ type MaterializedBlok {
   pinned: Boolean!
 
   """
-  Where it lives: DASHBOARD, MESSAGE when it was made for one chat message to show inline, or TASK when a task showed it.
+  Where it lives: DASHBOARD for a listed one a user made, MESSAGE when it was made for one chat message to show inline, or TASK when a task showed it.
   """
   scope: MaterializationScope!
 
@@ -4886,6 +4829,11 @@ input MaterializedBlokFilter {
 
   """Filter by agent"""
   agent: ID
+
+  """
+  Only the bloks this agent brings: its own materializations of what its app provides, whether or not they read the agent.
+  """
+  declaredBy: ID
 
   """
   Only agents' own materializations of the bloks they provide (true) or only ones users made (false).
@@ -5288,13 +5236,10 @@ type Mutation {
   """Unshelve data from a memory drawer."""
   unshelveMemoryDrawer(input: UnshelveMemoryDrawerInput!): ID! @auth(required_scopes: ["rekuest_agent"], any_role_of: ["rekuest_editor"])
 
-  """Create a dashboard layout."""
-  createDashboard(input: CreateDashboardInput!): Dashboard! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
-
   """Create a user interface panel."""
   createBlok(input: CreateBlokInput!): Blok! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
-  """Materialize a UI blok into a concrete instance on a dashboard."""
+  """Materialize a UI blok: bind it to the agents it runs on."""
   materializeBlok(input: MaterializeBlokInput!): MaterializedBlok! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """Pin an agent to the user."""
@@ -5340,14 +5285,6 @@ type Mutation {
   """Request temporary S3 read credentials for a media file"""
   requestMediaAccess(input: RequestMediaAccessInput!): MediaAccessGrant! @auth(required_scopes: ["rekuest_read"])
 
-  """Delete a dashboard by ID."""
-  deleteDashboard(input: DeleteDashboardInput!): Boolean! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
-
-  """
-  Update properties of a dashboard such as its name, associated bloks, or organization.
-  """
-  updateDashboard(input: UpdateDashboardInput!): Dashboard! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
-
   """Delete a blok by ID."""
   deleteBlok(input: DeleteBlokInput!): Boolean! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
@@ -5357,12 +5294,17 @@ type Mutation {
   forkBlok(input: ForkBlokInput!): Blok! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """
+  Remix agents' own bloks (panels, or scenes) into one custom blok that draws them together, side by side in a grid for panels, and install it on their agents. The custom blok remembers what it was remixed from.
+  """
+  remixBlok(input: RemixBlokInput!): MaterializedBlok! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """
   Update properties of a blok such as its name, description, components, module, or dependencies.
   """
   updateBlok(input: UpdateBlokInput!): Blok! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """
-  Edit a blok as one new revision on top of the head the editor read: on the blok itself (an editor of the blok), or through a materialization, with its bindings there (an assistant at a dashboard). A provided blok is forked first. With dryRun, every check runs and nothing is kept.
+  Edit a blok as one new revision on top of the head the editor read: on the blok itself (an editor of the blok), or through a materialization, with its bindings there (an assistant beside it). A provided blok is forked first. With dryRun, every check runs and nothing is kept.
   """
   editBlok(input: EditBlokInput!): BlokEdit! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
@@ -6006,9 +5948,6 @@ type Query {
   """List of toolboxes containing shortcuts."""
   toolboxes(filters: ToolboxFilter, ordering: [ToolboxOrder!]! = [], pagination: OffsetPaginationInput): [Toolbox!]! @auth(required_scopes: ["rekuest_read"])
 
-  """All dashboards."""
-  dashboards(pagination: OffsetPaginationInput): [Dashboard!]! @auth(required_scopes: ["rekuest_read"])
-
   """
   List of UI Blok. Leaves out the bloks a task made from its BSX to show: each goes with its task.
   """
@@ -6261,9 +6200,6 @@ type Query {
   """Retrieve shortcut by ID."""
   shortcut(id: ID!): Shortcut! @auth(required_scopes: ["rekuest_read"])
 
-  """Get dashboard by ID."""
-  dashboard(id: ID!): Dashboard! @auth(required_scopes: ["rekuest_read"])
-
   """Fetch a dependency by ID."""
   dependency(id: ID!): Dependency! @auth(required_scopes: ["rekuest_read"])
 
@@ -6374,6 +6310,19 @@ type Release {
 
   """Version string of the release."""
   version: String!
+}
+
+"""
+Remix agents' own bloks into one custom blok that draws them together, installed on those agents.
+"""
+input RemixBlokInput {
+  """
+  The agents' own bloks (their materializations) to remix, in the order they are drawn: from one agent or several. All panels, or all scenes.
+  """
+  materializedBloks: [ID!]!
+
+  """The custom blok's name. Defaults to the names of the bloks it remixes."""
+  name: String = null
 }
 
 """
@@ -9054,22 +9003,6 @@ input UpdateBlokInput {
   The full list of agent dependencies. When provided it replaces the existing set: keys not listed are deleted and their agent mappings on materialized bloks lose their dependency reference.
   """
   dependencies: [AgentDependencyInput!] = null @deprecated(reason: "Use editBlok: it checks the write is made on the head you read, keeps a message with the revision, and has a dry run. updateBlok keeps name and description.")
-}
-
-"""
-Input for updating a dashboard: its name and associated bloks. Ownership cannot be reassigned.
-"""
-input UpdateDashboardInput {
-  """The ID of the dashboard to update."""
-  id: ID!
-
-  """The new name of the dashboard."""
-  name: String = null
-
-  """
-  The new list of blok IDs to include in the dashboard. This will replace the existing list if provided.
-  """
-  bloks: [String!] = null
 }
 
 """

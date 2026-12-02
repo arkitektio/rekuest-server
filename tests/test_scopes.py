@@ -12,8 +12,8 @@ from strawberry.http.temporal_response import TemporalResponse
 
 from facade.schema import schema
 
-MAKE_DASHBOARD = 'mutation { createDashboard(input: {name: "scoped"}) { id } }'
-DASHBOARDS = "query { dashboards { id } }"
+MAKE_BLOK = 'mutation { createBlok(input: {name: "scoped", vocab: 2}) { id } }'
+BLOKS = "query { bloks { id } }"
 REGISTER_MODULE = 'mutation { registerModule(input: {name: "scoped"}) { id } }'
 # Refused at the gate, before the resolver could look the schedule up.
 DELETE_SCHEDULE = 'mutation { deleteSchedule(input: {id: "1"}) }'
@@ -43,10 +43,8 @@ async def test_an_app_granted_reads_reads_and_writes_nothing(
     backend_stack: Deployment,
 ) -> None:
     """`rekuest_read` reads, and is refused a write for its scope, whatever the member's roles."""
-    assert (
-        await schema.execute(DASHBOARDS, context_value=_as("readertest"))
-    ).errors is None
-    refused = await schema.execute(MAKE_DASHBOARD, context_value=_as("readertest"))
+    assert (await schema.execute(BLOKS, context_value=_as("readertest"))).errors is None
+    refused = await schema.execute(MAKE_BLOK, context_value=_as("readertest"))
     assert _reason(refused) == "INSUFFICIENT_SCOPE"
 
 
@@ -54,19 +52,19 @@ async def test_an_app_granted_reads_reads_and_writes_nothing(
 @pytest.mark.asyncio
 async def test_the_all_scope_writes(backend_stack: Deployment) -> None:
     """`rekuest_all` passes a field that asks for `rekuest_write`."""
-    made = await schema.execute(MAKE_DASHBOARD, context_value=_as("test"))
+    made = await schema.execute(MAKE_BLOK, context_value=_as("test"))
     assert made.errors is None, made.errors
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
-async def test_an_agent_registers_and_builds_no_dashboards(
+async def test_an_agent_registers_and_builds_no_bloks(
     backend_stack: Deployment,
 ) -> None:
     """What the plugin engine is granted (`rekuest_read rekuest_agent`) is enough to be an agent."""
     registered = await schema.execute(REGISTER_MODULE, context_value=_as("agenttest"))
     assert registered.errors is None, registered.errors
-    refused = await schema.execute(MAKE_DASHBOARD, context_value=_as("agenttest"))
+    refused = await schema.execute(MAKE_BLOK, context_value=_as("agenttest"))
     assert _reason(refused) == "INSUFFICIENT_SCOPE"
 
 

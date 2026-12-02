@@ -28,8 +28,8 @@ if TYPE_CHECKING:
     from facade.types.action import Action
     from facade.types.agent import Agent
     from facade.types.auth import App, User
-    from facade.types.dashboard import DashboardPlacement, Module
     from facade.types.demand import ActionDependency, StateDependency
+    from facade.types.module import Module
     from facade.types.task import Task
 
 
@@ -197,6 +197,9 @@ class Blok:
             ),
         )
 
+    remixed_from: list[MaterializedBlok] = strawberry_django.field(
+        description="The agents' own bloks this custom blok was remixed from (`remixBlok`, or an edit that made an agent's blok a user's own). Empty for one written from scratch.",
+    )
     materialized_bloks: list[MaterializedBlok] = strawberry_django.field(
         field_cls=ListedMaterializationsField,
         description="Materialized bloks that are instances of this blok, but the ones made for a message.",
@@ -561,7 +564,7 @@ class BlokDependency:
     filters=filters.MaterializedBlokFilter,
     pagination=True,
     ordering=filters.MaterializedBlokOrder,
-    description="A materialized instance of a Blok that can be placed on dashboards and linked to agent states.",
+    description="A materialized instance of a Blok: the blok bound to the agents it runs on.",
 )
 class MaterializedBlok:
     id: strawberry.ID
@@ -579,8 +582,8 @@ class MaterializedBlok:
     agent_mappings: list[BlokAgentMapping] = strawberry_django.field(
         description="Mappings of states to this materialized blok.",
     )
-    dashboard_placements: list[DashboardPlacement] = strawberry_django.field(
-        description="Placements of this materialized blok on dashboards.",
+    remixes: list[Blok] = strawberry_django.field(
+        description="The custom bloks remixed from this agent's own blok. Empty for any other materialization.",
     )
     pinned_revision: BlokRevision | None = strawberry_django.field(
         description="The revision this materialization stays at; null when it follows its blok's head."
@@ -593,7 +596,7 @@ class MaterializedBlok:
         return _pinned(self, models.MaterializedBlok, info)
 
     @strawberry_django.field(
-        description="Where it lives: DASHBOARD, MESSAGE when it was made for one chat message to show inline, or TASK when a task showed it."
+        description="Where it lives: DASHBOARD for a listed one a user made, MESSAGE when it was made for one chat message to show inline, or TASK when a task showed it."
     )
     def scope(self) -> enums.MaterializationScope:
         return enums.MaterializationScope(row_of(self, models.MaterializedBlok).scope)

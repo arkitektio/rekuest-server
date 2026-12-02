@@ -33,7 +33,7 @@ BIND = """
 UNBIND = "mutation Unbind($id: ID!) { unbindShortcut(input: {id: $id}) }"
 PINNED = "query { shortcuts(filters: {pinned: true}) { name pinned } }"
 ORDERED = "query { shortcuts(ordering: [{pinned: DESC}, {name: ASC}]) { name pinned } }"
-ME = "query { dashboards { id } }"
+ME = "query { bloks { id } }"
 
 
 def _as(token: str) -> HttpContext:

@@ -1,4 +1,4 @@
-"""Dashboards, dashboard placements and modules."""
+"""Modules (an app's own UI extras) and the built-in base catalog."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import strawberry_django
 from django.db.models import QuerySet
 from kante.types import Info
 
-from facade import filters, models
+from facade import models
 from facade.types.base import build_prescoped_queryset
 from facade.types.blok import ListedBloksField
 from rekuest_core.catalogs import load_base_catalog
@@ -18,20 +18,7 @@ from rekuest_core.objects import types as rtypes
 
 if TYPE_CHECKING:
     # Named in annotations only: strawberry resolves them when it builds the schema.
-    from facade.types.blok import Blok, MaterializedBlok
-
-
-@strawberry_django.type(models.Dashboard)
-class Dashboard:
-    id: strawberry.ID
-    name: str | None
-    placements: list[DashboardPlacement]
-
-    @classmethod
-    def get_queryset(
-        cls, queryset: QuerySet[models.Dashboard], info: Info, **kwargs: object
-    ) -> QuerySet[models.Dashboard]:
-        return build_prescoped_queryset(info, queryset, field="organization")
+    from facade.types.blok import Blok
 
 
 @strawberry_django.type(
@@ -138,16 +125,3 @@ def base_catalog(info: Info) -> BaseCatalog:
             ],
         ),
     )
-
-
-@strawberry_django.type(
-    models.DashboardPlacement,
-    filters=filters.DashboardPlacementFilter,
-    ordering=filters.DashboardPlacementOrder,
-    pagination=True,
-    description="A placement of an agent in a space.",
-)
-class DashboardPlacement:
-    id: strawberry.ID
-    dashboard: Dashboard
-    blok: MaterializedBlok | None

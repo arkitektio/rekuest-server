@@ -283,9 +283,6 @@ class Query:
         resolver=queries.checkout_agent,
         description="Materialize the latest states for a specific agent",
     )
-    dashboards: list[types.Dashboard] = field(
-        pagination=True, description="All dashboards."
-    )
     bloks: list[types.Blok] = strawberry_django.field(
         field_cls=types.blok.ListedBloksField,
         extensions=[AuthExtension(scopes=["rekuest_read"])],
@@ -301,7 +298,7 @@ class Query:
         description="Modules registered in the caller's organization: the components and operations UI apps can render and evaluate beyond the spec's catalogs."
     )
     base_catalog = field(
-        resolver=types.dashboard.base_catalog,
+        resolver=types.module.base_catalog,
         description="The built-in base catalog every definition and blok is validated against before any registered UI catalog (virtual: shipped with the server, not registered).",
     )
     states: list[types.State] = field(
@@ -500,13 +497,6 @@ class Query:
         return cast(
             types.Shortcut,
             scoped_get(models.Shortcut, info, id, field="toolbox__organization"),
-        )
-
-    @field(description="Get dashboard by ID.")
-    def dashboard(self, info: Info, id: strawberry.ID) -> types.Dashboard:
-        return cast(
-            types.Dashboard,
-            scoped_get(models.Dashboard, info, id, field="organization"),
         )
 
     @field(description="Fetch a dependency by ID.")
@@ -883,11 +873,6 @@ class Mutation:
         resolver=mutations.unshelve_memory_drawer,
         description="Unshelve data from a memory drawer.",
     )
-    create_dashboard = mutation(
-        scope="rekuest_write",
-        resolver=mutations.create_dashboard,
-        description="Create a dashboard layout.",
-    )
     create_blok = mutation(
         scope="rekuest_write",
         resolver=mutations.create_blok,
@@ -896,7 +881,7 @@ class Mutation:
     materialize_blok = mutation(
         scope="rekuest_write",
         resolver=mutations.materialize_blok,
-        description="Materialize a UI blok into a concrete instance on a dashboard.",
+        description="Materialize a UI blok: bind it to the agents it runs on.",
     )
     pin_agent = mutation(
         scope="rekuest_agent",
@@ -966,18 +951,6 @@ class Mutation:
         resolver=datalayer_mutations.request_media_access,
     )
 
-    # Dashboard
-    delete_dashboard = mutation(
-        scope="rekuest_write",
-        resolver=mutations.delete_dashboard,
-        description="Delete a dashboard by ID.",
-    )
-    update_dashboard = mutation(
-        scope="rekuest_write",
-        resolver=mutations.update_dashboard,
-        description="Update properties of a dashboard such as its name, associated bloks, or organization.",
-    )
-
     # Blok
     delete_blok = mutation(
         scope="rekuest_write",
@@ -989,6 +962,11 @@ class Mutation:
         resolver=mutations.fork_blok,
         description="Copy a blok an app provides into a custom blok, to edit it or bind other agents to it. The copy lives on whatever the providing agents do.",
     )
+    remix_blok = mutation(
+        scope="rekuest_write",
+        resolver=mutations.remix_blok,
+        description="Remix agents' own bloks (panels, or scenes) into one custom blok that draws them together, side by side in a grid for panels, and install it on their agents. The custom blok remembers what it was remixed from.",
+    )
     update_blok = mutation(
         scope="rekuest_write",
         resolver=mutations.update_blok,
@@ -997,7 +975,7 @@ class Mutation:
     edit_blok = mutation(
         scope="rekuest_write",
         resolver=mutations.edit_blok,
-        description="Edit a blok as one new revision on top of the head the editor read: on the blok itself (an editor of the blok), or through a materialization, with its bindings there (an assistant at a dashboard). A provided blok is forked first. With dryRun, every check runs and nothing is kept.",
+        description="Edit a blok as one new revision on top of the head the editor read: on the blok itself (an editor of the blok), or through a materialization, with its bindings there (an assistant beside it). A provided blok is forked first. With dryRun, every check runs and nothing is kept.",
     )
     revert_blok = mutation(
         scope="rekuest_write",

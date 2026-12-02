@@ -13,9 +13,7 @@ from rekuest_core.inputs import models as rimodels
 from rekuest_core.inputs import types as ritypes
 
 
-@strawberry.input(
-    description="Input for updating a dashboard. This is used to update the properties of a dashboard, such as its name, associated bloks, or organization."
-)
+@strawberry.input(description="Input for deleting a materialized blok.")
 class DeleteMaterializedBlokInput:
     id: strawberry.ID = strawberry.field(
         description="The ID of the materialized blok to delete."
@@ -224,6 +222,19 @@ class ForkBlokInput:
     )
 
 
+@strawberry.input(
+    description="Remix agents' own bloks into one custom blok that draws them together, installed on those agents."
+)
+class RemixBlokInput:
+    materialized_bloks: list[strawberry.ID] = strawberry.field(
+        description="The agents' own bloks (their materializations) to remix, in the order they are drawn: from one agent or several. All panels, or all scenes."
+    )
+    name: str | None = strawberry.field(
+        default=None,
+        description="The custom blok's name. Defaults to the names of the bloks it remixes.",
+    )
+
+
 @strawberry.input(description="The input for updating a blok.")
 class BlokAgentMappingInput:
     agent: strawberry.ID
@@ -233,10 +244,6 @@ class BlokAgentMappingInput:
 @strawberry.input(description="The input for creating a blok.")
 class MaterializeBlokInput:
     blok: strawberry.ID
-    dashboard: strawberry.ID | None = strawberry.field(
-        default=None,
-        description="The dashboard ID to materialize the blok in. If not provided, the blok will be materialized in the default dashboard.",
-    )
     agent_mappings: list[BlokAgentMappingInput] | None = strawberry.field(
         default=None,
         description="The agent mappings for the blok. This is used to map the blok dependencies to agents in the system.",
@@ -251,7 +258,7 @@ class MaterializeBlokInput:
     )
     scope: enums.MaterializationScope = strawberry.field(
         default=enums.MaterializationScope.DASHBOARD,
-        description="MESSAGE: made for one chat message, to show inline in it. It is never listed, takes no dashboard, and may materialize a blok an app provides (bound to any agents).",
+        description="DASHBOARD (the default): a listed materialization a user made. MESSAGE: made for one chat message, to show inline in it. It is never listed, and may materialize a blok an app provides (bound to any agents).",
     )
 
 

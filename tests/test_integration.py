@@ -12,7 +12,6 @@ from kante.context import HttpContext
 from facade.schema import schema
 from tests.graphql_ops import (
     CREATE_BLOK,
-    CREATE_DASHBOARD,
     DELETE_AGENT,
     ENSURE_AGENT,
     GET_AGENT,
@@ -121,9 +120,7 @@ class TestIntegration:
         )
         assert delete_result.data is not None
 
-    async def test_dashboard_and_blok_workflow(
-        self, authenticated_context: HttpContext
-    ) -> None:
+    async def test_blok_workflow(self, authenticated_context: HttpContext) -> None:
         """Test creating UI components workflow."""
 
         # Step 1: Create a blok
@@ -142,38 +139,7 @@ class TestIntegration:
         assert blok_result.data is not None
         blok_id = blok_result.data["createBlok"]["id"]
 
-        # Step 2: Create a dashboard
-        dashboard_result = await schema.execute(
-            CREATE_DASHBOARD,
-            context_value=authenticated_context,
-            variable_values={"input": {"name": "Integration Test Dashboard"}},
-        )
-
-        assert dashboard_result.data is not None
-        dashboard_id = dashboard_result.data["createDashboard"]["id"]
-
-        # Step 3: Query for created resources
-        dashboard_query = """
-            query GetDashboard($id: ID!) {
-                dashboard(id: $id) {
-                    id
-                    name
-                }
-            }
-        """
-
-        dashboard_query_result = await schema.execute(
-            dashboard_query,
-            context_value=authenticated_context,
-            variable_values={"id": dashboard_id},
-        )
-
-        assert dashboard_query_result.data is not None
-        assert (
-            dashboard_query_result.data["dashboard"]["name"]
-            == "Integration Test Dashboard"
-        )
-
+        # Step 2: Query for it
         blok_query = """
             query GetBlok($id: ID!) {
                 blok(id: $id) {

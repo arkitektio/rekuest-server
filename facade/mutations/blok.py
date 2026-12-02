@@ -25,6 +25,7 @@ from facade.blok_revisions import (
     content_of_blok,
     content_of_revision,
     lock_blok,
+    remix_contents,
     tree_context,
 )
 from facade.caller_context import CallerContext
@@ -269,6 +270,63 @@ def fork_blok(info: Info, input: inputs.ForkBlokInput) -> types.Blok:
 
 
 @transaction.atomic
+def remix_blok(info: Info, input: inputs.RemixBlokInput) -> types.MaterializedBlok:
+    """A custom blok drawing agents' own bloks together, remembered as remixed from them, and
+    installed on the agents they belong to."""
+    caller = CallerContext.from_info(info)
+    organization = organization_of(info)
+    slots: list[models.MaterializedBlok] = []
+    for id in dict.fromkeys(str(id) for id in input.materialized_bloks):
+        slot = scoped_get(models.MaterializedBlok, info, id, field="blok__organization")
+        if slot.declared_by_id is None:
+            raise ValueError(
+                f"'{slot.name or slot.blok.name}' is not an agent's own blok, so it is not remixed: open it to change it."
+            )
+        slots.append(slot)
+    content, keys = remix_contents(
+        [
+            (
+                content_of_blok(slot.blok),
+                slot.blok.app.identifier
+                if slot.blok.app is not None
+                else slot.blok.name,
+            )
+            for slot in slots
+        ]
+    )
+    content.check()
+    names = list(dict.fromkeys(slot.name or slot.blok.name for slot in slots))
+    name = _free_name(organization.pk, input.name or " + ".join(names))
+    blok = models.Blok.objects.create(
+        organization=organization,
+        name=name,
+        description=f"Remixed from {', '.join(names)}.",
+        creator=caller.user,
+        module=content.module,
+        context=content.context.value,
+    )
+    commit_revision(
+        blok,
+        content,
+        base=None,
+        author=caller.user,
+        message=f"Remixed from {', '.join(names)}",
+    )
+    blok.remixed_from.add(*slots)
+    bound = check_agent_mappings(
+        organization,
+        blok.name,
+        content.dependencies,
+        {key: str(slot.declared_by_id) for key, slot in zip(keys, slots, strict=True)},
+    )
+    installed = models.MaterializedBlok.objects.create(
+        blok=blok, name=blok.name, description=blok.description or ""
+    )
+    write_mappings(installed, bound)
+    return cast("types.MaterializedBlok", installed)
+
+
+@transaction.atomic
 def update_blok(info: Info, input: inputs.UpdateBlokInput) -> types.Blok:
     """Partially update a custom blok in the caller's organization: a new revision on top of its head."""
     model = input.to_pydantic()
@@ -471,6 +529,8 @@ def edit_blok(info: Info, input: inputs.EditBlokInput) -> types.BlokEdit:
     if provided:
         blok = _fork(blok, _free_name(blok.organization_id, blok.name), caller.user)
         base = blok.head
+        if mblok is not None and mblok.declared_by_id is not None:
+            blok.remixed_from.add(mblok)
         if mblok is not None:
             target = models.MaterializedBlok.objects.create(
                 blok=blok, name=mblok.name, description=mblok.description

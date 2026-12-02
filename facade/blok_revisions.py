@@ -288,6 +288,153 @@ def as_custom(content: BlokContent, key: str) -> BlokContent:
     return content.but(components=components, dependencies=dependencies, demo=demo)
 
 
+REMIX_GRID_MIN_COLUMN = "22rem"
+"""How narrow a remix's grid lets a cell get before it wraps onto a new row."""
+
+
+def _prefixed(value: object, prefix: str) -> object:
+    """A stored tree (or a part of it) with every node id under ``prefix``: one id space per source."""
+    if isinstance(value, list):
+        return [_prefixed(item, prefix) for item in value]
+    if not isinstance(value, dict):
+        return value
+    changed = {name: _prefixed(item, prefix) for name, item in value.items()}
+    if isinstance(value.get("id"), str) and "component" in value:
+        changed["id"] = f"{prefix}{value['id']}"
+    return changed
+
+
+def remix_contents(
+    sources: list[tuple[BlokContent, str]],
+) -> tuple[BlokContent, list[str]]:
+    """One custom blok drawing every source agent blok side by side.
+
+    ``sources`` pairs each agent blok's content with the name its app is known by (its app's
+    identifier). Each source's own agent (``self``) becomes a binding of its own
+    (:func:`binding_key`, numbered when two come from one app); what a source declares on its
+    ``<Blok>`` (locals, queries, subscriptions, ...) moves to the front of the remix's ``<Blok>``,
+    the first ``<logo>`` only; the rest of a panel goes into one cell of a ``<Grid>``, one cell per
+    source, while a scene's are drawn together in the one scene. A clash (two sources declaring
+    one name, or the same dependency key differently) is left to :meth:`BlokContent.check`.
+    Returns the remix and, per source, the key its own agent is bound under."""
+    from rekuest_core.vocabulary.declared import DECLARATION_COMPONENTS, LOGO_COMPONENT
+
+    if not sources:
+        raise ValueError("Name at least one agent blok to remix.")
+    first = sources[0][0]
+    context = first.context
+    if context == renums.ComponentContext.LOGO:
+        raise ValueError(
+            "A logo draws its agent or action: it is not remixed, only panels and scenes are."
+        )
+    for content, _ in sources:
+        if content.context != context:
+            raise ValueError(
+                f"A {context.value.lower()} and a {content.context.value.lower()} are not remixed into one blok: pick bloks that are all panels, or all scenes."
+            )
+        if content.module.pk != first.module.pk:
+            raise ValueError(
+                f"These bloks are drawn by different UIs ('{first.module.name}' and '{content.module.name}'), so they are not remixed into one."
+            )
+        if content.args:
+            raise ValueError(
+                "A blok that is opened for an item (it takes args) is not remixed."
+            )
+
+    taken: list[str] = []
+    dependencies: dict[str, rimodels.AgentDependencyInputModel] = {}
+    demo_deps: dict[str, object] = {}
+    catalogs: list[str] = []
+    declarations: list[object] = []
+    bodies: list[list[object]] = []
+    has_logo = False
+    root_props: list[object] = []
+    for index, (content, identifier) in enumerate(sources):
+        own = {dependency.key for dependency in content.dependencies}
+        key = binding_key(identifier, [*taken, *(own - {SELF_KEY})])
+        custom = as_custom(content, key)
+        taken.append(key)
+        for dependency in custom.dependencies:
+            known = dependencies.get(dependency.key)
+            if known is not None and known != dependency:
+                raise ValueError(
+                    f"Two of these bloks need an agent under the same name, '{dependency.key}', for different things, so they are not remixed into one."
+                )
+            dependencies[dependency.key] = dependency
+        if custom.demo is not None and isinstance(custom.demo.deps, dict):
+            demo_deps.update(custom.demo.deps)
+        catalogs.extend(c for c in custom.catalogs if c not in catalogs)
+        if not custom.components:
+            continue
+        root = cast(
+            "dict[str, object]", _prefixed(custom.components[0], f"remix{index}:")
+        )
+        if not root_props:
+            root_props = list(cast("list[object]", root.get("props") or []))
+        body: list[object] = []
+        for child in cast("list[object]", root.get("children") or []):
+            component = child.get("component") if isinstance(child, dict) else None
+            if component == LOGO_COMPONENT:
+                if not has_logo:
+                    declarations.append(child)
+                    has_logo = True
+            elif component in DECLARATION_COMPONENTS:
+                declarations.append(child)
+            else:
+                body.append(child)
+        bodies.append(body)
+
+    if context == renums.ComponentContext.PANEL and len(bodies) > 1:
+        cells = [
+            {
+                "id": f"Blok[0]/Grid[0]/Column[{index}]",
+                "component": "Column",
+                "props": [{"key": "gap", "static_value": "1rem"}],
+                "children": body,
+            }
+            for index, body in enumerate(bodies)
+        ]
+        drawn: list[object] = [
+            {
+                "id": "Blok[0]/Grid[0]",
+                "component": "Grid",
+                "props": [
+                    {"key": "minColumnWidth", "static_value": REMIX_GRID_MIN_COLUMN},
+                    {"key": "gap", "static_value": "1rem"},
+                ],
+                "children": cells,
+            }
+        ]
+    else:
+        drawn = [child for body in bodies for child in body]
+
+    root = {
+        "id": "Blok[0]",
+        "component": "Blok",
+        "props": root_props
+        or [
+            {"key": "kind", "static_value": "custom"},
+            {"key": "context", "static_value": context.value.lower()},
+        ],
+        "children": [*declarations, *drawn],
+    }
+    demo = (
+        rimodels.BlokDemoInputModel(deps=cast("object", demo_deps))
+        if demo_deps
+        else None
+    )
+    remix = BlokContent(
+        components=[json_object(cast("dict[str, object]", root))],
+        context=context,
+        module=first.module,
+        dependencies=list(dependencies.values()),
+        catalogs=catalogs,
+        demo=demo,
+        vocab=first.vocab,
+    )
+    return remix, taken
+
+
 def rendering_of(
     components: object,
     context: str,

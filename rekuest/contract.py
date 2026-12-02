@@ -37,7 +37,7 @@ TAKT = "takt"
 SCOPES = [
     Scope(
         key="rekuest_read",
-        description="See agents, actions, tasks, dashboards, bloks, spaces and automations.",
+        description="See agents, actions, tasks, bloks, spaces and automations.",
     ),
     Scope(
         key="rekuest_root_call",
@@ -49,7 +49,7 @@ SCOPES = [
     ),
     Scope(
         key="rekuest_write",
-        description="Create and change dashboards, bloks, spaces, shortcuts, test cases and assets.",
+        description="Create and change bloks, spaces, shortcuts, test cases and assets.",
     ),
     Scope(
         key="rekuest_automate",
@@ -119,7 +119,7 @@ ROLES = [
     ),
     Role(
         key="rekuest_editor",
-        description="Run actions, act as an agent, and build dashboards and bloks.",
+        description="Run actions, act as an agent, and build bloks.",
         is_default_role=True,
     ),
     Role(

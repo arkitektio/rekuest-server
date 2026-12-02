@@ -14,8 +14,6 @@ from facade.models import (
     BlokAgentMapping,
     BlokDependency,
     Caller,
-    Dashboard,
-    DashboardPlacement,
     MaterializedBlok,
     Module,
 )
@@ -33,7 +31,7 @@ from tests.graphql_ops import (
 
 @sync_to_async
 def _seed_two_tenants(prefix: str) -> dict:
-    """Two tenants, each with an agent, a blok with one dependency, a materialization and a dashboard."""
+    """Two tenants, each with an agent, a blok with one dependency and a materialization."""
     tenants = {}
     for side, token in (("a", TEST_TOKEN), ("b", OTHER_TOKEN)):
         context, user, client, org = tenant_context(token)
@@ -61,9 +59,6 @@ def _seed_two_tenants(prefix: str) -> dict:
             "agent": agent,
             "blok": blok,
             "mblok": mblok,
-            "dashboard": Dashboard.objects.create(
-                name=f"{prefix}-{side}-dash", organization=org
-            ),
         }
     return tenants
 
@@ -77,7 +72,6 @@ def _snapshot() -> tuple:
         sorted(
             BlokAgentMapping.objects.values_list("materialized_blok_id", "agent_id")
         ),
-        DashboardPlacement.objects.count(),
     )
 
 
@@ -150,10 +144,10 @@ class TestBlokTenantIsolation:
 
         assert await _snapshot() == before
 
-    async def test_materialize_foreign_blok_dashboard_or_agent_rejected(
+    async def test_materialize_foreign_blok_or_agent_rejected(
         self, authenticated_context: HttpContext
     ) -> None:
-        """Materialize foreign blok dashboard or agent rejected."""
+        """Materialize foreign blok or agent rejected."""
         t = await _seed_two_tenants("xt-mz")
         before = await _snapshot()
         ctx_a = t["a"]["context"]
@@ -171,21 +165,6 @@ class TestBlokTenantIsolation:
             },
         )
         assert foreign_blok.errors, "org A materialized org B's blok"
-
-        foreign_dashboard = await schema.execute(
-            MATERIALIZE_BLOK,
-            context_value=ctx_a,
-            variable_values={
-                "input": {
-                    "blok": str(t["a"]["blok"].id),
-                    "dashboard": str(t["b"]["dashboard"].id),
-                    "agentMappings": [
-                        {"key": "stage", "agent": str(t["a"]["agent"].id)}
-                    ],
-                }
-            },
-        )
-        assert foreign_dashboard.errors, "org A placed a blok on org B's dashboard"
 
         foreign_agent = await schema.execute(
             MATERIALIZE_BLOK,

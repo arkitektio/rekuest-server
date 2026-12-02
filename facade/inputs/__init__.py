@@ -31,17 +31,13 @@ from .blok import (
     ForkBlokInput,
     MaterializeBlokInput,
     PinMaterializedBlokRevisionInput,
+    RemixBlokInput,
     RevertBlokInput,
     UpdateBlokInput,
     UpdateBlokInputModel,
     UpdateMaterializedBlokInput,
 )
 from .catalog import RegisterModuleInput, RegisterModuleInputModel
-from .dashboard import (
-    CreateDashboardInput,
-    DeleteDashboardInput,
-    UpdateDashboardInput,
-)
 from .dependency import (
     AutoResolveInput,
     CreateResolutionInput,
@@ -208,6 +204,7 @@ __all__ = [
     "EditBlokInput",
     "EditBlokInputModel",
     "ForkBlokInput",
+    "RemixBlokInput",
     "MaterializeBlokInput",
     "PinMaterializedBlokRevisionInput",
     "RevertBlokInput",
@@ -217,10 +214,6 @@ __all__ = [
     # catalog
     "RegisterModuleInput",
     "RegisterModuleInputModel",
-    # dashboard
-    "CreateDashboardInput",
-    "DeleteDashboardInput",
-    "UpdateDashboardInput",
     # dependency
     "AutoResolveInput",
     "CreateResolutionInput",

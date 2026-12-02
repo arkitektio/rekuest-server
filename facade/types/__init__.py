@@ -16,10 +16,10 @@ from . import (
     agent,
     auth,
     blok,
-    dashboard,
     demand,
     dependency,
     implementation,
+    module,
     probe,
     schedule,
     session,
@@ -56,7 +56,6 @@ from .blok import (
     MaterializedBlok,
     RevisionDependency,
 )
-from .dashboard import BaseCatalog, Dashboard, DashboardPlacement, Module
 from .demand import (
     ActionDemand,
     ActionDemandModel,
@@ -75,6 +74,7 @@ from .dependency import (
     ResolvedDependency,
 )
 from .implementation import Implementation, ImplementationInteraction
+from .module import BaseCatalog, Module
 from .probe import Probe, ProbeEvent, ProbeStats, TaskInquiry
 from .schedule import Schedule
 from .session import Session, SessionBoundary, TaskBoundary
@@ -174,10 +174,8 @@ __all__ = [
     "ActionAllowance",
     "TestCase",
     "TestResult",
-    "Dashboard",
     "Module",
     "BaseCatalog",
-    "DashboardPlacement",
     "Blok",
     "BlokDependency",
     "MaterializedBlok",
@@ -225,7 +223,7 @@ _SUBMODULES = (
     auth,
     blok,
     probe,
-    dashboard,
+    module,
     demand,
     dependency,
     implementation,

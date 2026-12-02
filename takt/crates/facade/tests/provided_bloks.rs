@@ -148,23 +148,8 @@ async fn agents_of_one_app_share_a_template_and_each_slot_follows_its_agent() {
     let (first_slot, shared) = f.slot(first, "panel").await.unwrap();
     assert_eq!(f.slot(second, "panel").await.unwrap().1, shared);
 
-    // Something placed on the first agent's slot.
-    let dashboard: i64 = sqlx::query_scalar(
-        "INSERT INTO facade_dashboard (name, organization_id) VALUES ('d', $1) RETURNING id",
-    )
-    .bind(f.organization)
-    .fetch_one(&f.db)
-    .await
-    .unwrap();
-    sqlx::query("INSERT INTO facade_dashboardplacement (dashboard_id, blok_id, created_at, updated_at) VALUES ($1, $2, now(), now())")
-        .bind(dashboard)
-        .bind(first_slot)
-        .execute(&f.db)
-        .await
-        .unwrap();
-
-    // Changed content: a new template, the same slot, the placement kept; the second agent's
-    // template is not overwritten.
+    // Changed content: a new template, the same slot (so what points at it stays); the second
+    // agent's template is not overwritten.
     f.register(first, declaring(json!([panel("changed")])))
         .await;
     let (slot, changed) = f.slot(first, "panel").await.unwrap();
@@ -172,18 +157,15 @@ async fn agents_of_one_app_share_a_template_and_each_slot_follows_its_agent() {
     assert_ne!(changed, shared);
     assert_eq!(f.slot(second, "panel").await.unwrap().1, shared);
     assert_eq!(f.templates("panel").await.len(), 2);
-    let placed = "SELECT count(*) FROM facade_dashboardplacement WHERE dashboard_id = $1";
-    assert_eq!(f.count(placed, dashboard).await, 1);
 
     // Back to the shared content: the changed template has no holder left and goes.
     f.register(first, declaring(json!([panel("hi")]))).await;
     assert_eq!(f.slot(first, "panel").await.unwrap(), (first_slot, shared));
     assert_eq!(f.templates("panel").await.len(), 1);
 
-    // No longer declared: the slot and what was placed on it go, the template stays held.
+    // No longer declared: the slot goes, the template stays held.
     f.register(first, declaring(json!([]))).await;
     assert!(f.slot(first, "panel").await.is_none());
-    assert_eq!(f.count(placed, dashboard).await, 0);
     assert_eq!(f.templates("panel").await.len(), 1);
 
     // Its last holder deleted, the template goes with its dependencies.

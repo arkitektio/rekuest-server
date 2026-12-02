@@ -15,11 +15,11 @@ from .blok import (
     edit_blok,
     fork_blok,
     pin_blok,
+    remix_blok,
     revert_blok,
     update_blok,
 )
 from .catalog import register_module
-from .dashboard import create_dashboard, delete_dashboard, update_dashboard
 from .implementation import create_higher_order_implementation, delete_implementation
 from .materialized_blok import (
     delete_materialized_blok,
@@ -85,10 +85,9 @@ __all__ = [
     "pin_blok",
     "update_agent",
     "bounce",
-    "delete_dashboard",
-    "update_dashboard",
     "delete_blok",
     "fork_blok",
+    "remix_blok",
     "edit_blok",
     "revert_blok",
     "update_blok",
@@ -99,7 +98,6 @@ __all__ = [
     "materialize_blok",
     "unblock",
     "delete_implementation",
-    "create_dashboard",
     "create_blok",
     "register_module",
     "block",

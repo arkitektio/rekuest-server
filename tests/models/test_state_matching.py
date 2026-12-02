@@ -19,7 +19,7 @@ from rekuest_core.inputs.models import (
 
 
 def _org(name: str = "test-org-scope") -> Organization:
-    """Protocol / StateDefinition / Blok / Dashboard are organization-scoped; any org will do here."""
+    """Protocol / StateDefinition / Blok are organization-scoped; any org will do here."""
     return Organization.objects.get_or_create(identifier=name)[0]
 
 

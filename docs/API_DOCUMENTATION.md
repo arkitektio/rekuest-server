@@ -166,7 +166,7 @@ Other notable mutations (see `facade/schema.py` for the full list):
 - **Probes:** `probe`, `cancelProbe`, `pauseProbe`, `resumeProbe`.
 - **Drawers:** `shelveInMemoryDrawer`, `unshelveMemoryDrawer`, `collect`.
 - **Resolution:** `autoResolve`.
-- Plus the Blok / Dashboard / Shortcut / test-case / 3D families.
+- Plus the Blok / Shortcut / test-case / 3D families.
 
 ### Subscriptions
 

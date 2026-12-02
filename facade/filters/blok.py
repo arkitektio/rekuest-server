@@ -155,6 +155,18 @@ class MaterializedBlokFilter:
         return queryset.filter(**{f"{prefix}agent_mappings__agent_id": value}), Q()
 
     @filter_field(
+        description="Only the bloks this agent brings: its own materializations of what its app provides, whether or not they read the agent."
+    )
+    def declared_by(
+        self,
+        info: Info,
+        queryset: QuerySet[models.MaterializedBlok],
+        value: strawberry.ID,
+        prefix: str,
+    ) -> tuple[QuerySet[models.MaterializedBlok], Q]:
+        return queryset.filter(**{f"{prefix}declared_by_id": value}), Q()
+
+    @filter_field(
         description="Only agents' own materializations of the bloks they provide (true) or only ones users made (false)."
     )
     def provided(
