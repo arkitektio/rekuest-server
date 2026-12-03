@@ -861,6 +861,7 @@ class BlokQueryInput:
     variables: list[ActionArgumentInput] = strawberry.field(default_factory=list)
     poll: float | None = None
     more: str | None = None
+    debounce: int | None = None
 
 
 @pydantic.input(
@@ -874,6 +875,7 @@ class BlokSubscriptionInput:
     variables: list[ActionArgumentInput] = strawberry.field(default_factory=list)
     keep: int | None = None
     history: str | None = None
+    debounce: int | None = None
 
 
 @pydantic.input(

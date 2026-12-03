@@ -30,8 +30,8 @@ use serde_json::Value;
 
 use super::declared::{
     blok_header, blok_logo_tree, content, declaration_problem, declared_dependencies,
-    declared_queries, declared_subscriptions, header_problem, iter_with_parents, let_name,
-    let_problem, let_value, local_declared, local_name, local_problem, BlokHeader,
+    declared_queries, declared_subscriptions, header_problem, is_declaration, iter_with_parents,
+    let_name, let_problem, let_value, local_declared, local_name, local_problem, BlokHeader,
     DeclaredDependencies, DEPENDENCIES_COMPONENT, KEY_PROP, LET_COMPONENT, LIKE_PROP,
     LOCAL_COMPONENT, LOGO_COMPONENT, NAME_PROP, QUERY_COMPONENT, SUBSCRIPTION_COMPONENT,
     VAR_COMPONENT,
@@ -94,6 +94,19 @@ pub const QUERY_SUGAR: [(&str, &str); 2] = [
     ("refetch", REFETCH_FUNCTION),
     ("fetch_more", FETCH_MORE_FUNCTION),
 ];
+/// `x.<verb>(...)`: the effect each verb on a local desugars to.
+pub const LOCAL_SUGAR: [(&str, &str); 3] = [
+    ("set", "local.set"),
+    ("reset", "local.reset"),
+    ("toggle", "local.toggle"),
+];
+const TOGGLE_FUNCTION: &str = "local.toggle";
+pub const DEBOUNCE_PROP: &str = "debounce";
+pub const THROTTLE_PROP: &str = "throttle";
+/// When an element's callbacks run: any element may say it (`vocabulary.calls.timing`).
+pub const TIMING_PROPS: [&str; 2] = [DEBOUNCE_PROP, THROTTLE_PROP];
+/// `debounce="blur"`: wait until focus leaves the element.
+pub const BLUR: &str = "blur";
 /// Item kinds that are no scalar: a foreach over them is keyed by a stable field, not its position.
 const COMPOUND_KINDS: [PortKind; 4] = [
     PortKind::DICT,
@@ -1612,7 +1625,7 @@ impl<'a> Checker<'a> {
         where_: &Where<'_>,
         top: bool,
     ) {
-        self.visit_util_call(call, where_, top);
+        self.visit_util_call(call, where_, scope, top);
         for argument in call.arguments.iter().flatten() {
             self.walk_argument(argument, scope, where_);
         }
@@ -1658,8 +1671,49 @@ impl<'a> Checker<'a> {
         if node.component == PICKER_COMPONENT {
             self.check_picker(node);
         }
+        if !is_declaration(node) {
+            self.check_timing(node);
+        }
         for prop in node.props.iter().flatten() {
             self.check_prop(node, prop, scope);
+        }
+    }
+
+    /// `debounce` / `throttle`: literal milliseconds (`debounce="blur"` too), one of them.
+    fn check_timing(&mut self, node: &ComponentNodeInputModel) {
+        let given: Vec<&ComponentPropInputModel> = node
+            .props
+            .iter()
+            .flatten()
+            .filter(|p| TIMING_PROPS.contains(&p.key.as_str()))
+            .collect();
+        for prop in &given {
+            let blur = prop.key == DEBOUNCE_PROP;
+            let literal = prop.dynamic_value.is_none()
+                && prop.util_call.is_none()
+                && prop.agent_call.is_none();
+            let fits = literal
+                && match &prop.static_value {
+                    Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n >= 0.0),
+                    Some(Value::String(text)) => blur && text == BLUR,
+                    _ => false,
+                };
+            if !fits {
+                let fields = [
+                    ("key", s(prop.key.clone())),
+                    ("component", s(node.component.clone())),
+                    ("blur", s(if blur { ", or \"blur\"" } else { "" })),
+                ];
+                self.add("timing.value", Some(&node.id), &fields);
+            }
+        }
+        let keys: HashSet<&str> = given.iter().map(|p| p.key.as_str()).collect();
+        if keys.len() == TIMING_PROPS.len() {
+            self.add(
+                "timing.both",
+                Some(&node.id),
+                &[("component", s(node.component.clone()))],
+            );
         }
     }
 
@@ -2058,7 +2112,13 @@ impl<'a> Checker<'a> {
         sorted_keys(self.dependencies.keys().copied())
     }
 
-    fn visit_util_call(&mut self, call: &UtilCallInputModel, where_: &Where<'_>, top: bool) {
+    fn visit_util_call(
+        &mut self,
+        call: &UtilCallInputModel,
+        where_: &Where<'_>,
+        scope: &Scope,
+        top: bool,
+    ) {
         let Some(function) = self.vocabulary.function(&call.operation).cloned() else {
             let namespace = call.operation.split('.').next().unwrap_or_default();
             if !self
@@ -2091,6 +2151,9 @@ impl<'a> Checker<'a> {
         }
         if call.operation == PICK_FUNCTION {
             self.check_pick(call, where_);
+        }
+        if top && LOCAL_SUGAR.iter().any(|(_, f)| *f == call.operation) {
+            self.check_local_effect(call, where_, scope);
         }
         let keys: HashSet<&str> = call
             .arguments
@@ -2137,6 +2200,73 @@ impl<'a> Checker<'a> {
                     ("detail", s(detail)),
                 ],
             );
+        }
+    }
+
+    /// `local.set` / `local.reset` / `local.toggle`: a declared local in scope (or a path below
+    /// one), named by a literal; toggle only of a BOOL.
+    fn check_local_effect(&mut self, call: &UtilCallInputModel, where_: &Where<'_>, scope: &Scope) {
+        let Some(named) = call
+            .arguments
+            .iter()
+            .flatten()
+            .find(|a| a.key.as_deref() == Some("local"))
+        else {
+            return; // expr.arguments says it is missing
+        };
+        let target = match &named.value_literal {
+            Some(Value::String(target))
+                if named.value_path.is_none()
+                    && named.util_call.is_none()
+                    && named.agent_call.is_none()
+                    && named.value_list.is_none()
+                    && named.value_dict.is_none() =>
+            {
+                target.clone()
+            }
+            _ => {
+                let fields = [
+                    ("function", s(call.operation.clone())),
+                    ("target", s(argument_what(named))),
+                    ("problem", s("which is not named by a literal")),
+                ];
+                self.add("local.effect_target", Some(&where_.node.id), &fields);
+                return;
+            }
+        };
+        let root = target.split('.').next().unwrap_or_default();
+        let local = match scope.get(root) {
+            Some(Bound::Local { node, local }) => {
+                self.bound_locals.insert(node.clone());
+                local.as_ref()
+            }
+            bound => {
+                let problem = match bound {
+                    Some(bound) => {
+                        format!("which is {}, not a local", self.binding_what(root, bound))
+                    }
+                    None => "which is no declared local in scope".to_owned(),
+                };
+                let fields = [
+                    ("function", s(call.operation.clone())),
+                    ("target", s(target.clone())),
+                    ("problem", s(problem)),
+                ];
+                self.add("local.effect_target", Some(&where_.node.id), &fields);
+                return;
+            }
+        };
+        if call.operation != TOGGLE_FUNCTION {
+            return;
+        }
+        let kind = Self::local_port(local, &target).map(|port| port.kind.value());
+        if let Some(kind) = kind.filter(|kind| *kind != "BOOL") {
+            let fields = [
+                ("function", s(call.operation.clone())),
+                ("target", s(target.clone())),
+                ("kind", s(kind)),
+            ];
+            self.add("local.effect_kind", Some(&where_.node.id), &fields);
         }
     }
 

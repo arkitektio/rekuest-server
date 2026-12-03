@@ -47,6 +47,12 @@ ELSE_COMPONENT = "else"
 SUSPENSE_COMPONENT = "suspense"
 ERROR_SLOT = "error"
 WHEN_PROP = "when"
+DEBOUNCE_PROP = "debounce"
+THROTTLE_PROP = "throttle"
+TIMING_PROPS = (DEBOUNCE_PROP, THROTTLE_PROP)
+"""When an element's callbacks run: any element may say it (``vocabulary.calls.timing``)."""
+BLUR = "blur"
+"""``debounce="blur"``: wait until focus leaves the element."""
 BIND_PROP = "bind"
 
 Binding = TypeVar("Binding")
@@ -384,6 +390,10 @@ __all__ = [
     "IF_COMPONENT",
     "SUSPENSE_COMPONENT",
     "WHEN_PROP",
+    "BLUR",
+    "DEBOUNCE_PROP",
+    "THROTTLE_PROP",
+    "TIMING_PROPS",
     "TreeVisitor",
     "Where",
     "action_key_for",

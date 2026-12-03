@@ -816,6 +816,10 @@ class BlokQuery:
         default=None,
         description="The list field of its result that `queries.<key>.fetch_more(...)` appends new pages to, as a dotted path into the data; null: it cannot fetch more.",
     )
+    debounce: int | None = strawberry.field(
+        default=None,
+        description="Milliseconds its variables stay unchanged before it re-runs; null: the vocabulary's default.",
+    )
 
 
 @pydantic.type(
@@ -833,6 +837,10 @@ class BlokSubscription:
     )
     history: str | None = strawberry.field(
         default=None, description="The declared query it replays from while travelling."
+    )
+    debounce: int | None = strawberry.field(
+        default=None,
+        description="Milliseconds its variables stay unchanged before it re-subscribes; null: the vocabulary's default.",
     )
 
 

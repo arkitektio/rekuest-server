@@ -2541,6 +2541,11 @@ class BlokQueryInputModel(BaseModel):
         default=None,
         description="The list field of its result that `queries.<key>.fetch_more(...)` appends new pages to, as a dotted path into the data (`positions`, `images.items`). A query without it cannot fetch more.",
     )
+    debounce: int | None = Field(
+        default=None,
+        ge=0,
+        description="Milliseconds its variables must stay unchanged before it re-runs; the vocabulary's default when absent, 0 for at once.",
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -2569,6 +2574,11 @@ class BlokSubscriptionInputModel(BaseModel):
     history: str | None = Field(
         default=None,
         description="A declared query to replay from while travelling; without it the value at travel start shows, stale.",
+    )
+    debounce: int | None = Field(
+        default=None,
+        ge=0,
+        description="Milliseconds its variables must stay unchanged before it re-subscribes; as a query's.",
     )
 
     model_config = ConfigDict(extra="forbid")

@@ -2144,6 +2144,7 @@ type BlokQuery {
   variables: [ActionArgument!]!
   poll: Float
   more: String
+  debounce: Int
 }
 
 """
@@ -2233,6 +2234,7 @@ type BlokSubscription {
   variables: [ActionArgument!]!
   keep: Int
   history: String
+  debounce: Int
 }
 
 """The input for bouncing an agent."""

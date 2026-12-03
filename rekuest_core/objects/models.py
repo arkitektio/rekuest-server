@@ -446,6 +446,7 @@ class BlokQueryModel(BaseModel):
     variables: list[ActionArgumentModel] = []
     poll: float | None = None
     more: str | None = None
+    debounce: int | None = None
 
 
 class BlokSubscriptionModel(BaseModel):
@@ -455,6 +456,7 @@ class BlokSubscriptionModel(BaseModel):
     variables: list[ActionArgumentModel] = []
     keep: int | None = None
     history: str | None = None
+    debounce: int | None = None
 
 
 class BlokDemoModel(BaseModel):

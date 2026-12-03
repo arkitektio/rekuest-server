@@ -14,7 +14,8 @@
 //! - Operators desugar to `cmp.*` / `logic.*` calls; a callback holds one task call (`into
 //!   name` names its record) or one effect. `queries.<name>.refetch()` and
 //!   `queries.<name>.fetch_more(name: value, ...)` desugar to the effects `query.refetch` and
-//!   `query.fetch_more`, the query named by a literal.
+//!   `query.fetch_more`, the query named by a literal; `x.set(value)`, `x.reset()` and
+//!   `x.toggle()` to `local.set` / `local.reset` / `local.toggle`, the local named by a literal.
 //!
 //! Parsing needs no catalog: no component is looked up. What a catalog says of a tree is
 //! checked by whoever draws it, never here.
@@ -25,7 +26,7 @@ use std::collections::HashSet;
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use crate::blok::check::{FETCH_MORE_FUNCTION, QUERY_SUGAR, REFETCH_FUNCTION};
+use crate::blok::check::{FETCH_MORE_FUNCTION, LOCAL_SUGAR, QUERY_SUGAR, REFETCH_FUNCTION};
 use crate::blok::expr::{
     parse_attribute, parse_expression, s, CallExpr, Expr, Locator, AGENTS_ROOT, PICK_VERB,
 };
@@ -944,7 +945,7 @@ impl Lowering<'_> {
                 .functions
                 .get(&call.name())
                 .is_some_and(|f| f.effect);
-            if is_agent_call(call) || sugar || effect {
+            if is_agent_call(call) || sugar || self.is_local_effect(call) || effect {
                 return Err(refuse(
                     call.offset,
                     format!("is a callback ({}(...)), not a value", call.name()),
@@ -1020,10 +1021,13 @@ impl Lowering<'_> {
                         ..prop(key)
                     });
                 }
-                let effect = match self.pick_effect(call)? {
-                    Some(effect) => Some(effect),
-                    None => self.query_effect(call)?,
-                };
+                let mut effect = self.pick_effect(call)?;
+                if effect.is_none() {
+                    effect = self.query_effect(call)?;
+                }
+                if effect.is_none() {
+                    effect = self.local_effect(call)?;
+                }
                 if let Some(effect) = effect {
                     return Ok(ComponentPropInputModel {
                         util_call: Some(effect),
@@ -1201,6 +1205,67 @@ impl Lowering<'_> {
         Ok(Some(UtilCallInputModel {
             operation: FETCH_MORE_FUNCTION.into(),
             arguments: Some(arguments),
+        }))
+    }
+
+    /// Whether `call` is `x.set(...)` / `x.reset()` / `x.toggle()`: its head is a name no root,
+    /// function namespace or `<dependencies>` key takes.
+    fn is_local_effect(&self, call: &CallExpr) -> bool {
+        let callee = &call.callee;
+        let vocabulary = vocabulary();
+        callee.len() >= 2
+            && callee
+                .last()
+                .is_some_and(|verb| LOCAL_SUGAR.iter().any(|(sugar, _)| sugar == verb))
+            && !vocabulary.is_reserved(&callee[0])
+            && !vocabulary.function_namespaces.contains(&callee[0])
+            && !self.markup.references.contains(&callee[0])
+    }
+
+    /// `x.set(value)` / `x.reset()` / `x.toggle()` as its effect, or none.
+    fn local_effect(&self, call: &CallExpr) -> Parsed<Option<UtilCallInputModel>> {
+        if !self.is_local_effect(call) {
+            return Ok(None);
+        }
+        let (verb, target) = call
+            .callee
+            .split_last()
+            .expect("a local effect has a callee");
+        let operation = LOCAL_SUGAR
+            .iter()
+            .find(|(sugar, _)| sugar == verb)
+            .map(|(_, function)| (*function).to_owned())
+            .expect("a local effect's verb is sugar");
+        let named = ActionArgumentInputModel {
+            value_literal: Some(s(target.join("."))),
+            ..argument(Some("local"))
+        };
+        let refuse = |detail: String| {
+            self.fail(
+                "expr.arguments",
+                call.offset,
+                &[("function", s(call.name())), ("detail", s(detail))],
+            )
+        };
+        if verb != "set" {
+            if !call.arguments.is_empty() {
+                return Err(refuse(format!("{verb} takes no arguments")));
+            }
+            return Ok(Some(UtilCallInputModel {
+                operation,
+                arguments: Some(vec![named]),
+            }));
+        }
+        let [given] = call.arguments.as_slice() else {
+            return Err(refuse("set takes the value: set(value)".into()));
+        };
+        if given.name.as_deref().is_some_and(|name| name != "value") {
+            return Err(refuse("set takes the value: set(value)".into()));
+        }
+        let value = self.argument(Some("value"), &given.value)?;
+        Ok(Some(UtilCallInputModel {
+            operation,
+            arguments: Some(vec![named, value]),
         }))
     }
 
@@ -1469,7 +1534,7 @@ impl Lowering<'_> {
                 let sugar = call.callee.len() == 3
                     && (call.callee[0] == "queries" || call.callee[0] == "subscriptions")
                     && is_query_verb(&call.callee[2]);
-                let command = is_agent_call(call) || sugar;
+                let command = is_agent_call(call) || sugar || self.is_local_effect(call);
                 if command || effect {
                     if text {
                         return Err(self.fail("bsx.text_callback", offset, &[]));

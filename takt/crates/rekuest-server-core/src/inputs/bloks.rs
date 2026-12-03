@@ -167,10 +167,13 @@ pub struct BlokQueryInputModel {
     /// into the data (`positions`, `images.items`); without it the query cannot fetch more.
     #[serde(default)]
     pub more: Option<String>,
+    /// Milliseconds its variables stay unchanged before it re-runs; the vocabulary's default when none.
+    #[serde(default)]
+    pub debounce: Option<i64>,
 }
 
 impl BlokQueryInputModel {
-    /// Its fields' bounds: a name, a service and a document, and a positive poll.
+    /// Its fields' bounds: a name, a service and a document, a positive poll, no negative debounce.
     pub fn validate(&self) -> Result<(), ValidationError> {
         super::min_length(&self.key, "key")?;
         super::min_length(&self.service, "service")?;
@@ -180,7 +183,7 @@ impl BlokQueryInputModel {
                 "poll: Input should be greater than 0".into(),
             ));
         }
-        Ok(())
+        debounce_bound(self.debounce)
     }
 }
 
@@ -197,6 +200,9 @@ pub struct BlokSubscriptionInputModel {
     pub keep: Option<i64>,
     #[serde(default)]
     pub history: Option<String>,
+    /// Milliseconds its variables stay unchanged before it re-subscribes; as a query's.
+    #[serde(default)]
+    pub debounce: Option<i64>,
 }
 
 impl BlokSubscriptionInputModel {
@@ -210,8 +216,18 @@ impl BlokSubscriptionInputModel {
                 "keep: Input should be greater than or equal to 1".into(),
             ));
         }
-        Ok(())
+        debounce_bound(self.debounce)
     }
+}
+
+/// A declared read's `debounce`: 0 or more milliseconds.
+fn debounce_bound(debounce: Option<i64>) -> Result<(), ValidationError> {
+    if debounce.is_some_and(|debounce| debounce < 0) {
+        return Err(ValidationError(
+            "debounce: Input should be greater than or equal to 0".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// What a preview renders a blok with, mirroring the roots it reads (`BlokDemoInputModel`).

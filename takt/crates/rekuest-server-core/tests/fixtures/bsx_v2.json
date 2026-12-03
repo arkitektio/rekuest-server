@@ -1,6 +1,6 @@
 {
  "vocab": 2,
- "minor": 10,
+ "minor": 11,
  "catalogs": {
   "base": "https://arkitekt.live/catalogs/base/v4",
   "bundled": {
@@ -1582,6 +1582,226 @@
     ]
    },
    "printed": "<Button onClick={queries.positions.fetch_more(page: 2)} />"
+  },
+  {
+   "name": "a local set",
+   "source": "<Button onClick={picked.set(p.id)} />",
+   "tree": {
+    "id": "Button[0]",
+    "component": "Button",
+    "props": [
+     {
+      "key": "onClick",
+      "util_call": {
+       "operation": "local.set",
+       "arguments": [
+        {
+         "key": "local",
+         "value_literal": "picked"
+        },
+        {
+         "key": "value",
+         "value_path": "p.id"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Button onClick={picked.set(p.id)} />"
+  },
+  {
+   "name": "a local set by name",
+   "source": "<Button onClick={picked.set(value: 3)} />",
+   "tree": {
+    "id": "Button[0]",
+    "component": "Button",
+    "props": [
+     {
+      "key": "onClick",
+      "util_call": {
+       "operation": "local.set",
+       "arguments": [
+        {
+         "key": "local",
+         "value_literal": "picked"
+        },
+        {
+         "key": "value",
+         "value_literal": 3
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Button onClick={picked.set(3)} />"
+  },
+  {
+   "name": "a field of a local set",
+   "source": "<Button onClick={form.size.set(2)} />",
+   "tree": {
+    "id": "Button[0]",
+    "component": "Button",
+    "props": [
+     {
+      "key": "onClick",
+      "util_call": {
+       "operation": "local.set",
+       "arguments": [
+        {
+         "key": "local",
+         "value_literal": "form.size"
+        },
+        {
+         "key": "value",
+         "value_literal": 2
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Button onClick={form.size.set(2)} />"
+  },
+  {
+   "name": "a local reset and toggled",
+   "source": "<Card><Button onClick={q.reset()} /><Switch onChange={open.toggle()} /></Card>",
+   "tree": {
+    "id": "Card[0]",
+    "component": "Card",
+    "children": [
+     {
+      "id": "Card[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.reset",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "q"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "Card[0]/Switch[0]",
+      "component": "Switch",
+      "props": [
+       {
+        "key": "onChange",
+        "util_call": {
+         "operation": "local.toggle",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "open"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "printed": "<Card>\n  <Button onClick={q.reset()} />\n  <Switch onChange={open.toggle()} />\n</Card>"
+  },
+  {
+   "name": "local.set written as the call",
+   "source": "<Button onClick={local.set(\"picked\", 1)} />",
+   "tree": {
+    "id": "Button[0]",
+    "component": "Button",
+    "props": [
+     {
+      "key": "onClick",
+      "util_call": {
+       "operation": "local.set",
+       "arguments": [
+        {
+         "key": "local",
+         "value_literal": "picked"
+        },
+        {
+         "key": "value",
+         "value_literal": 1
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Button onClick={picked.set(1)} />"
+  },
+  {
+   "name": "a set through a dependency is a task call",
+   "source": "<Slider onChange={deps.stage.set(x: event.value)} />",
+   "tree": {
+    "id": "Slider[0]",
+    "component": "Slider",
+    "props": [
+     {
+      "key": "onChange",
+      "agent_call": {
+       "dependency": "stage",
+       "operation": "set",
+       "arguments": [
+        {
+         "key": "x",
+         "value_path": "event.value"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "printed": "<Slider onChange={deps.stage.set(x: event.value)} />"
+  },
+  {
+   "name": "debounce and throttle are props",
+   "source": "<Card><Input debounce=\"blur\" /><Slider throttle={50} /><Button debounce={0} /></Card>",
+   "tree": {
+    "id": "Card[0]",
+    "component": "Card",
+    "children": [
+     {
+      "id": "Card[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "debounce",
+        "static_value": "blur"
+       }
+      ]
+     },
+     {
+      "id": "Card[0]/Slider[0]",
+      "component": "Slider",
+      "props": [
+       {
+        "key": "throttle",
+        "static_value": 50
+       }
+      ]
+     },
+     {
+      "id": "Card[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "debounce",
+        "static_value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "printed": "<Card>\n  <Input debounce=\"blur\" />\n  <Slider throttle={50} />\n  <Button debounce={0} />\n</Card>"
   },
   {
    "name": "then",
@@ -4208,6 +4428,51 @@
     "code": "expr.arguments",
     "line": 1,
     "column": 18
+   }
+  },
+  {
+   "name": "a reset with arguments",
+   "source": "<Button onClick={q.reset(1)} />",
+   "error": {
+    "code": "expr.arguments",
+    "line": 1,
+    "column": 18
+   }
+  },
+  {
+   "name": "a set with no value",
+   "source": "<Button onClick={q.set()} />",
+   "error": {
+    "code": "expr.arguments",
+    "line": 1,
+    "column": 18
+   }
+  },
+  {
+   "name": "a set with two values",
+   "source": "<Button onClick={q.set(1, 2)} />",
+   "error": {
+    "code": "expr.arguments",
+    "line": 1,
+    "column": 18
+   }
+  },
+  {
+   "name": "a local effect inside an expression",
+   "source": "<Button onClick={str.upper(q.toggle())} />",
+   "error": {
+    "code": "callback.nested",
+    "line": 1,
+    "column": 28
+   }
+  },
+  {
+   "name": "a local effect as text",
+   "source": "<Text>{q.reset()}</Text>",
+   "error": {
+    "code": "bsx.text_callback",
+    "line": 1,
+    "column": 7
    }
   },
   {
@@ -10674,6 +10939,1946 @@
     },
     "codes": [
      "query.unknown"
+    ]
+   }
+  },
+  {
+   "name": "a local set, reset and toggled",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"picked\" default={0} /><local name=\"open\" default={false} /><local name=\"form\" default={{\"size\": 1}} /><foreach items={[1, 2]} let=\"p\"><Button onClick={picked.set(p)}>Pick</Button></foreach><Button onClick={picked.reset()}>Clear</Button><Button onClick={open.toggle()}>Open</Button><Button onClick={form.size.set(3)}>Big</Button></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "picked",
+        "declares_value": "picked"
+       },
+       {
+        "key": "default",
+        "static_value": 0
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/local[1]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "open",
+        "declares_value": "open"
+       },
+       {
+        "key": "default",
+        "static_value": false
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/local[2]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "form",
+        "declares_value": "form"
+       },
+       {
+        "key": "default",
+        "static_value": {
+         "size": 1
+        }
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/foreach[0]",
+      "component": "foreach",
+      "props": [
+       {
+        "key": "items",
+        "static_value": [
+         1,
+         2
+        ]
+       },
+       {
+        "key": "let",
+        "static_value": "p",
+        "declares_value": "p"
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/foreach[0]/Button[0]",
+        "component": "Button",
+        "props": [
+         {
+          "key": "onClick",
+          "util_call": {
+           "operation": "local.set",
+           "arguments": [
+            {
+             "key": "local",
+             "value_literal": "picked"
+            },
+            {
+             "key": "value",
+             "value_path": "p"
+            }
+           ]
+          }
+         }
+        ],
+        "children": [
+         {
+          "id": "Blok[0]/foreach[0]/Button[0]/#0",
+          "component": "#text",
+          "props": [
+           {
+            "key": "value",
+            "static_value": "Pick"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.reset",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "picked"
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[0]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Clear"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Button[1]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.toggle",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "open"
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[1]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Open"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Button[2]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "form.size"
+          },
+          {
+           "key": "value",
+           "value_literal": 3
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[2]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Big"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "picked",
+      "nullable": false,
+      "default": 0,
+      "kind": "INT",
+      "persist": false
+     },
+     "Blok[0]/local[1]": {
+      "key": "open",
+      "nullable": false,
+      "default": false,
+      "kind": "BOOL",
+      "persist": false
+     },
+     "Blok[0]/local[2]": {
+      "key": "form",
+      "nullable": false,
+      "children": [
+       {
+        "key": "...",
+        "nullable": false,
+        "kind": "INT"
+       }
+      ],
+      "default": {
+       "size": 1
+      },
+      "kind": "DICT",
+      "persist": false
+     }
+    }
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "picked",
+       "nullable": false,
+       "default": 0,
+       "kind": "INT",
+       "persist": false
+      },
+      "Blok[0]/local[1]": {
+       "key": "open",
+       "nullable": false,
+       "default": false,
+       "kind": "BOOL",
+       "persist": false
+      },
+      "Blok[0]/local[2]": {
+       "key": "form",
+       "nullable": false,
+       "children": [
+        {
+         "key": "...",
+         "nullable": false,
+         "kind": "INT"
+        }
+       ],
+       "default": {
+        "size": 1
+       },
+       "kind": "DICT",
+       "persist": false
+      }
+     }
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "a local effect on a foreach item",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><foreach items={[1, 2]} let=\"p\"><Button onClick={p.set(1)}>Set</Button></foreach></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/foreach[0]",
+      "component": "foreach",
+      "props": [
+       {
+        "key": "items",
+        "static_value": [
+         1,
+         2
+        ]
+       },
+       {
+        "key": "let",
+        "static_value": "p",
+        "declares_value": "p"
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/foreach[0]/Button[0]",
+        "component": "Button",
+        "props": [
+         {
+          "key": "onClick",
+          "util_call": {
+           "operation": "local.set",
+           "arguments": [
+            {
+             "key": "local",
+             "value_literal": "p"
+            },
+            {
+             "key": "value",
+             "value_literal": 1
+            }
+           ]
+          }
+         }
+        ],
+        "children": [
+         {
+          "id": "Blok[0]/foreach[0]/Button[0]/#0",
+          "component": "#text",
+          "props": [
+           {
+            "key": "value",
+            "static_value": "Set"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "local.effect_target"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "local.effect_target"
+    ]
+   }
+  },
+  {
+   "name": "a local effect on an undeclared name",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><Button onClick={ghost.set(1)}>Set</Button></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "ghost"
+          },
+          {
+           "key": "value",
+           "value_literal": 1
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[0]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Set"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "local.effect_target"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "local.effect_target"
+    ]
+   }
+  },
+  {
+   "name": "a local effect out of the local's scope",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><Card><local name=\"x\" default={0} /></Card><Button onClick={x.set(1)}>Set</Button></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/Card[0]",
+      "component": "Card",
+      "children": [
+       {
+        "id": "Blok[0]/Card[0]/local[0]",
+        "component": "local",
+        "props": [
+         {
+          "key": "name",
+          "static_value": "x",
+          "declares_value": "x"
+         },
+         {
+          "key": "default",
+          "static_value": 0
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "x"
+          },
+          {
+           "key": "value",
+           "value_literal": 1
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[0]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Set"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/Card[0]/local[0]": {
+      "key": "x",
+      "nullable": false,
+      "default": 0,
+      "kind": "INT",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "local.effect_target"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/Card[0]/local[0]": {
+       "key": "x",
+       "nullable": false,
+       "default": 0,
+       "kind": "INT",
+       "persist": false
+      }
+     }
+    },
+    "codes": [
+     "local.effect_target"
+    ]
+   }
+  },
+  {
+   "name": "a local effect named by a path",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><Button onClick={local.set(args.which, 1)}>Set</Button></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_path": "args.which"
+          },
+          {
+           "key": "value",
+           "value_literal": 1
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[0]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Set"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "local.effect_target"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "local.effect_target"
+    ]
+   }
+  },
+  {
+   "name": "toggling a local that is no BOOL",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"n\" default={1} /><Button onClick={n.toggle()}>Flip</Button></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "n",
+        "declares_value": "n"
+       },
+       {
+        "key": "default",
+        "static_value": 1
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.toggle",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "n"
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[0]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Flip"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "n",
+      "nullable": false,
+      "default": 1,
+      "kind": "INT",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "local.effect_kind"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "n",
+       "nullable": false,
+       "default": 1,
+       "kind": "INT",
+       "persist": false
+      }
+     }
+    },
+    "codes": [
+     "local.effect_kind"
+    ]
+   }
+  },
+  {
+   "name": "a persisted local written only by an effect",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"tab\" default=\"a\" persist /><Button onClick={tab.set(\"b\")}>B</Button></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "tab",
+        "declares_value": "tab"
+       },
+       {
+        "key": "default",
+        "static_value": "a"
+       },
+       {
+        "key": "persist",
+        "static_value": true
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "tab"
+          },
+          {
+           "key": "value",
+           "value_literal": "b"
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[0]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "B"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "tab",
+      "nullable": false,
+      "default": "a",
+      "kind": "STRING",
+      "persist": true
+     }
+    }
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "tab",
+       "nullable": false,
+       "default": "a",
+       "kind": "STRING",
+       "persist": true
+      }
+     }
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "debounce and throttle",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"q\" default=\"\" /><Input bind={q} debounce={500} /><Textarea bind={q} debounce=\"blur\" /><Input bind={q} throttle={50} /><Input bind={q} debounce={0} /><Button onClick={q.reset()}>Clear</Button></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "q",
+        "declares_value": "q"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "debounce",
+        "static_value": 500
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Textarea[0]",
+      "component": "Textarea",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "debounce",
+        "static_value": "blur"
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[1]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "throttle",
+        "static_value": 50
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[2]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "debounce",
+        "static_value": 0
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Button[0]",
+      "component": "Button",
+      "props": [
+       {
+        "key": "onClick",
+        "util_call": {
+         "operation": "local.reset",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "q"
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/Button[0]/#0",
+        "component": "#text",
+        "props": [
+         {
+          "key": "value",
+          "static_value": "Clear"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "q",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     }
+    }
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "q",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      }
+     }
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "element events",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"q\" default=\"\" /><local name=\"last\" default=\"\" /><local name=\"hot\" default={false} /><div keys=\"Enter Escape\" onKeyDown={last.set(event.key)} onPointerEnter={hot.set(true)} onPointerLeave={hot.reset()}><Text>{last}</Text></div><Input bind={q} onSubmit={q.reset()} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "q",
+        "declares_value": "q"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/local[1]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "last",
+        "declares_value": "last"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/local[2]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "hot",
+        "declares_value": "hot"
+       },
+       {
+        "key": "default",
+        "static_value": false
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/div[0]",
+      "component": "div",
+      "props": [
+       {
+        "key": "keys",
+        "static_value": "Enter Escape"
+       },
+       {
+        "key": "onKeyDown",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "last"
+          },
+          {
+           "key": "value",
+           "value_path": "event.key"
+          }
+         ]
+        }
+       },
+       {
+        "key": "onPointerEnter",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "hot"
+          },
+          {
+           "key": "value",
+           "value_literal": true
+          }
+         ]
+        }
+       },
+       {
+        "key": "onPointerLeave",
+        "util_call": {
+         "operation": "local.reset",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "hot"
+          }
+         ]
+        }
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/div[0]/Text[0]",
+        "component": "Text",
+        "children": [
+         {
+          "id": "Blok[0]/div[0]/Text[0]/#0",
+          "component": "#text",
+          "props": [
+           {
+            "key": "value",
+            "dynamic_value": {
+             "path": "last"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "onSubmit",
+        "util_call": {
+         "operation": "local.reset",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "q"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "q",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     },
+     "Blok[0]/local[1]": {
+      "key": "last",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     },
+     "Blok[0]/local[2]": {
+      "key": "hot",
+      "nullable": false,
+      "default": false,
+      "kind": "BOOL",
+      "persist": false
+     }
+    }
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "q",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      },
+      "Blok[0]/local[1]": {
+       "key": "last",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      },
+      "Blok[0]/local[2]": {
+       "key": "hot",
+       "nullable": false,
+       "default": false,
+       "kind": "BOOL",
+       "persist": false
+      }
+     }
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "a key event reads no value",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"last\" default=\"\" /><div onKeyDown={last.set(event.value)} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "last",
+        "declares_value": "last"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/div[0]",
+      "component": "div",
+      "props": [
+       {
+        "key": "onKeyDown",
+        "util_call": {
+         "operation": "local.set",
+         "arguments": [
+          {
+           "key": "local",
+           "value_literal": "last"
+          },
+          {
+           "key": "value",
+           "value_path": "event.value"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "last",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "callback.event_field"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "last",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      }
+     }
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "debounce by an expression",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"q\" default=\"\" /><Input bind={q} debounce={args.wait} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "q",
+        "declares_value": "q"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "debounce",
+        "dynamic_value": {
+         "path": "args.wait"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "q",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "timing.value"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "q",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      }
+     }
+    },
+    "codes": [
+     "timing.value"
+    ]
+   }
+  },
+  {
+   "name": "throttle until blur",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"q\" default=\"\" /><Input bind={q} throttle=\"blur\" /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "q",
+        "declares_value": "q"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "throttle",
+        "static_value": "blur"
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "q",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "timing.value"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "q",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      }
+     }
+    },
+    "codes": [
+     "timing.value"
+    ]
+   }
+  },
+  {
+   "name": "debounce below zero",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"q\" default=\"\" /><Input bind={q} debounce={-5} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "q",
+        "declares_value": "q"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "debounce",
+        "static_value": -5
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "q",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "timing.value"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "q",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      }
+     }
+    },
+    "codes": [
+     "timing.value"
+    ]
+   }
+  },
+  {
+   "name": "debounce and throttle together",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"q\" default=\"\" /><Input bind={q} debounce={100} throttle={100} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "q",
+        "declares_value": "q"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       },
+       {
+        "key": "debounce",
+        "static_value": 100
+       },
+       {
+        "key": "throttle",
+        "static_value": 100
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "q",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     }
+    }
+   },
+   "codes": [
+    "timing.both"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "q",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      }
+     }
+    },
+    "codes": [
+     "timing.both"
+    ]
+   }
+  },
+  {
+   "name": "a debounced query and subscription",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><local name=\"q\" default=\"\" /><query name=\"found\" service=\"mikro\" document=\"query ($q: String) { images(search: $q) { id } }\" debounce={500}><var key=\"q\" value={q} /></query><subscription name=\"events\" service=\"mikro\" document=\"subscription { events { id } }\" debounce={0} /><Input bind={q} /><Text text={queries.found.status} /><Text text={subscriptions.events.status} /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/local[0]",
+      "component": "local",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "q",
+        "declares_value": "q"
+       },
+       {
+        "key": "default",
+        "static_value": ""
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/query[0]",
+      "component": "query",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "found"
+       },
+       {
+        "key": "service",
+        "static_value": "mikro"
+       },
+       {
+        "key": "document",
+        "static_value": "query ($q: String) { images(search: $q) { id } }"
+       },
+       {
+        "key": "debounce",
+        "static_value": 500
+       }
+      ],
+      "children": [
+       {
+        "id": "Blok[0]/query[0]/var[0]",
+        "component": "var",
+        "props": [
+         {
+          "key": "key",
+          "static_value": "q"
+         },
+         {
+          "key": "value",
+          "dynamic_value": {
+           "path": "q"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/subscription[0]",
+      "component": "subscription",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "events"
+       },
+       {
+        "key": "service",
+        "static_value": "mikro"
+       },
+       {
+        "key": "document",
+        "static_value": "subscription { events { id } }"
+       },
+       {
+        "key": "debounce",
+        "static_value": 0
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Input[0]",
+      "component": "Input",
+      "props": [
+       {
+        "key": "bind",
+        "dynamic_value": {
+         "path": "q"
+        }
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Text[0]",
+      "component": "Text",
+      "props": [
+       {
+        "key": "text",
+        "dynamic_value": {
+         "path": "queries.found.status"
+        }
+       }
+      ]
+     },
+     {
+      "id": "Blok[0]/Text[1]",
+      "component": "Text",
+      "props": [
+       {
+        "key": "text",
+        "dynamic_value": {
+         "path": "subscriptions.events.status"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {
+     "Blok[0]/local[0]": {
+      "key": "q",
+      "nullable": false,
+      "default": "",
+      "kind": "STRING",
+      "persist": false
+     }
+    }
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {
+      "Blok[0]/local[0]": {
+       "key": "q",
+       "nullable": false,
+       "default": "",
+       "kind": "STRING",
+       "persist": false
+      }
+     }
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "a query debounced until blur",
+   "source": "<Blok kind=\"agent\" context=\"panel\"><query name=\"found\" service=\"mikro\" document=\"query { images { id } }\" debounce=\"blur\" /></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "panel"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/query[0]",
+      "component": "query",
+      "props": [
+       {
+        "key": "name",
+        "static_value": "found"
+       },
+       {
+        "key": "service",
+        "static_value": "mikro"
+       },
+       {
+        "key": "document",
+        "static_value": "query { images { id } }"
+       },
+       {
+        "key": "debounce",
+        "static_value": "blur"
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "query.declaration"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "query.declaration"
     ]
    }
   },
