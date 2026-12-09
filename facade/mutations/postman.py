@@ -60,6 +60,22 @@ def interrupt(info: Info, input: inputs.InterruptInput) -> types.Task:
     return cast("types.Task", takt.interrupt(input.to_pydantic(), caller=_caller(info)))
 
 
+def cancel_agent_tasks(info: Info, input: inputs.AgentTasksInput) -> list[types.Task]:
+    return cast(
+        "list[types.Task]",
+        takt.cancel_agent_tasks(CallerContext.from_info(info), input.to_pydantic()),
+    )
+
+
+def interrupt_agent_tasks(
+    info: Info, input: inputs.AgentTasksInput
+) -> list[types.Task]:
+    return cast(
+        "list[types.Task]",
+        takt.interrupt_agent_tasks(CallerContext.from_info(info), input.to_pydantic()),
+    )
+
+
 def collect(info: Info, input: inputs.CollectInput) -> list[str]:
     return takt.collect(CallerContext.from_info(info), input.to_pydantic())
 

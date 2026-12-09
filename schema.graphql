@@ -761,6 +761,11 @@ type Agent {
   """Check if this agent is pinned by the current user."""
   pinned: Boolean!
 
+  """
+  Whether the current user may cancel or interrupt all of this agent's tasks: its owner or an organization admin.
+  """
+  canStopTasks: Boolean!
+
   """Get the count of implementations available on this agent."""
   blocked: Boolean!
 }
@@ -1104,6 +1109,12 @@ type AgentStats {
 type AgentTaskUpdate {
   create: TaskChange
   update: TaskChange
+}
+
+"""The agent whose unfinished tasks to stop."""
+input AgentTasksInput {
+  """The agent whose tasks to stop."""
+  agent: ID!
 }
 
 """Datetime fields of Agent for bucketing"""
@@ -5168,6 +5179,16 @@ type Mutation {
 
   """Interrupt the execution of a task."""
   interrupt(input: InterruptInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Cancel every unfinished task of an agent. Only its owner or an organization admin may. Returns the tasks asked to cancel.
+  """
+  cancelAgentTasks(input: AgentTasksInput!): [Task!]! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Interrupt every unfinished task of an agent and their descendants. Only its owner or an organization admin may. Returns the tasks asked to interrupt.
+  """
+  interruptAgentTasks(input: AgentTasksInput!): [Task!]! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
   """
   Create a trigger: run an action when a service signals a matching object.

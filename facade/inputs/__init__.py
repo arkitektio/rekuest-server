@@ -5,6 +5,8 @@ the established ``from facade import inputs`` / ``inputs.X`` access keeps workin
 """
 
 from .agent import (
+    AgentTasksInput,
+    AgentTasksInputModel,
     BlockInput,
     BlockInputModel,
     BounceInput,
@@ -163,6 +165,8 @@ __all__ = [
     "BlockInputModel",
     "BounceInput",
     "BounceInputModel",
+    "AgentTasksInput",
+    "AgentTasksInputModel",
     "KickInput",
     "KickInputModel",
     "PinInput",

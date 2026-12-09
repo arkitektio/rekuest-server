@@ -47,6 +47,17 @@ class BounceInput:
     agent: strawberry.ID
 
 
+class AgentTasksInputModel(BaseModel):
+    agent: str = Field(description="The agent whose tasks to stop.")
+
+
+@pydantic.input(
+    AgentTasksInputModel, description="The agent whose unfinished tasks to stop."
+)
+class AgentTasksInput:
+    agent: strawberry.ID
+
+
 class KickInputModel(BaseModel):
     """Base model for bouncing an agent.
 

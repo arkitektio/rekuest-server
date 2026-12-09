@@ -218,6 +218,9 @@ fn live_cutoff(ctx: &Context) -> DateTime<Utc> {
 
 /// `agent_available_q` over `facade_agent a`, the cutoff bound as `$1`: a live websocket, or any
 /// webhook agent (which never sets `connected`/`last_seen`).
+/// The role that holds every other (`rekuest.contract.ADMIN`).
+pub const ADMIN_ROLE: &str = "rekuest_admin";
+
 const AVAILABLE: &str = "(a.kind = 'WEBHOOK' OR (a.connected AND a.last_seen > $1))";
 
 /// Whether an agent can receive work (`agent_is_available`).
@@ -2359,91 +2362,104 @@ pub async fn request_control(
 
     let interrupt_at = control_deadline(ctx, control);
     for (target, agent) in targets {
-        // Re-read under the row lock: another backend may have finished the task since.
-        let mut tx = ctx.db.begin().await?;
-        let locked: Option<LockedTask> = sqlx::query_as(
-            "SELECT is_done, not_before, dispatch_attempts, picked_up_at, latest_event_kind
-               FROM facade_task WHERE id = $1 FOR UPDATE",
-        )
-        .bind(target)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some(locked) = locked.filter(|l| !l.is_done) else {
-            continue;
-        };
-        // Never handed over: a delayed task not due yet, or a child still held for a decision.
-        let still_waiting = locked.dispatch_attempts == 0
-            && locked.picked_up_at.is_none()
-            && (locked.not_before.is_some() || locked.latest_event_kind == "HELD");
-        if let Some(outcome) = control.waiting_outcome().filter(|_| still_waiting) {
-            // Never handed over: no agent has it, nobody to confirm. Settle it, send nothing.
-            sqlx::query(
-                "UPDATE facade_task SET latest_instruct_kind = $2, latest_event_kind = $3,
-                        is_done = true, finished_at = now(), revision = revision + 1, updated_at = now()
-                  WHERE id = $1",
-            )
-            .bind(target)
-            .bind(control.instruct_kind())
-            .bind(outcome)
-            .execute(&mut *tx)
-            .await?;
-            let settled = if locked.latest_event_kind == "HELD" {
-                "Settled while it was held — never dispatched."
-            } else {
-                "Settled before it was due — never dispatched."
-            };
-            let event = insert_event(
-                &mut *tx,
-                target,
-                outcome,
-                &NewEvent::default().with_message(Some(settled.into())),
-            )
-            .await?;
-            let lower = if locked.latest_event_kind == "HELD" {
-                holds::settle_held_lower(&mut tx, target, outcome).await?
-            } else {
-                None
-            };
-            insert_instruct(&mut tx, target, control, caller).await?;
-            tx.commit().await?;
-            signals::task_saved(ctx, target, false).await;
-            if let Some(lower) = lower {
-                signals::task_saved(ctx, lower, false).await;
-            }
-            signals::task_event_created(ctx, event).await;
-            continue;
-        }
+        control_target(ctx, target, agent, control, caller, interrupt_at).await?;
+    }
+    Ok(task_id)
+}
+
+/// One target of a control, under its row lock; `false` when it was already done.
+async fn control_target(
+    ctx: &Context,
+    target: i64,
+    agent: i64,
+    control: Control,
+    caller: Option<i64>,
+    interrupt_at: Option<DateTime<Utc>>,
+) -> BackendResult<bool> {
+    // Re-read under the row lock: another backend may have finished the task since.
+    let mut tx = ctx.db.begin().await?;
+    let locked: Option<LockedTask> = sqlx::query_as(
+        "SELECT is_done, not_before, dispatch_attempts, picked_up_at, latest_event_kind
+           FROM facade_task WHERE id = $1 FOR UPDATE",
+    )
+    .bind(target)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(locked) = locked.filter(|l| !l.is_done) else {
+        return Ok(false);
+    };
+    // Never handed over: a delayed task not due yet, or a child still held for a decision.
+    let still_waiting = locked.dispatch_attempts == 0
+        && locked.picked_up_at.is_none()
+        && (locked.not_before.is_some() || locked.latest_event_kind == "HELD");
+    if let Some(outcome) = control.waiting_outcome().filter(|_| still_waiting) {
+        // Never handed over: no agent has it, nobody to confirm. Settle it, send nothing.
         sqlx::query(
-            "UPDATE facade_task SET latest_instruct_kind = $2, interrupt_at = $3,
-                    revision = revision + 1, updated_at = now()
+            "UPDATE facade_task SET latest_instruct_kind = $2, latest_event_kind = $3,
+                    is_done = true, finished_at = now(), revision = revision + 1, updated_at = now()
               WHERE id = $1",
         )
         .bind(target)
         .bind(control.instruct_kind())
-        .bind(interrupt_at)
+        .bind(outcome)
         .execute(&mut *tx)
         .await?;
+        let settled = if locked.latest_event_kind == "HELD" {
+            "Settled while it was held — never dispatched."
+        } else {
+            "Settled before it was due — never dispatched."
+        };
         let event = insert_event(
             &mut *tx,
             target,
-            control.inging_kind(),
-            &NewEvent::default(),
+            outcome,
+            &NewEvent::default().with_message(Some(settled.into())),
         )
         .await?;
+        let lower = if locked.latest_event_kind == "HELD" {
+            holds::settle_held_lower(&mut tx, target, outcome).await?
+        } else {
+            None
+        };
         insert_instruct(&mut tx, target, control, caller).await?;
         tx.commit().await?;
         signals::task_saved(ctx, target, false).await;
-        signals::task_event_created(ctx, event).await;
-        if !transport::broadcast(ctx, agent, control.message(target.to_string()), false).await {
-            tracing::error!(
-                task = target,
-                agent,
-                "could not deliver {} for task {target} to agent {agent}",
-                control.instruct_kind()
-            );
+        if let Some(lower) = lower {
+            signals::task_saved(ctx, lower, false).await;
         }
+        signals::task_event_created(ctx, event).await;
+        return Ok(true);
     }
-    Ok(task_id)
+    sqlx::query(
+        "UPDATE facade_task SET latest_instruct_kind = $2, interrupt_at = $3,
+                revision = revision + 1, updated_at = now()
+          WHERE id = $1",
+    )
+    .bind(target)
+    .bind(control.instruct_kind())
+    .bind(interrupt_at)
+    .execute(&mut *tx)
+    .await?;
+    let event = insert_event(
+        &mut *tx,
+        target,
+        control.inging_kind(),
+        &NewEvent::default(),
+    )
+    .await?;
+    insert_instruct(&mut tx, target, control, caller).await?;
+    tx.commit().await?;
+    signals::task_saved(ctx, target, false).await;
+    signals::task_event_created(ctx, event).await;
+    if !transport::broadcast(ctx, agent, control.message(target.to_string()), false).await {
+        tracing::error!(
+            task = target,
+            agent,
+            "could not deliver {} for task {target} to agent {agent}",
+            control.instruct_kind()
+        );
+    }
+    Ok(true)
 }
 
 async fn insert_instruct(
@@ -2480,6 +2496,71 @@ async fn agent_in_org(ctx: &Context, organization: i64, agent: &str) -> BackendR
         .fetch_optional(&ctx.db)
         .await?
         .ok_or_else(|| BackendError::Forbidden(format!("No Agent {agent} in this organization.")))
+}
+
+/// Cancel or interrupt every unfinished task of an agent; the tasks acted on. Only the agent's
+/// owner or an organization admin may. A task already told the same, or a cancel of one being
+/// interrupted (it would disarm the interrupt's deadline), is skipped.
+pub async fn control_agent_tasks(
+    ctx: &Context,
+    principal: &CallerContext,
+    agent: &str,
+    control: Control,
+) -> BackendResult<Vec<i64>> {
+    let organization = principal
+        .organization
+        .ok_or_else(|| BackendError::Forbidden("The principal has no organization.".into()))?;
+    let agent_id = agent_in_org(ctx, organization, agent).await?;
+    let owner: i64 = sqlx::query_scalar("SELECT user_id FROM facade_agent WHERE id = $1")
+        .bind(agent_id)
+        .fetch_one(&ctx.db)
+        .await?;
+    if owner != principal.user && !principal.roles.iter().any(|r| r == ADMIN_ROLE) {
+        return Err(BackendError::Forbidden(format!(
+            "Only the owner of agent {agent} or an organization admin may stop all its tasks."
+        )));
+    }
+    let caller = get_caller_for_context(&ctx.db, principal).await?;
+    let kind = control.instruct_kind();
+    let own: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT id, agent_id FROM facade_task
+          WHERE agent_id = $1 AND is_done = false
+            AND latest_instruct_kind IS DISTINCT FROM $2
+            AND NOT ($2 = 'CANCEL' AND latest_instruct_kind = 'INTERRUPT')
+          ORDER BY id",
+    )
+    .bind(agent_id)
+    .bind(kind)
+    .fetch_all(&ctx.db)
+    .await?;
+    let ids: Vec<i64> = own.iter().map(|(id, _)| *id).collect();
+    // What `request_control` reaches from each: held children, and for an interrupt every
+    // open descendant.
+    let reached: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT id, agent_id FROM facade_task
+          WHERE is_done = false AND latest_instruct_kind IS DISTINCT FROM $2
+            AND NOT ($2 = 'CANCEL' AND latest_instruct_kind = 'INTERRUPT')
+            AND ((parent_id = ANY($1) AND latest_event_kind = 'HELD'
+                  AND dispatch_attempts = 0 AND picked_up_at IS NULL)
+                 OR ($3 AND root_id = ANY($1)))
+          ORDER BY id",
+    )
+    .bind(&ids)
+    .bind(kind)
+    .bind(control.propagates())
+    .fetch_all(&ctx.db)
+    .await?;
+    let mut seen = std::collections::HashSet::new();
+    let interrupt_at = control_deadline(ctx, control);
+    let mut acted = Vec::new();
+    for (target, agent) in own.into_iter().chain(reached) {
+        if seen.insert(target)
+            && control_target(ctx, target, agent, control, Some(caller), interrupt_at).await?
+        {
+            acted.push(target);
+        }
+    }
+    Ok(acted)
 }
 
 /// Tell the agent to reconnect (`bounce`).

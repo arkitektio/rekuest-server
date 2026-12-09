@@ -35,10 +35,9 @@ const READ_SCOPE: &str = "rekuest_read";
 /// What a window must hold to call (and one of the roles).
 const CALL_SCOPE: &str = "rekuest_root_call";
 const CALL_ROLES: &[&str] = &["rekuest_editor"];
-/// The scope and the role that stand for every other one of rekuest (`rekuest/contract.py`,
-/// declared to authentikate in `facade/schema.py`): they pass every check, as in GraphQL.
+/// The scope that stands for every other one of rekuest (`rekuest/contract.py`); the role that
+/// does is `backend::ADMIN_ROLE`. Both pass every check, as in GraphQL.
 const ALL_SCOPE: &str = "rekuest_all";
-const ADMIN_ROLE: &str = "rekuest_admin";
 /// How long the first frame may take.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often a backed-up window is looked at again.
@@ -111,7 +110,7 @@ impl Grants {
         let scopes = token.scopes();
         let scoped =
             |scope: &str| !enforce_scopes || scopes.contains(&ALL_SCOPE) || scopes.contains(&scope);
-        let admin = token.roles.iter().any(|role| role == ADMIN_ROLE);
+        let admin = token.roles.iter().any(|role| role == backend::ADMIN_ROLE);
         Self {
             read: scoped(READ_SCOPE),
             call: scoped(CALL_SCOPE) && (admin || token.has_any_role(CALL_ROLES)),

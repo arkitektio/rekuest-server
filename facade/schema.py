@@ -790,6 +790,16 @@ class Mutation:
         resolver=mutations.interrupt,
         description="Interrupt the execution of a task.",
     )
+    cancel_agent_tasks = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.cancel_agent_tasks,
+        description="Cancel every unfinished task of an agent. Only its owner or an organization admin may. Returns the tasks asked to cancel.",
+    )
+    interrupt_agent_tasks = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.interrupt_agent_tasks,
+        description="Interrupt every unfinished task of an agent and their descendants. Only its owner or an organization admin may. Returns the tasks asked to interrupt.",
+    )
     create_trigger = automation(
         resolver=mutations.create_trigger,
         description="Create a trigger: run an action when a service signals a matching object.",

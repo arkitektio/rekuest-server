@@ -205,6 +205,10 @@ class AgentAnswer(Answer):
     agent: str
 
 
+class TasksAnswer(Answer):
+    tasks: list[str]
+
+
 class EnsureAgentRequest(Request):
     """Only what is given is changed; a field given as ``None`` is cleared."""
 
@@ -381,6 +385,8 @@ BOUNCE = Route("bounce", AgentAnswer, AgentRequest)
 KICK = Route("kick", AgentAnswer, AgentRequest)
 BLOCK = Route("block", AgentAnswer, AgentRequest)
 UNBLOCK = Route("unblock", AgentAnswer, AgentRequest)
+CANCEL_AGENT_TASKS = Route("agent/cancel-tasks", TasksAnswer, AgentRequest)
+INTERRUPT_AGENT_TASKS = Route("agent/interrupt-tasks", TasksAnswer, AgentRequest)
 COLLECT = Route("collect", CollectAnswer, CollectRequest)
 PROBE = Route("probe", ProbeState, ProbeRequest)
 PROBE_CANCEL = Route("probe/cancel", ProbeState, ProbeControlRequest)

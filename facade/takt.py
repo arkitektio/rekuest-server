@@ -207,6 +207,31 @@ def unblock(context: CallerContext, input: inputs.UnblockInputModel) -> models.A
     return _agent_op(takt_api.UNBLOCK, context, input.agent)
 
 
+def cancel_agent_tasks(
+    context: CallerContext, input: inputs.AgentTasksInputModel
+) -> list[models.Task]:
+    """Cancel every unfinished task of the agent (its owner or an admin only)."""
+    return _agent_tasks(takt_api.CANCEL_AGENT_TASKS, context, input.agent)
+
+
+def interrupt_agent_tasks(
+    context: CallerContext, input: inputs.AgentTasksInputModel
+) -> list[models.Task]:
+    """Interrupt every unfinished task of the agent (its owner or an admin only)."""
+    return _agent_tasks(takt_api.INTERRUPT_AGENT_TASKS, context, input.agent)
+
+
+def _agent_tasks(
+    route: Route[takt_api.AgentRequest, takt_api.TasksAnswer],
+    context: CallerContext,
+    agent: str,
+) -> list[models.Task]:
+    answer = call(
+        route, takt_api.AgentRequest(principal=Principal.of(context), agent=agent)
+    )
+    return list(models.Task.objects.filter(pk__in=answer.tasks).order_by("pk"))
+
+
 def collect(context: CallerContext, input: inputs.CollectInputModel) -> list[str]:
     """Drop the given drawers from their agents' shelves."""
     return call(

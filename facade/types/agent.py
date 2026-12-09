@@ -11,7 +11,9 @@ from django.db.models import QuerySet
 from kante.types import Info
 
 from facade import enums, filters, liveness, models
+from facade.caller_context import CallerContext
 from facade.types.base import build_prescoped_queryset, row_of
+from rekuest.contract import ADMIN
 from rekuest_core.enums import ComponentContext
 
 
@@ -235,6 +237,14 @@ class Agent:
         row = row_of(self, models.Agent)
         user = info.context.request.user
         return row.pinned_by.filter(id=user.id).exists()
+
+    @strawberry_django.field(
+        description="Whether the current user may cancel or interrupt all of this agent's tasks: its owner or an organization admin."
+    )
+    def can_stop_tasks(self, info: Info) -> bool:
+        row = row_of(self, models.Agent)
+        caller = CallerContext.from_info(info)
+        return row.user_id == caller.user.pk or ADMIN in caller.roles
 
     @classmethod
     def get_queryset(

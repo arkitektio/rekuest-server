@@ -32,6 +32,7 @@
 //! | `decide` | `{"principal", "task", "approved", "answer"?, "values"?, "remember"?}` (a person answers a held task; see `facade::holds`) | `{"task"}` |
 //! | `bounce`, `unblock` | `{"principal", "agent"}` | `{"agent"}` |
 //! | `kick`, `block` | `{"principal", "agent", "reason"?}` (the reason goes to the agent in its Kick frame) | `{"agent"}` |
+//! | `agent/cancel-tasks`, `agent/interrupt-tasks` | `{"principal", "agent"}` (every unfinished task of the agent; its owner or an admin only) | `{"tasks": [id, …]}` |
 //! | `collect` | `{"principal", "drawers": [id, …]}` | `{"drawers"}` |
 //! | `probe` | `{"principal", "input": ProbeInput}` | the probe's state, with `id` |
 //! | `probe/cancel`, `probe/pause`, `probe/resume` | `{"principal", "probe"}` | the probe's state, with `id` |
@@ -94,6 +95,11 @@ pub fn routes() -> Router<Shared> {
         .route("/internal/kick", post(kick))
         .route("/internal/block", post(block))
         .route("/internal/unblock", post(unblock))
+        .route("/internal/agent/cancel-tasks", post(cancel_agent_tasks))
+        .route(
+            "/internal/agent/interrupt-tasks",
+            post(interrupt_agent_tasks),
+        )
         .route("/internal/collect", post(collect))
         .route("/internal/probe", post(probe))
         .route("/internal/probe/cancel", post(probe_cancel))
@@ -409,6 +415,23 @@ struct AgentRequest {
     #[serde(default)]
     reason: Option<String>,
 }
+
+/// Cancel or interrupt all of an agent's tasks.
+async fn agent_tasks(state: &Shared, request: &AgentRequest, control: backend::Control) -> Answer {
+    let principal = request.principal.context(state).await?;
+    let tasks =
+        backend::control_agent_tasks(&state.facade, &principal, &request.agent.text(), control)
+            .await?;
+    let tasks: Vec<String> = tasks.iter().map(i64::to_string).collect();
+    Ok(Json(json!({"tasks": tasks})))
+}
+
+internal!(cancel_agent_tasks, AgentRequest, |state, request| {
+    agent_tasks(&state, &request, backend::Control::Cancel).await
+});
+internal!(interrupt_agent_tasks, AgentRequest, |state, request| {
+    agent_tasks(&state, &request, backend::Control::Interrupt).await
+});
 
 internal!(bounce, AgentRequest, |state, request| {
     let organization = request.principal.organization()?;
