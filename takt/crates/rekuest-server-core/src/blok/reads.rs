@@ -260,6 +260,7 @@ fn action_dependency(implementation: &ImplementationInputModel) -> ActionDepende
         }),
         optional: false,
         allow_inactive: true,
+        definition: None,
     }
 }
 
@@ -374,5 +375,6 @@ pub fn self_dependency(
         min_viable_instances: None,
         max_viable_instances: None,
         prefered_instances: None,
+        manual: None,
     }))
 }

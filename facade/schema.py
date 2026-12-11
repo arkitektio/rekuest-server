@@ -250,6 +250,14 @@ class Query:
         resolver=queries.my_allowances,
         description="Your auto list in this organization: the actions that run under your runs without asking you, newest first. With `action`, the entries for that action. An allowance of a single run is not listed.",
     )
+    my_human_agent = field(
+        resolver=queries.my_human_agent,
+        description="Your own agent as a person (kind HUMAN), if you have one: what is given to it waits in your inbox.",
+    )
+    inbox_count = field(
+        resolver=queries.inbox_count,
+        description="How much waits on you: open tasks in your inbox and holds you decide.",
+    )
     my_tasks = field(
         resolver=queries.my_tasks,
         description="Fetch the root tasks this client created (caller-scoped).",
@@ -769,6 +777,41 @@ class Mutation:
         scope="rekuest_root_call",
         resolver=mutations.decide,
         description="Answer a held task. A child an agent asked for runs once approved, or ends DENIED without running; a task that holds itself carries on with the decision. Only the user the task runs for may decide, and never from the client of the agent that asked. With `remember`, the approval of a child is kept as an allowance on their auto list.",
+    )
+    ensure_human_agent = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.ensure_human_agent,
+        description="Your own agent as a person (kind HUMAN), created if missing: work given to it waits in your inbox. It comes with review and to-do.",
+    )
+    do_it_myself = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.do_it_myself,
+        description="Take on what a dependency asks for yourself: your human agent implements it, and can be pinned to it. Refused when the dependency must not be done by hand, reads an agent's state, or does not describe its actions in full.",
+    )
+    forget_by_hand = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.forget_by_hand,
+        description="Drop something you took on by hand. Review and to-do stay.",
+    )
+    start_human_task = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.start_human_task,
+        description="Say you are on a task in your inbox.",
+    )
+    human_task_token = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.human_task_token,
+        description="A token for a task in your inbox, to send to a service (mikro) as `rekuest-task` while doing it: what you make there records the task. Bound to the app you call from; short-lived; null when the task gets none.",
+    )
+    complete_human_task = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.complete_human_task,
+        description="Finish a task in your inbox with the action's returns, checked against its return ports.",
+    )
+    decline_human_task = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.decline_human_task,
+        description="Turn down a task in your inbox: it fails with your reason.",
     )
     allow_action = mutation(
         scope="rekuest_root_call",

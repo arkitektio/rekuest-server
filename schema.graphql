@@ -473,6 +473,11 @@ input ActionDependencyInput {
 
   """Allow inactive nodes, defaults to true"""
   allowInactive: Boolean = true
+
+  """
+  The demanded action in full, so a person can take it on ("Do it myself").
+  """
+  definition: DefinitionInput = null
 }
 
 """Numeric/aggregatable fields of Action"""
@@ -898,6 +903,9 @@ input AgentDependencyInput {
   The prefered amount of instances for the agent. This is used to identify the demand in the system.
   """
   preferedInstances: Int = null
+
+  """False: never done by a person. Unset allows it."""
+  manual: Boolean = null
 }
 
 """Numeric/aggregatable fields of Agent"""
@@ -1038,6 +1046,7 @@ input AgentInput {
 enum AgentKind {
   WEBSOCKET
   WEBHOOK
+  HUMAN
 }
 
 type AgentMapping {
@@ -2764,6 +2773,12 @@ type Collection {
   actions(filters: ActionFilter, ordering: [ActionOrder!]! = [], pagination: OffsetPaginationInput): [Action!]!
 }
 
+"""Finish a task in your inbox with the action's returns."""
+input CompleteHumanTaskInput {
+  task: ID!
+  returns: Args = null
+}
+
 """
 What draws a blok, as its `<Blok context=...>` says, and the renderer a catalog component lives in: PANEL (panels, dashboards, popouts), SCENE (a 3D view) or LOGO (an SVG drawing: an agent's logo, or an action's when the blok's kind is action).
 """
@@ -3198,6 +3213,12 @@ input DecideInput {
   remember: HoldRemember = null
 }
 
+"""Turn down a task in your inbox."""
+input DeclineHumanTaskInput {
+  task: ID!
+  reason: String = null
+}
+
 "A definition\n\n    Definitions are the building implementation for Actions and provide the\n    information needed to create a action. They are primarly composed of a name,\n    a description, and a list of ports.\n\n    Definitions provide a protocol of input and output, and do not contain\n    any information about the actual implementation of the action ( this is handled\n    by a implementation that implements a action).\n\n    "
 input DefinitionInput {
   """
@@ -3466,6 +3487,11 @@ Severity of a finding on a blok or a definition, as the blok vocabulary's diagno
 enum DiagnosticLevel {
   WARNING
   ERROR
+}
+
+"""Take on a dependency yourself ("Do it myself")."""
+input DoItMyselfInput {
+  dependency: ID!
 }
 
 """
@@ -3793,6 +3819,11 @@ input FitsInput {
   source: String = null
 }
 
+"""Drop something you took on."""
+input ForgetByHandInput {
+  implementation: ID!
+}
+
 """
 Copy a blok an app provides into a custom blok of the caller's organization, to edit it or bind other agents to it.
 """
@@ -3920,6 +3951,11 @@ input HostedStructureFilter {
 input HostedStructureOrder @oneOf {
   identifier: Ordering
   label: Ordering
+}
+
+"""A task in your inbox."""
+input HumanTaskInput {
+  task: ID!
 }
 
 """
@@ -5167,6 +5203,35 @@ type Mutation {
   decide(input: DecideInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
   """
+  Your own agent as a person (kind HUMAN), created if missing: work given to it waits in your inbox. It comes with review and to-do.
+  """
+  ensureHumanAgent: Agent! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Take on what a dependency asks for yourself: your human agent implements it, and can be pinned to it. Refused when the dependency must not be done by hand, reads an agent's state, or does not describe its actions in full.
+  """
+  doItMyself(input: DoItMyselfInput!): Agent! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """Drop something you took on by hand. Review and to-do stay."""
+  forgetByHand(input: ForgetByHandInput!): Agent! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """Say you are on a task in your inbox."""
+  startHumanTask(input: HumanTaskInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  A token for a task in your inbox, to send to a service (mikro) as `rekuest-task` while doing it: what you make there records the task. Bound to the app you call from; short-lived; null when the task gets none.
+  """
+  humanTaskToken(input: HumanTaskInput!): String @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Finish a task in your inbox with the action's returns, checked against its return ports.
+  """
+  completeHumanTask(input: CompleteHumanTaskInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """Turn down a task in your inbox: it fails with your reason."""
+  declineHumanTask(input: DeclineHumanTaskInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
   Put an action on your auto list: under your runs an agent that asks for it gets it without a hold. Optionally only when one action asks. Yours alone: it changes nothing for anyone else.
   """
   allowAction(input: AllowActionInput!): ActionAllowance! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
@@ -6098,6 +6163,14 @@ type Query {
   """
   myAllowances(action: ID = null): [ActionAllowance!]! @auth(required_scopes: ["rekuest_read"])
 
+  """
+  Your own agent as a person (kind HUMAN), if you have one: what is given to it waits in your inbox.
+  """
+  myHumanAgent: Agent @auth(required_scopes: ["rekuest_read"])
+
+  """How much waits on you: open tasks in your inbox and holds you decide."""
+  inboxCount: Int! @auth(required_scopes: ["rekuest_read"])
+
   """Fetch the root tasks this client created (caller-scoped)."""
   myTasks: [Task!]! @auth(required_scopes: ["rekuest_read"])
 
@@ -6447,6 +6520,16 @@ type ResolvedAgentDependency {
   Why an assign would refuse this dependency as it is bound here. Only a dry run (dependencyTree) says so; null when it is met.
   """
   unmet: String
+
+  """
+  Whether you could do this dependency yourself (doItMyself). Only a dry run says so.
+  """
+  manualPossible: Boolean!
+
+  """
+  Why this dependency cannot be done by hand, when it cannot. Only a dry run says so.
+  """
+  manualRefusal: String
 
   """Get a specific argument by key."""
   values: String
@@ -8497,6 +8580,16 @@ input TaskFilter {
   Filter by the client ID of the app the executing agent is registered to
   """
   clientId: ID
+
+  """
+  Open tasks in your inbox: on your own human agent (true), or not (false)
+  """
+  humanForMe: Boolean
+
+  """
+  Open holds you are the one to decide (true): held tasks of runs you started
+  """
+  heldForMe: Boolean
 
   """Filter by the latest lifecycle event of the task"""
   state: [TaskEventKind!]

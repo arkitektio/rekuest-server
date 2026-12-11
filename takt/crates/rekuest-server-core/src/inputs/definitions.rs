@@ -166,6 +166,9 @@ pub struct ActionDependencyInputModel {
     pub optional: bool,
     #[serde(default = "true_")]
     pub allow_inactive: bool,
+    /// The demanded action in full, so a person can take it on ("Do it myself").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Box<DefinitionInputModel>>,
 }
 
 /// A named state requirement of a dependency (`StateDependencyInputModel`).
@@ -210,6 +213,9 @@ pub struct AgentDependencyInputModel {
     pub max_viable_instances: Option<i64>,
     #[serde(default)]
     pub prefered_instances: Option<i64>,
+    /// `false`: never done by a person. None (the default) allows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual: Option<bool>,
 }
 
 impl AgentDependencyInputModel {

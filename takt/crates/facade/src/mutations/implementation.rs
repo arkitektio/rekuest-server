@@ -694,7 +694,7 @@ async fn sync_dependencies(
         let updated = sqlx::query(
             "UPDATE facade_dependency SET action_demands = $3, state_demands = $4, app_filter = $5, version_filter = $6,
                     min_viable_instances = $7, max_viable_instances = $8, prefered_instances = $9, auto_resolvable = $10,
-                    optional = $11, description = $12
+                    optional = $11, description = $12, manual = $13
               WHERE id = (SELECT id FROM facade_dependency WHERE implementation_id = $1 AND key = $2 ORDER BY id LIMIT 1)",
         )
         .bind(implementation)
@@ -709,6 +709,7 @@ async fn sync_dependencies(
         .bind(dependency.auto_resolvable)
         .bind(dependency.optional)
         .bind(&dependency.description)
+        .bind(dependency.manual.unwrap_or(true))
         .execute(&mut *conn)
         .await?;
         if updated.rows_affected() == 0 {
@@ -716,8 +717,8 @@ async fn sync_dependencies(
                 "INSERT INTO facade_dependency
                      (key, action_demands, state_demands, auto_resolvable, app_filter,
                       version_filter, optional, description, min_viable_instances,
-                      max_viable_instances, prefered_instances, implementation_id)
-                 VALUES ($2, $3, $4, $10, $5, $6, $11, $12, $7, $8, $9, $1)",
+                      max_viable_instances, prefered_instances, implementation_id, manual)
+                 VALUES ($2, $3, $4, $10, $5, $6, $11, $12, $7, $8, $9, $1, $13)",
             )
             .bind(implementation)
             .bind(&dependency.key)
@@ -731,6 +732,7 @@ async fn sync_dependencies(
             .bind(dependency.auto_resolvable)
             .bind(dependency.optional)
             .bind(&dependency.description)
+            .bind(dependency.manual.unwrap_or(true))
             .execute(&mut *conn)
             .await?;
         }

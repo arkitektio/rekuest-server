@@ -2,6 +2,7 @@ from .action import action, similar_actions
 from .agent import agent
 from .allowance import my_allowances
 from .event import event
+from .human import inbox_count, my_human_agent
 from .implementation import (
     dependency_tree,
     implementation_at,
@@ -23,6 +24,8 @@ from .state import (
 from .task import my_tasks, reusable_task_for
 
 __all__ = [
+    "inbox_count",
+    "my_human_agent",
     "reusable_task_for",
     "my_tasks",
     "my_allowances",

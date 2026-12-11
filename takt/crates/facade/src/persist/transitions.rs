@@ -158,7 +158,7 @@ pub async fn insert_event(
               JOIN facade_task t ON t.id = event.task_id
               JOIN facade_task p ON p.id = t.parent_id AND p.is_done = false
               JOIN facade_caller c ON c.id = t.caller_id
-              JOIN facade_agent pa ON pa.id = p.agent_id AND pa.kind <> 'WEBHOOK'
+              JOIN facade_agent pa ON pa.id = p.agent_id AND pa.kind NOT IN ('WEBHOOK', 'HUMAN')
                    AND pa.client_id = c.client_id AND pa.user_id = c.user_id
                    AND pa.organization_id = c.organization_id
              WHERE event.kind = ANY($15) AND event.kind <> 'PROGRESS'

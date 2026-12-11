@@ -638,6 +638,9 @@ impl DescriptorConstraint {
     }
 }
 
+/// Any structure: a STRUCTURE port's identifier when the value names its own.
+pub const OPEN_IDENTIFIER: &str = "*";
+
 /// A structure identifier: `@package/key`.
 pub fn is_identifier(identifier: &str) -> bool {
     let valid = |part: &str| {
@@ -885,6 +888,8 @@ impl PortCommon<'_> {
                     "{owner} must not declare an identifier"
                 )));
             }
+            // `*`: a STRUCTURE of any identifier (the value's own names it).
+            Some(OPEN_IDENTIFIER) if self.kind == PortKind::STRUCTURE => {}
             Some(identifier) if !is_identifier(identifier) => {
                 return Err(ValidationError(format!(
                     "{owner}: identifier {} is not of the form @package/key",

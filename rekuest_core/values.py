@@ -175,8 +175,16 @@ def value_mismatch(
             return f"{path}: {kind} reference is missing its `__identifier` key"
         if "object" not in value:
             return f"{path}: {kind} reference is missing its `object` key"
+        # The models import this module: read their rules when first needed.
+        from rekuest_core.inputs.models import IDENTIFIER_PATTERN, OPEN_IDENTIFIER
+
         identifier = getattr(port, "identifier", None)
-        if identifier is not None and value["__identifier"] != identifier:
+        if identifier == OPEN_IDENTIFIER:
+            # An open port takes any structure, named by a real identifier.
+            named = value["__identifier"]
+            if not isinstance(named, str) or not IDENTIFIER_PATTERN.match(named):
+                return f"{path}: {kind} reference `__identifier` must be @package/key, got {named!r}"
+        elif identifier is not None and value["__identifier"] != identifier:
             return f"{path}: {kind} reference identifier mismatch: expected {identifier!r}, got {value['__identifier']!r}"
         referenced = value["object"]
         if isinstance(referenced, bool) or not isinstance(referenced, (str, int)):

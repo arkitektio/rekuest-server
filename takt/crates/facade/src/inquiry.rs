@@ -140,6 +140,13 @@ pub async fn inquire(ctx: &Context, task: &str) -> BackendResult<Inquiry> {
             "its agent takes work over HTTP and cannot be asked",
         ));
     }
+    if agent_kind.as_deref() == Some("HUMAN") {
+        return Ok(Inquiry::known(
+            task,
+            None,
+            "a person has it in their inbox and cannot be asked",
+        ));
+    }
     if live != Some(true) {
         let detail = match acknowledged {
             true => "its agent is not connected; it had acknowledged the assign",

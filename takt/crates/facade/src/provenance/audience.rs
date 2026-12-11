@@ -19,7 +19,8 @@ fn collect_identifiers<'a>(ports: &'a [Value], acc: &mut Vec<&'a str>) {
         if let Some(identifier) = port
             .get("identifier")
             .and_then(Value::as_str)
-            .filter(|i| !i.is_empty())
+            // An open port (`*`) names no service until it is given a value.
+            .filter(|i| !i.is_empty() && *i != rekuest_core::inputs::ports::OPEN_IDENTIFIER)
         {
             acc.push(identifier);
         }

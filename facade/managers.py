@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from facade.liveness import stale_after_seconds
 from rekuest_core.inputs.models import (
+    OPEN_IDENTIFIER,
     ActionDemandInputModel,
     PortMatchInputModel,
     StateDemandInputModel,
@@ -97,7 +98,7 @@ BLOK_PORTS = PortOwner("facade_blok", "blok_id", {"args": "facade_blokargport"})
 def _live_agent_sql(alias: str, cutoff_key: str, params: Params) -> str:
     """Agents that can receive work now: ``liveness.agent_available_q`` as SQL."""
     params[cutoff_key] = timezone.now() - timedelta(seconds=stale_after_seconds())
-    return f"({alias}.kind = 'WEBHOOK' OR ({alias}.connected AND {alias}.last_seen > %({cutoff_key})s))"
+    return f"({alias}.kind IN ('WEBHOOK', 'HUMAN') OR ({alias}.connected AND {alias}.last_seen > %({cutoff_key})s))"
 
 
 def _agent_vars_sql(alias: str) -> str:
@@ -193,7 +194,11 @@ def _build_match_exists(
     if match.identifier is not None:
         key = f"ident_{id_path}"
         params[key] = match.identifier
-        conditions.append(f"{alias}.identifier = %({key})s")
+        if owner_column == "action_id":
+            # An action's open port (`*`, STRUCTURE only) takes a structure of any identifier.
+            conditions.append(f"{alias}.identifier IN (%({key})s, '{OPEN_IDENTIFIER}')")
+        else:
+            conditions.append(f"{alias}.identifier = %({key})s")
 
     if match.dimension is not None:
         key = f"dim_{id_path}"

@@ -216,12 +216,16 @@ fn live_cutoff(ctx: &Context) -> DateTime<Utc> {
             .unwrap_or(chrono::Duration::MAX)
 }
 
-/// `agent_available_q` over `facade_agent a`, the cutoff bound as `$1`: a live websocket, or any
-/// webhook agent (which never sets `connected`/`last_seen`).
 /// The role that holds every other (`rekuest.contract.ADMIN`).
 pub const ADMIN_ROLE: &str = "rekuest_admin";
 
-const AVAILABLE: &str = "(a.kind = 'WEBHOOK' OR (a.connected AND a.last_seen > $1))";
+/// `agent_available_q` over `facade_agent a`, the cutoff bound as `$1`: a live websocket, or any
+/// webhook or human agent (which never set `connected`/`last_seen`).
+const AVAILABLE: &str = "(a.kind IN ('WEBHOOK', 'HUMAN') OR (a.connected AND a.last_seen > $1))";
+
+/// What a resolver may pick on its own: never a person, who takes work only when named.
+const PICKABLE: &str =
+    "(a.kind = 'WEBHOOK' OR (a.kind <> 'HUMAN' AND a.connected AND a.last_seen > $1))";
 
 /// Whether an agent can receive work (`agent_is_available`).
 pub async fn agent_is_available(ctx: &Context, agent: i64) -> BackendResult<bool> {
@@ -346,7 +350,7 @@ async fn available_implementation(
               WHERE f.implementation_id = i.id
               ORDER BY verdict DESC LIMIT 1
            ) fit ON true
-          WHERE i.action_id = $2 AND {AVAILABLE}
+          WHERE i.action_id = $2 AND {PICKABLE}
           ORDER BY 2, i.id LIMIT 1"
     ))
     .bind(live_cutoff(ctx))
@@ -587,32 +591,60 @@ fn py_str(value: &Value) -> String {
     }
 }
 
-/// The structures an assignment acts on: `identifier:object` for each STRUCTURE arg
+/// The structures an assignment acts on: `identifier:object` for each STRUCTURE arg, and each
+/// item of a LIST of them; an open port (`*`) by the identifier its value names
 /// (`acted_on_from_args`).
 fn acted_on_from_args(args: &Map<String, Value>, action_args: &Value) -> Vec<String> {
     let mut acted_on = vec![];
     for port in action_args.as_array().into_iter().flatten() {
-        if port.get("kind").and_then(Value::as_str) != Some("STRUCTURE") {
-            continue;
-        }
-        let (Some(identifier), Some(key)) = (
-            port.get("identifier")
-                .and_then(Value::as_str)
-                .filter(|i| !i.is_empty()),
-            port.get("key").and_then(Value::as_str),
-        ) else {
+        let Some(key) = port.get("key").and_then(Value::as_str) else {
             continue;
         };
-        match args.get(key) {
-            Some(Value::Object(reference)) => acted_on.push(format!(
-                "{identifier}:{}",
-                py_str(reference.get("object").unwrap_or(&Value::Null))
-            )),
-            Some(Value::String(object)) => acted_on.push(format!("{identifier}:{object}")),
+        let Some(value) = args.get(key) else {
+            continue;
+        };
+        match port.get("kind").and_then(Value::as_str) {
+            Some("STRUCTURE") => push_reference(&mut acted_on, port, value),
+            Some("LIST") => {
+                let item = port
+                    .get("children")
+                    .and_then(Value::as_array)
+                    .and_then(|children| children.first())
+                    .filter(|item| item.get("kind").and_then(Value::as_str) == Some("STRUCTURE"));
+                if let (Some(item), Some(values)) = (item, value.as_array()) {
+                    for value in values {
+                        push_reference(&mut acted_on, item, value);
+                    }
+                }
+            }
             _ => {}
         }
     }
     acted_on
+}
+
+fn push_reference(acted_on: &mut Vec<String>, port: &Value, value: &Value) {
+    let declared = port
+        .get("identifier")
+        .and_then(Value::as_str)
+        .filter(|i| !i.is_empty() && *i != rekuest_core::inputs::ports::OPEN_IDENTIFIER);
+    match value {
+        Value::Object(reference) => {
+            let named = reference.get("__identifier").and_then(Value::as_str);
+            if let Some(identifier) = declared.or(named) {
+                acted_on.push(format!(
+                    "{identifier}:{}",
+                    py_str(reference.get("object").unwrap_or(&Value::Null))
+                ));
+            }
+        }
+        Value::String(object) => {
+            if let Some(identifier) = declared {
+                acted_on.push(format!("{identifier}:{object}"));
+            }
+        }
+        _ => {}
+    }
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -627,6 +659,7 @@ struct DependencyRow {
     version_filter: Option<String>,
     min_viable_instances: Option<i32>,
     max_viable_instances: Option<i32>,
+    manual: bool,
 }
 
 /// The full set of available agents matching one dependency, by id
@@ -652,7 +685,7 @@ async fn resolve_dependency_agents(
             if !hashes.is_empty() {
                 let agents: Vec<i64> = sqlx::query_scalar(&format!(
                     "SELECT a.id FROM facade_agent a
-                      WHERE a.organization_id = $3 AND {AVAILABLE}
+                      WHERE a.organization_id = $3 AND {PICKABLE}
                         AND (SELECT count(DISTINCT ac.hash) FROM facade_implementation i
                                JOIN facade_action ac ON ac.id = i.action_id
                               WHERE i.agent_id = a.id AND ac.hash = ANY($2)) = $4
@@ -684,7 +717,7 @@ async fn resolve_dependency_agents(
         Ok(sqlx::query_scalar::<_, i64>(&format!(
             "SELECT a.id FROM facade_agent a JOIN authentikate_app app ON app.id = a.app_id
                     JOIN authentikate_release r ON r.id = a.release_id
-              WHERE app.identifier = $2 AND a.organization_id = $3 AND {AVAILABLE}
+              WHERE app.identifier = $2 AND a.organization_id = $3 AND {PICKABLE}
                 AND ($4::varchar IS NULL OR $4 IN ('', '*') OR r.version = $4)
               ORDER BY a.id"
         ))
@@ -827,7 +860,7 @@ impl<'a> Resolve<'a> {
     ) -> BackendResult<Level> {
         let dependencies: Vec<DependencyRow> = sqlx::query_as(
             "SELECT id, key, action_demands, state_demands, auto_resolvable, optional, app_filter, version_filter,
-                    min_viable_instances, max_viable_instances
+                    min_viable_instances, max_viable_instances, manual
                FROM facade_dependency WHERE implementation_id = $1 ORDER BY id",
         )
         .bind(implementation)
@@ -848,9 +881,19 @@ impl<'a> Resolve<'a> {
                 .dependencies
                 .insert(dependency.key.clone(), Value::Array(entries));
             if self.collect {
+                // Whether a person could do it instead ("Do it myself"), and if not, why.
+                let by_hand = crate::human::manual_refusal(
+                    dependency.manual,
+                    &dependency.action_demands,
+                    &dependency.state_demands,
+                );
                 level.meta.insert(
                     dependency.key.clone(),
-                    json!({"dependency": dependency.id.to_string(), "unmet": unmet}),
+                    json!({
+                        "dependency": dependency.id.to_string(),
+                        "unmet": unmet,
+                        "manual": {"possible": by_hand.is_none(), "reason": by_hand},
+                    }),
                 );
             }
         }
@@ -2282,6 +2325,7 @@ struct LockedTask {
     dispatch_attempts: i16,
     picked_up_at: Option<DateTime<Utc>>,
     latest_event_kind: String,
+    human: bool,
 }
 
 /// The request phase of a two-phase lifecycle op (`_request_control`): per target, under its row
@@ -2379,8 +2423,10 @@ async fn control_target(
     // Re-read under the row lock: another backend may have finished the task since.
     let mut tx = ctx.db.begin().await?;
     let locked: Option<LockedTask> = sqlx::query_as(
-        "SELECT is_done, not_before, dispatch_attempts, picked_up_at, latest_event_kind
-           FROM facade_task WHERE id = $1 FOR UPDATE",
+        "SELECT t.is_done, t.not_before, t.dispatch_attempts, t.picked_up_at, t.latest_event_kind,
+                COALESCE(a.kind = 'HUMAN', false) AS human
+           FROM facade_task t LEFT JOIN facade_agent a ON a.id = t.agent_id
+          WHERE t.id = $1 FOR UPDATE OF t",
     )
     .bind(target)
     .fetch_optional(&mut *tx)
@@ -2388,10 +2434,18 @@ async fn control_target(
     let Some(locked) = locked.filter(|l| !l.is_done) else {
         return Ok(false);
     };
+    // A person's task: nobody to confirm a control, so it settles here or not at all.
+    if locked.human && control.waiting_outcome().is_none() {
+        return Err(BackendError::Refused(
+            "A task in a person's inbox can be cancelled or interrupted, not paused or resumed"
+                .into(),
+        ));
+    }
     // Never handed over: a delayed task not due yet, or a child still held for a decision.
-    let still_waiting = locked.dispatch_attempts == 0
-        && locked.picked_up_at.is_none()
-        && (locked.not_before.is_some() || locked.latest_event_kind == "HELD");
+    let still_waiting = locked.human
+        || (locked.dispatch_attempts == 0
+            && locked.picked_up_at.is_none()
+            && (locked.not_before.is_some() || locked.latest_event_kind == "HELD"));
     if let Some(outcome) = control.waiting_outcome().filter(|_| still_waiting) {
         // Never handed over: no agent has it, nobody to confirm. Settle it, send nothing.
         sqlx::query(
@@ -2406,6 +2460,8 @@ async fn control_target(
         .await?;
         let settled = if locked.latest_event_kind == "HELD" {
             "Settled while it was held — never dispatched."
+        } else if locked.human {
+            "Settled in a person's inbox."
         } else {
             "Settled before it was due — never dispatched."
         };
@@ -2677,6 +2733,28 @@ mod tests {
         assert_eq!(
             acted_on_from_args(args.as_object().unwrap(), &ports),
             vec!["@mikro/image:5", "@mikro/label:7"]
+        );
+    }
+
+    #[test]
+    fn acted_on_reads_open_ports_and_lists() {
+        let ports = json!([
+            {"key": "about", "kind": "LIST", "children": [
+                {"key": "...", "kind": "STRUCTURE", "identifier": "*"},
+            ]},
+            {"key": "one", "kind": "STRUCTURE", "identifier": "*"},
+        ]);
+        let args = json!({
+            "about": [
+                {"__identifier": "@mikro/image", "object": "1"},
+                {"__identifier": "@mikro/entity", "object": "2"},
+            ],
+            "one": "3",
+        });
+        // A bare id on an open port names no structure.
+        assert_eq!(
+            acted_on_from_args(args.as_object().unwrap(), &ports),
+            vec!["@mikro/image:1", "@mikro/entity:2"]
         );
     }
 

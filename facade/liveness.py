@@ -52,12 +52,13 @@ def agent_live_q(prefix: str = "") -> Q:
 def agent_available_q(prefix: str = "") -> Q:
     """Agents that can receive work now: takt's ``AVAILABLE`` (``backend.rs``), as a ``Q``.
 
-    A webhook agent always can (it never sets ``connected``/``last_seen``); a websocket agent can
+    A webhook or human agent always can (neither sets ``connected``/``last_seen``; a person is
+    only given work when named); a websocket agent can
     while it is live (``agent_is_live``). ``prefix`` reaches the agent through a relation
     (``"agent__"`` from an implementation). ``Action.assignable`` is the stored form of this rule
     without the heartbeat term (migration ``0006_action_assignable``).
     """
-    return Q(**{f"{prefix}kind": "WEBHOOK"}) | agent_live_q(prefix)
+    return Q(**{f"{prefix}kind__in": ["WEBHOOK", "HUMAN"]}) | agent_live_q(prefix)
 
 
 RECENTLY_SEEN = timedelta(hours=24)

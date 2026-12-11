@@ -32,12 +32,16 @@
 //! | `decide` | `{"principal", "task", "approved", "answer"?, "values"?, "remember"?}` (a person answers a held task; see `facade::holds`) | `{"task"}` |
 //! | `bounce`, `unblock` | `{"principal", "agent"}` | `{"agent"}` |
 //! | `kick`, `block` | `{"principal", "agent", "reason"?}` (the reason goes to the agent in its Kick frame) | `{"agent"}` |
+//! | `human/report` | `{"principal", "task", "report": {"kind": "START"} or {"kind": "COMPLETE", "returns"} or {"kind": "DECLINE", "reason"?}}` (a person on a task in their inbox; see `facade::human`) | `{"task"}` |
+//! | `human/token` | `{"principal", "task", "presenter"}` (a task in the person's inbox; `presenter` the `client_id` they present it with) | `{"token"}` (null when none is minted) |
 //! | `agent/cancel-tasks`, `agent/interrupt-tasks` | `{"principal", "agent"}` (every unfinished task of the agent; its owner or an admin only) | `{"tasks": [id, …]}` |
 //! | `collect` | `{"principal", "drawers": [id, …]}` | `{"drawers"}` |
 //! | `probe` | `{"principal", "input": ProbeInput}` | the probe's state, with `id` |
 //! | `probe/cancel`, `probe/pause`, `probe/resume` | `{"principal", "probe"}` | the probe's state, with `id` |
 //! | `agent/ensure` | `{"principal", "name"?, "description"?, "kind"?, "hook_url"?, "hook_url_secret"?, "clear_drawers"?, "granted_scopes"?}` (a present null clears) | `{"agent"}` |
 //! | `agent/implement` | `{"principal", "input": ImplementAgentInput}` | `{"agent", "diagnostics"}` |
+//! | `human/implement-dependency` | `{"principal", "dependency"}` (the principal's agent takes on what the dependency asks for: "Do it myself") | `{"agent", "implementations", "diagnostics"}` |
+//! | `agent/add-implementations` | `{"principal", "implementations": [ImplementationInput, …]}` (upserts, reaps nothing: a person's agent) | `{"agent", "implementations", "diagnostics"}` |
 //! | `agent/delete` | `{"principal", "agent"}` (kicks it, deletes it with everything below it) | `{"agent"}` |
 //! | `implementation/delete` | `{"principal", "implementation"}` | `{"implementation"}` |
 //! | `action/cleanup` | `{"principal", "actions"?: [id, …]}` (the organization's actions nothing implements) | `{"deleted"}` |
@@ -90,6 +94,12 @@ pub fn routes() -> Router<Shared> {
         .route("/internal/pause", post(pause))
         .route("/internal/resume", post(resume))
         .route("/internal/decide", post(decide))
+        .route("/internal/human/report", post(human_report))
+        .route("/internal/human/token", post(human_token))
+        .route(
+            "/internal/human/implement-dependency",
+            post(implement_dependency),
+        )
         .route("/internal/inquire", post(inquire))
         .route("/internal/bounce", post(bounce))
         .route("/internal/kick", post(kick))
@@ -108,6 +118,10 @@ pub fn routes() -> Router<Shared> {
         .route("/internal/higher-order/create", post(create_higher_order))
         .route("/internal/agent/ensure", post(ensure_agent))
         .route("/internal/agent/implement", post(implement_agent))
+        .route(
+            "/internal/agent/add-implementations",
+            post(add_implementations),
+        )
         .route("/internal/agent/delete", post(delete_agent))
         .route("/internal/schedule/validate", post(validate_schedule))
         .route("/internal/blok/parse", post(parse_blok))
@@ -417,6 +431,68 @@ struct AgentRequest {
 }
 
 /// Cancel or interrupt all of an agent's tasks.
+#[derive(Debug, Deserialize)]
+struct HumanReportRequest {
+    principal: Principal,
+    task: Id,
+    report: facade::human::HumanReport,
+}
+
+internal!(human_report, HumanReportRequest, |state, request| {
+    let (_, user, organization) = request.principal.identity()?;
+    let task = request.task.get()?;
+    facade::human::report(&state.facade, user, organization, task, &request.report).await?;
+    Ok(Json(json!({"task": task.to_string()})))
+});
+
+#[derive(Debug, Deserialize)]
+struct HumanTokenRequest {
+    principal: Principal,
+    task: Id,
+    presenter: String,
+}
+
+internal!(human_token, HumanTokenRequest, |state, request| {
+    let (_, user, organization) = request.principal.identity()?;
+    let task = request.task.get()?;
+    let token =
+        facade::human::token(&state.facade, user, organization, task, &request.presenter).await?;
+    Ok(Json(json!({"token": token})))
+});
+
+#[derive(Debug, Deserialize)]
+struct ImplementDependencyRequest {
+    principal: Principal,
+    dependency: Id,
+}
+
+internal!(
+    implement_dependency,
+    ImplementDependencyRequest,
+    |state, request| {
+        let (client, user, organization) = request.principal.identity()?;
+        let implementations = facade::human::dependency_implementations(
+            &state.facade,
+            organization,
+            request.dependency.get()?,
+        )
+        .await?;
+        let (agent, ids, diagnostics) = facade::mutations::agent::add_implementations(
+            &state.facade,
+            client,
+            user,
+            organization,
+            &implementations,
+        )
+        .await?;
+        Ok(Json(json!({
+            "agent": agent.to_string(),
+            "implementations": ids.iter().map(i64::to_string).collect::<Vec<_>>(),
+            "diagnostics": diagnostics,
+        })))
+    }
+);
+
 async fn agent_tasks(state: &Shared, request: &AgentRequest, control: backend::Control) -> Answer {
     let principal = request.principal.context(state).await?;
     let tasks =
@@ -738,6 +814,33 @@ internal!(implement_agent, ImplementAgentRequest, |state, request| {
         json!({"agent": agent.to_string(), "diagnostics": diagnostics}),
     ))
 });
+
+#[derive(Debug, Deserialize)]
+struct AddImplementationsRequest {
+    principal: Principal,
+    implementations: Vec<rekuest_core::inputs::ImplementationInputModel>,
+}
+
+internal!(
+    add_implementations,
+    AddImplementationsRequest,
+    |state, request| {
+        let (client, user, organization) = request.principal.identity()?;
+        let (agent, ids, diagnostics) = facade::mutations::agent::add_implementations(
+            &state.facade,
+            client,
+            user,
+            organization,
+            &request.implementations,
+        )
+        .await?;
+        Ok(Json(json!({
+            "agent": agent.to_string(),
+            "implementations": ids.iter().map(i64::to_string).collect::<Vec<_>>(),
+            "diagnostics": diagnostics,
+        })))
+    }
+);
 
 #[derive(Debug, Deserialize)]
 struct ShelveRequest {

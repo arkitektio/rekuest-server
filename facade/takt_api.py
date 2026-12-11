@@ -24,6 +24,7 @@ from facade.inputs import (
     ProbeInputModel,
 )
 from facade.json_types import JSON, JSONObject
+from rekuest_core.inputs.models import ImplementationInputModel
 
 
 class Request(BaseModel):
@@ -158,11 +159,19 @@ class CollectAnswer(Answer):
 # --- the dependency tree ---------------------------------------------------------------------
 
 
+class ManualNote(Answer):
+    """Whether a person could do a dependency instead ("Do it myself"), and if not, why."""
+
+    possible: bool = False
+    reason: str | None = None
+
+
 class DependencyNote(Answer):
     """What a dry run says about one dependency: the row that declares it, and why it is unmet."""
 
     dependency: str | None = None
     unmet: str | None = None
+    manual: ManualNote | None = None
 
 
 class DependencyLevel(Answer):
@@ -233,6 +242,49 @@ class ImplementAgentRequest(Request):
 
 class ImplementAnswer(Answer):
     agent: str
+
+
+class AddImplementationsRequest(Request):
+    """Upserts implementations onto the principal's agent and reaps nothing (a person's)."""
+
+    principal: Principal
+    implementations: list[ImplementationInputModel]
+
+
+class ImplementDependencyRequest(Request):
+    """The principal's agent takes on what a dependency asks for ("Do it myself")."""
+
+    principal: Principal
+    dependency: str
+
+
+class AddedAnswer(Answer):
+    agent: str
+    implementations: list[str]
+
+
+class HumanReport(BaseModel):
+    """A person on a task in their inbox: ``START``, ``COMPLETE`` (with returns) or ``DECLINE``."""
+
+    kind: str
+    returns: JSONObject | None = None
+    reason: str | None = None
+
+
+class HumanReportRequest(Request):
+    principal: Principal
+    task: str
+    report: HumanReport
+
+
+class HumanTokenRequest(Request):
+    principal: Principal
+    task: str
+    presenter: str
+
+
+class TokenAnswer(Answer):
+    token: str | None = None
 
 
 class DeleteImplementationRequest(Request):
@@ -395,6 +447,14 @@ PROBE_RESUME = Route("probe/resume", ProbeState, ProbeControlRequest)
 ENSURE_AGENT = Route("agent/ensure", AgentAnswer, EnsureAgentRequest)
 IMPLEMENT_AGENT = Route("agent/implement", ImplementAnswer, ImplementAgentRequest)
 DELETE_AGENT = Route("agent/delete", AgentAnswer, AgentRequest)
+ADD_IMPLEMENTATIONS = Route(
+    "agent/add-implementations", AddedAnswer, AddImplementationsRequest
+)
+IMPLEMENT_DEPENDENCY = Route(
+    "human/implement-dependency", AddedAnswer, ImplementDependencyRequest
+)
+HUMAN_REPORT = Route("human/report", TaskAnswer, HumanReportRequest)
+HUMAN_TOKEN = Route("human/token", TokenAnswer, HumanTokenRequest)
 DELETE_IMPLEMENTATION = Route(
     "implementation/delete", ImplementationAnswer, DeleteImplementationRequest
 )

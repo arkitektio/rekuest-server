@@ -20,6 +20,15 @@ from .blok import (
     update_blok,
 )
 from .catalog import register_module
+from .human import (
+    complete_human_task,
+    decline_human_task,
+    do_it_myself,
+    ensure_human_agent,
+    forget_by_hand,
+    human_task_token,
+    start_human_task,
+)
 from .implementation import create_higher_order_implementation, delete_implementation
 from .materialized_blok import (
     delete_materialized_blok,
@@ -60,6 +69,13 @@ from .trigger import create_trigger, delete_trigger, fire_trigger, update_trigge
 from .wiregram import delete_wiregram, export_wiregram, import_wiregram
 
 __all__ = [
+    "complete_human_task",
+    "decline_human_task",
+    "do_it_myself",
+    "ensure_human_agent",
+    "forget_by_hand",
+    "human_task_token",
+    "start_human_task",
     "save_placement",
     "reset_placement",
     "asset",

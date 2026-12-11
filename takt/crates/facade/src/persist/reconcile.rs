@@ -23,7 +23,7 @@ use crate::persist::leases::{self, IN_FLIGHT};
 use crate::persist::transitions::{
     self, insert_event, update_task_kind, Claim, Guard, NewEvent, TaskRow, TASK_ROW,
 };
-use crate::provenance::{assigner, mint_token_for_task, MintTask};
+use crate::provenance::{assigner, mint_token_as, MintTask};
 use crate::signals;
 
 /// The pickup watchdog's budget: the original dispatch plus ONE redelivery. Failed handoffs
@@ -65,19 +65,30 @@ fn ago(now: DateTime<Utc>, window: std::time::Duration) -> DateTime<Utc> {
 /// Assign cannot be rebuilt. A task without a caller identity goes without a token; whether it
 /// can be sent at all is decided where its Assign is built.
 pub async fn redispatch_token(ctx: &Context, task: i64) -> Result<Option<String>, String> {
+    redispatch_token_as(ctx, task, None).await
+}
+
+/// [`redispatch_token`], its actor presenting through the client `presenter` (a person's app)
+/// rather than the agent's own.
+pub async fn redispatch_token_as(
+    ctx: &Context,
+    task: i64,
+    presenter: Option<&str>,
+) -> Result<Option<String>, String> {
     #[derive(sqlx::FromRow)]
     struct Source {
         parent_id: Option<i64>,
         implementation_id: Option<i64>,
         agent_id: Option<i64>,
         args: Option<Json<Map<String, Value>>>,
+        caller_id: Option<i64>,
         user_id: Option<i64>,
         client_id: Option<i64>,
         organization_id: Option<i64>,
     }
     let mut conn = ctx.db.acquire().await.map_err(|e| e.to_string())?;
     let source: Source = sqlx::query_as(
-        "SELECT t.parent_id, t.implementation_id, t.agent_id, t.args, c.user_id, c.client_id, c.organization_id
+        "SELECT t.parent_id, t.implementation_id, t.agent_id, t.args, t.caller_id, c.user_id, c.client_id, c.organization_id
            FROM facade_task t LEFT JOIN facade_caller c ON c.id = t.caller_id WHERE t.id = $1",
     )
     .bind(task)
@@ -93,7 +104,14 @@ pub async fn redispatch_token(ctx: &Context, task: i64) -> Result<Option<String>
     ) else {
         return Ok(None);
     };
-    let caller = CallerContext::load(&mut *conn, user, client, Some(organization), vec![])
+    // A root's caller counts as human by its roles: the stored ones, as a child's root does.
+    let roles = match source.caller_id {
+        Some(caller) => crate::provenance::principal::roles_for_caller(&mut *conn, caller)
+            .await
+            .map_err(|e| e.to_string())?,
+        None => vec![],
+    };
+    let caller = CallerContext::load(&mut *conn, user, client, Some(organization), roles)
         .await
         .map_err(|e| e.to_string())?;
     let args = source.args.map(|Json(args)| args).unwrap_or_default();
@@ -104,7 +122,7 @@ pub async fn redispatch_token(ctx: &Context, task: i64) -> Result<Option<String>
         agent_id,
         args: &args,
     };
-    mint_token_for_task(&mut conn, &ctx.settings, &minted, &caller)
+    mint_token_as(&mut conn, &ctx.settings, &minted, &caller, presenter)
         .await
         .map_err(|e| e.to_string())
 }
@@ -483,7 +501,7 @@ pub async fn escalate_due_controls(ctx: &Context, limit: i64) -> Result<usize, s
         "SELECT t.id, t.interrupt_at, t.latest_instruct_kind
            FROM facade_task t LEFT JOIN facade_agent a ON a.id = t.agent_id
           WHERE t.is_done = false AND t.interrupt_at < $1
-            AND (a.id IS NULL OR a.kind = 'WEBHOOK' OR {live})
+            AND (a.id IS NULL OR a.kind IN ('WEBHOOK', 'HUMAN') OR {live})
           ORDER BY t.interrupt_at LIMIT $2",
         live = live_agent("$3"),
     ))

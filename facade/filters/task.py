@@ -9,12 +9,55 @@ import datetime
 import strawberry
 import strawberry_django
 from arkitekt_service.collaborations.filters import SharingFilterMixin
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from strawberry import auto
 from strawberry.types import Info
 from strawberry_django.fields.filter_order import filter_field
 
 from facade import enums, models
+
+
+def human_for_me_q(info: Info, prefix: str = "") -> Q:
+    """Open tasks on the requester's own human agent."""
+    request = info.context.request
+    return Q(
+        **{
+            f"{prefix}is_done": False,
+            f"{prefix}agent__kind": enums.AgentKind.HUMAN.value,
+            f"{prefix}agent__client__client_id": "rekuest:human",
+            f"{prefix}agent__user": request.user,
+            f"{prefix}agent__organization": request.organization,
+        }
+    )
+
+
+def held_for_me_q(info: Info, prefix: str = "") -> Q:
+    """Open holds the requester decides: those of runs they started (``decide``'s rule)."""
+    request = info.context.request
+    held = Q(
+        **{
+            f"{prefix}is_done": False,
+            f"{prefix}latest_event_kind": enums.TaskEventKind.HELD.value,
+            f"{prefix}caller__organization": request.organization,
+        }
+    )
+    started_by_me = Q(
+        **{f"{prefix}root__isnull": True, f"{prefix}caller__user": request.user}
+    ) | Q(**{f"{prefix}root__caller__user": request.user})
+    # A parent or root waiting on a held child carries its HELD too (with `held`): only the
+    # held task itself is listed.
+    later = models.TaskEvent.objects.filter(
+        task=OuterRef("task"),
+        kind=enums.TaskEventKind.HELD.value,
+        id__gt=OuterRef("id"),
+    )
+    watching = models.TaskEvent.objects.filter(
+        ~Exists(later),
+        task=OuterRef(f"{prefix}pk"),
+        kind=enums.TaskEventKind.HELD.value,
+        value__has_key="held",
+    )
+    return held & started_by_me & Q(~Exists(watching))
 
 
 @strawberry_django.order_type(models.Task)
@@ -46,6 +89,32 @@ class TaskFilter(SharingFilterMixin):
         prefix: str,
     ) -> tuple[QuerySet[models.Task], Q]:
         return queryset.filter(**{f"{prefix}agent__client__client_id": value}), Q()
+
+    @filter_field(
+        description="Open tasks in your inbox: on your own human agent (true), or not (false)"
+    )
+    def human_for_me(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Task],
+        value: bool,
+        prefix: str,
+    ) -> tuple[QuerySet[models.Task], Q]:
+        mine = human_for_me_q(info, prefix)
+        return queryset, mine if value else ~mine
+
+    @filter_field(
+        description="Open holds you are the one to decide (true): held tasks of runs you started"
+    )
+    def held_for_me(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Task],
+        value: bool,
+        prefix: str,
+    ) -> tuple[QuerySet[models.Task], Q]:
+        mine = held_for_me_q(info, prefix)
+        return queryset, mine if value else ~mine
 
     @filter_field(description="Filter by the latest lifecycle event of the task")
     def state(

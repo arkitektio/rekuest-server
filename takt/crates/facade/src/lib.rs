@@ -23,6 +23,7 @@ pub mod higher_order;
 pub mod holds;
 pub mod hooks;
 pub mod http_intake;
+pub mod human;
 pub mod inference;
 pub mod inquiry;
 pub mod live_implementations;

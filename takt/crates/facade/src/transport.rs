@@ -22,6 +22,8 @@ use crate::messages::{ToAgent, ToAgentFrame};
 
 /// `AgentKind.WEBHOOK`.
 pub const WEBHOOK: &str = "WEBHOOK";
+/// A person's agent: nothing is delivered, its work waits in their inbox.
+pub const HUMAN: &str = "HUMAN";
 
 #[derive(Debug, thiserror::Error)]
 pub enum DeliveryError {
@@ -63,6 +65,10 @@ pub async fn deliver_to_agent(
         .bind(agent)
         .fetch_one(&ctx.db)
         .await?;
+    if kind == HUMAN {
+        // Nobody to send to: the person reads their inbox and reports over GraphQL.
+        return Ok(true);
+    }
     if kind == WEBHOOK {
         // No queue to jump: `priority` means nothing to a hook.
         let target = hook_target(ctx, agent).await?;

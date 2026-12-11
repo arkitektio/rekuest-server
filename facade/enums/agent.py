@@ -13,3 +13,5 @@ class AgentEventChoices(TextChoices):
 class AgentKind(str, Enum):
     WEBSOCKET = "WEBSOCKET"
     WEBHOOK = "WEBHOOK"
+    #: A person: no socket, no heartbeat; work waits in their inbox.
+    HUMAN = "HUMAN"

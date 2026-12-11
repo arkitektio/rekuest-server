@@ -1197,7 +1197,11 @@ def _check_port_shape(port: "PortInputModel") -> None:
     if port.kind in _IDENTIFIED_KINDS:
         if not port.identifier:
             raise ValueError(f"{owner} must declare an identifier (@package/key)")
-        if not IDENTIFIER_PATTERN.match(port.identifier):
+        # `*`: a STRUCTURE of any identifier (the value's own names it).
+        open_structure = (
+            port.kind == enums.PortKind.STRUCTURE and port.identifier == OPEN_IDENTIFIER
+        )
+        if not open_structure and not IDENTIFIER_PATTERN.match(port.identifier):
             raise ValueError(
                 f"{owner}: identifier {port.identifier!r} is not of the form @package/key"
             )
@@ -1550,6 +1554,10 @@ class ActionDependencyInputModel(BaseModel):
     allow_inactive: bool = Field(
         default=True, description="Allow inactive nodes, defaults to true"
     )
+    definition: "DefinitionInputModel | None" = Field(
+        default=None,
+        description='The demanded action in full, so a person can take it on ("Do it myself").',
+    )
 
 
 class StateDependencyInputModel(BaseModel):
@@ -1631,6 +1639,10 @@ class AgentDependencyInputModel(BaseModel):
     prefered_instances: int | None = Field(
         default=None,
         description="The prefered amount of instances for the agent. This is used to identify the demand in the system.",
+    )
+    manual: bool | None = Field(
+        default=None,
+        description="False: never done by a person. Unset allows it.",
     )
 
 
@@ -3191,6 +3203,7 @@ CustomAssignWidgetInputModel.model_rebuild()
 StateChoiceAssignWidgetInputModel.model_rebuild()
 CustomReturnWidgetInputModel.model_rebuild()
 ArgPortInputModel.model_rebuild()
+ActionDependencyInputModel.model_rebuild()
 BlokLocalInputModel.model_rebuild()
 ReturnPortInputModel.model_rebuild()
 WidgetDefaultInputModel.model_rebuild()
@@ -3214,7 +3227,7 @@ class CatalogChoiceInputModel(BaseModel):
 
 
 OPEN_IDENTIFIER = "*"
-"""A catalog port's identifier for any structure (catalog-only)."""
+"""Any structure: a catalog port's identifier, or a STRUCTURE port's (the value names its own)."""
 _CATALOG_IDENTIFIED = _IDENTIFIED_KINDS
 _CATALOG_LEAVES = {
     enums.PortKind.INT,

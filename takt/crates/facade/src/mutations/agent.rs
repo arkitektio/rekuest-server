@@ -4,14 +4,16 @@
 //! A socket agent does both itself on REGISTER; these serve the callers that have no socket:
 //! dashboards, HookAgents bootstrapping, and the hook agents rekuest provisions.
 
-use rekuest_core::inputs::ImplementAgentInputModel;
+use rekuest_core::inputs::{ImplementAgentInputModel, ImplementationInputModel};
 use serde::{Deserialize, Deserializer};
 
 use super::Refusal;
 use crate::catalog_validation::Diagnostic;
 use crate::consumers::agent_queue;
 use crate::context::Context;
+use crate::mutations::implementation::{create_implementation, AgentIdentity, Prefetch};
 use crate::registration::{clear_drawers, ensure_agent, implement_agent};
+use crate::registration_lock::lock_organization;
 use crate::signals::{OnCommit, Signal};
 
 /// `Some(None)` when the field is present and null (clear it), `None` when absent (keep it).
@@ -39,6 +41,9 @@ pub struct EnsureAgentInput {
     pub clear_drawers: bool,
 }
 
+/// The server's own client for people's agents (`facade.humans.CLIENT_ID`).
+pub const HUMAN_CLIENT: &str = "rekuest:human";
+
 /// The agent of `(client, user, organization)`, created if missing, then configured
 /// (`ensure_agent`). An agent turning WEBHOOK abandons its socket queue: no connection will
 /// drain it again, so the frames are dropped and its unpicked tasks marked never dispatched, for
@@ -51,8 +56,21 @@ pub async fn ensure(
     input: &EnsureAgentInput,
 ) -> Result<i64, Refusal> {
     if let Some(kind) = input.kind.as_deref() {
-        if !matches!(kind, "WEBSOCKET" | "WEBHOOK") {
+        // HUMAN only through the server's own ensureHumanAgent: a person's agent, no socket.
+        if !matches!(kind, "WEBSOCKET" | "WEBHOOK" | "HUMAN") {
             return Err(Refusal::Invalid(format!("Unknown agent kind {kind:?}")));
+        }
+    }
+    if input.kind.as_deref() == Some("HUMAN") {
+        let client_id: String =
+            sqlx::query_scalar("SELECT client_id FROM authentikate_client WHERE id = $1")
+                .bind(client)
+                .fetch_one(&ctx.db)
+                .await?;
+        if client_id != HUMAN_CLIENT {
+            return Err(Refusal::Invalid(
+                "Only a person's own agent is HUMAN (ensureHumanAgent)".into(),
+            ));
         }
     }
     let existed: bool = sqlx::query_scalar(
@@ -111,7 +129,10 @@ pub async fn ensure(
             created: false,
         });
     }
-    if input.kind.as_deref() == Some("WEBHOOK") && before != "WEBHOOK" {
+    // No socket will drain this agent's queue again.
+    if matches!(input.kind.as_deref(), Some("WEBHOOK" | "HUMAN"))
+        && input.kind.as_deref() != Some(before.as_str())
+    {
         abandon_socket_queue(ctx, agent).await?;
     }
     on_commit.publish(ctx).await;
@@ -165,4 +186,56 @@ pub async fn implement(
     tx.commit().await?;
     implemented.on_commit.publish(ctx).await;
     Ok((agent, implemented.diagnostics))
+}
+
+/// Add implementations to the agent of `(client, user, organization)` and reap nothing
+/// (a person's agent: what they took on by hand stays until they forget it). Upserts, so adding
+/// one again changes it in place. The implementations' ids, and the diagnostics.
+pub async fn add_implementations(
+    ctx: &Context,
+    client: i64,
+    user: i64,
+    organization: i64,
+    implementations: &[ImplementationInputModel],
+) -> Result<(i64, Vec<i64>, Vec<Diagnostic>), Refusal> {
+    let agent = ensure_agent(&ctx.db, client, user, organization).await?;
+    let mut tx = ctx.db.begin().await?;
+    let app: i64 = sqlx::query_scalar("SELECT app_id FROM facade_agent WHERE id = $1")
+        .bind(agent)
+        .fetch_one(&mut *tx)
+        .await?;
+    lock_organization(&mut tx, organization).await?;
+    let identity = AgentIdentity {
+        id: agent,
+        app,
+        user,
+        organization,
+    };
+    let wanted: Vec<(String, String)> = implementations
+        .iter()
+        .map(|i| (i.definition.key.clone(), i.definition.version.clone()))
+        .collect();
+    let mut prefetch = Prefetch::load(&mut tx, &identity, &wanted).await?;
+    let mut on_commit = OnCommit::default();
+    let mut ids = vec![];
+    let mut diagnostics = vec![];
+    for implementation in implementations {
+        let mut implementation = implementation.clone();
+        implementation
+            .validate()
+            .map_err(|e| Refusal::Invalid(e.0))?;
+        let registered = create_implementation(
+            &mut tx,
+            &implementation,
+            &identity,
+            &mut prefetch,
+            &mut on_commit,
+        )
+        .await?;
+        ids.push(registered.id);
+        diagnostics.extend(registered.diagnostics);
+    }
+    tx.commit().await?;
+    on_commit.publish(ctx).await;
+    Ok((agent, ids, diagnostics))
 }

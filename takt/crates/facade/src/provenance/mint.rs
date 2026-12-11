@@ -104,6 +104,18 @@ pub async fn mint_token_for_task(
     task: &MintTask<'_>,
     ctx: &CallerContext,
 ) -> Result<Option<String>, MintError> {
+    mint_token_as(conn, settings, task, ctx, None).await
+}
+
+/// [`mint_token_for_task`], the actor's client (`act.cid`) being `presenter` when given: a
+/// person's agent acts through whatever app they use, not the agent's own client.
+pub async fn mint_token_as(
+    conn: &mut PgConnection,
+    settings: &Settings,
+    task: &MintTask<'_>,
+    ctx: &CallerContext,
+    presenter: Option<&str>,
+) -> Result<Option<String>, MintError> {
     let (needs_token, audience, action_id, action_hash, action_name): (
         bool,
         Option<Value>,
@@ -180,7 +192,7 @@ pub async fn mint_token_for_task(
         "iss": provenance.issuer,
         "aud": audience,
         "sub": sub,
-        "act": {"sub": agent_sub, "cid": agent_client_id},
+        "act": {"sub": agent_sub, "cid": presenter.unwrap_or(&agent_client_id)},
         "iat": now,
         "exp": now + provenance.token_ttl.as_secs() as i64,
         "jti": uuid::Uuid::new_v4().to_string(),

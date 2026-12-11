@@ -235,7 +235,21 @@ pub fn value_mismatch<P: PortLike>(
                         "{path}: {kind_name} reference is missing its `object` key"
                     ));
                 };
-                if let Some(expected) = port.identifier() {
+                // An open port takes any structure, named by a real identifier.
+                if port.identifier() == Some(crate::inputs::ports::OPEN_IDENTIFIER)
+                    && !identifier
+                        .as_str()
+                        .is_some_and(crate::inputs::ports::is_identifier)
+                {
+                    return Some(format!(
+                        "{path}: {kind_name} reference `__identifier` must be @package/key, got {}",
+                        repr(identifier)
+                    ));
+                }
+                if let Some(expected) = port
+                    .identifier()
+                    .filter(|i| *i != crate::inputs::ports::OPEN_IDENTIFIER)
+                {
                     if identifier.as_str() != Some(expected) {
                         return Some(format!(
                             "{path}: {kind_name} reference identifier mismatch: expected {}, got {}",

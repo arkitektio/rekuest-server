@@ -1,0 +1,268 @@
+"""A person's agent (kind HUMAN): one per user and organization, under the server's own
+client ``rekuest:human``. Nothing is delivered to it; the person reads their inbox and reports
+here. It comes with ``review``, ``todo`` and ``perform`` (a mikro protocol), which anyone in the
+organization may send them, and
+implements a dependency only when the person takes it on themselves ("Do it myself")."""
+
+from authentikate.models import App, Client, Release
+
+from facade import enums, models, takt, takt_api
+from facade.caller_context import CallerContext
+from facade.json_types import JSONObject
+from rekuest_core.enums import ActionKind
+from rekuest_core.inputs.models import (
+    ArgPortInputModel,
+    DefinitionInputModel,
+    ImplementationInputModel,
+    ReturnPortInputModel,
+)
+
+CLIENT_ID = "rekuest:human"
+
+
+def human_client() -> Client:
+    app, _ = App.objects.get_or_create(identifier="rekuest.human")
+    release, _ = Release.objects.get_or_create(app=app, version="1")
+    client, _ = Client.objects.get_or_create(
+        client_id=CLIENT_ID,
+        defaults=dict(release=release, iss="rekuest", name="human"),
+    )
+    return client
+
+
+def _principal(context: CallerContext) -> takt_api.Principal:
+    """The person as their human agent: their user, the human client."""
+    if context.organization is None:
+        raise PermissionError("A human agent belongs to an organization")
+    return takt_api.Principal(
+        user=context.user.pk,
+        client=human_client().pk,
+        organization=context.organization.pk,
+        roles=list(context.roles),
+    )
+
+
+def _anything(key: str, label: str, nullable: bool = False) -> ArgPortInputModel:
+    """A structure of any kind (`*`), first: an object's menu offers the action on it, and
+    several selected become one task each."""
+    return ArgPortInputModel.model_validate(
+        {
+            "key": key,
+            "kind": "STRUCTURE",
+            "identifier": "*",
+            "label": label,
+            "nullable": nullable,
+        }
+    )
+
+
+#: Every human agent's own actions.
+BUILTINS = [
+    ImplementationInputModel(
+        interface="review",
+        definition=DefinitionInputModel(
+            key="review",
+            name="Review",
+            description="Look at something and approve it or not.",
+            kind=ActionKind.FUNCTION,
+            args=[
+                _anything("subject", "What to review"),
+                ArgPortInputModel.model_validate(
+                    {"key": "question", "kind": "STRING", "nullable": True}
+                ),
+            ],
+            returns=[
+                ReturnPortInputModel.model_validate(
+                    {"key": "approved", "kind": "BOOL", "label": "Approved"}
+                ),
+                ReturnPortInputModel.model_validate(
+                    {"key": "comment", "kind": "STRING", "nullable": True}
+                ),
+            ],
+        ),
+    ),
+    ImplementationInputModel(
+        interface="todo",
+        definition=DefinitionInputModel(
+            key="todo",
+            name="To-do about",
+            description="Something to do.",
+            kind=ActionKind.FUNCTION,
+            args=[
+                _anything("about", "About", nullable=True),
+                ArgPortInputModel.model_validate(
+                    {"key": "title", "kind": "STRING", "label": "Title"}
+                ),
+                ArgPortInputModel.model_validate(
+                    {"key": "description", "kind": "STRING", "nullable": True}
+                ),
+            ],
+            returns=[
+                ReturnPortInputModel.model_validate(
+                    {"key": "note", "kind": "STRING", "nullable": True}
+                ),
+            ],
+        ),
+    ),
+    ImplementationInputModel(
+        interface="perform",
+        definition=DefinitionInputModel(
+            key="perform",
+            name="Perform protocol",
+            description="Do a protocol and record it.",
+            kind=ActionKind.FUNCTION,
+            args=[
+                ArgPortInputModel.model_validate(
+                    {
+                        "key": "protocol",
+                        "kind": "STRUCTURE",
+                        "identifier": "@mikro/protocol",
+                        "label": "Protocol",
+                    }
+                ),
+                ArgPortInputModel.model_validate(
+                    {
+                        "key": "participants",
+                        "kind": "LIST",
+                        "label": "Who or what takes part",
+                        "nullable": True,
+                        "children": [
+                            {
+                                "key": "...",
+                                "kind": "MODEL",
+                                "identifier": "@rekuest/participant",
+                                "children": [
+                                    {"key": "role", "kind": "STRING", "label": "Role"},
+                                    {
+                                        "key": "entity",
+                                        "kind": "STRUCTURE",
+                                        "identifier": "@mikro/entity",
+                                        "label": "Entity",
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ),
+                ArgPortInputModel.model_validate(
+                    {
+                        "key": "note",
+                        "kind": "STRING",
+                        "label": "Note",
+                        "nullable": True,
+                    }
+                ),
+            ],
+            returns=[
+                ReturnPortInputModel.model_validate(
+                    {
+                        "key": "event",
+                        "kind": "STRUCTURE",
+                        "identifier": "@mikro/protocolevent",
+                        "label": "Recorded event",
+                    }
+                ),
+            ],
+        ),
+    ),
+]
+
+
+def my_human_agent(context: CallerContext) -> models.Agent | None:
+    if context.organization is None:
+        return None
+    return models.Agent.objects.filter(
+        kind=enums.AgentKind.HUMAN.value,
+        client__client_id=CLIENT_ID,
+        user=context.user,
+        organization=context.organization,
+    ).first()
+
+
+def ensure_human_agent(context: CallerContext) -> models.Agent:
+    """The person's agent, created if missing, with the built-ins."""
+    principal = _principal(context)
+    name = context.user.get_full_name() or context.user.username
+    ensured = takt.call(
+        takt_api.ENSURE_AGENT,
+        takt_api.EnsureAgentRequest(
+            principal=principal, name=name, kind=enums.AgentKind.HUMAN.value
+        ),
+    )
+    takt.call(
+        takt_api.ADD_IMPLEMENTATIONS,
+        takt_api.AddImplementationsRequest(
+            principal=principal, implementations=BUILTINS
+        ),
+    )
+    return models.Agent.objects.get(pk=ensured.agent)
+
+
+def do_it_myself(context: CallerContext, dependency: str) -> models.Agent:
+    """The person's agent takes on what ``dependency`` asks for."""
+    agent = ensure_human_agent(context)
+    takt.call(
+        takt_api.IMPLEMENT_DEPENDENCY,
+        takt_api.ImplementDependencyRequest(
+            principal=_principal(context), dependency=dependency
+        ),
+    )
+    return agent
+
+
+def forget(context: CallerContext, implementation: str) -> models.Agent:
+    """Drop something the person took on; the built-ins stay."""
+    agent = my_human_agent(context)
+    found = models.Implementation.objects.filter(pk=implementation, agent=agent).first()
+    if agent is None or found is None:
+        raise PermissionError("Not something you took on")
+    if found.interface in {b.interface for b in BUILTINS}:
+        raise ValueError("Review, to-do and perform come with every person")
+    takt.call(
+        takt_api.DELETE_IMPLEMENTATION,
+        takt_api.DeleteImplementationRequest(
+            principal=_principal(context), implementation=implementation
+        ),
+    )
+    return agent
+
+
+def task_token(context: CallerContext, task: str) -> str | None:
+    """The token to present to a service (mikro) while doing ``task``, bound to the app the
+    person calls from, so what they make there records the task."""
+    if context.client is None:
+        raise PermissionError("A task token is bound to the app you call from")
+    answer = takt.call(
+        takt_api.HUMAN_TOKEN,
+        takt_api.HumanTokenRequest(
+            principal=_principal(context),
+            task=task,
+            presenter=context.client.client_id,
+        ),
+    )
+    return answer.token
+
+
+def report(
+    context: CallerContext,
+    task: str,
+    kind: str,
+    returns: JSONObject | None = None,
+    reason: str | None = None,
+) -> models.Task:
+    """``START``, ``COMPLETE`` or ``DECLINE`` a task in the person's inbox."""
+    if context.organization is None:
+        raise PermissionError("No organization")
+    takt.call(
+        takt_api.HUMAN_REPORT,
+        takt_api.HumanReportRequest(
+            principal=_principal(context),
+            task=task,
+            report=takt_api.HumanReport(
+                kind=kind,
+                returns=returns if kind == "COMPLETE" else None,
+                reason=reason,
+            ),
+        ),
+    )
+    return models.Task.objects.get(pk=task)

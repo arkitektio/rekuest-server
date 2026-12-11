@@ -280,6 +280,20 @@ class ResolvedAgentDependency:
     def unmet(self) -> str | None:
         return self._meta.unmet if self._meta is not None else None
 
+    @strawberry_django.field(
+        description="Whether you could do this dependency yourself (doItMyself). Only a dry run says so."
+    )
+    def manual_possible(self) -> bool:
+        manual = self._meta.manual if self._meta is not None else None
+        return manual is not None and manual.possible
+
+    @strawberry_django.field(
+        description="Why this dependency cannot be done by hand, when it cannot. Only a dry run says so."
+    )
+    def manual_refusal(self) -> str | None:
+        manual = self._meta.manual if self._meta is not None else None
+        return manual.reason if manual is not None else None
+
     @strawberry_django.field(description="Get a specific argument by key.")
     def values(self) -> str | None:
         return str([agent.model_dump(mode="json") for agent in self._value])

@@ -471,6 +471,7 @@ class ActionDependencyInput:
     description: str | None = None
     demand: ActionDemandInput | None = None
     optional: bool = False
+    definition: Annotated["DefinitionInput", strawberry.lazy(__name__)] | None = None
 
 
 @pydantic.input(
@@ -505,6 +506,7 @@ class AgentDependencyInput:
     max_viable_instances: int | None = None
     mutually_exclusive_keys: list[str] | None = None
     prefered_instances: int | None = None
+    manual: bool | None = None
 
 
 @pydantic.input(

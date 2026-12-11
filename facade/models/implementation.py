@@ -69,6 +69,11 @@ class Dependency(models.Model):
     optional = models.BooleanField(
         default=False, help_text="Is this dependency optional", db_default=False
     )
+    manual = models.BooleanField(
+        default=True,
+        db_default=True,
+        help_text='Whether a person may do it instead of an agent ("Do it myself")',
+    )
     description = models.TextField(
         null=True, blank=True, help_text="A description for this dependency"
     )
