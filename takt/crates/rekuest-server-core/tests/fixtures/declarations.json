@@ -956,7 +956,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "stream_words",
@@ -1009,7 +1010,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -1017,7 +1019,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "shout_words",
@@ -1174,7 +1177,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "stream_words",
@@ -1227,7 +1231,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -1235,7 +1240,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "count_and_words",
@@ -6571,7 +6577,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "initials",
@@ -6624,7 +6631,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "shout",
@@ -6677,7 +6685,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "title_case",
@@ -6720,7 +6729,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "to_upper",
@@ -6763,7 +6773,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -6771,7 +6782,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "reverse",
@@ -6842,7 +6854,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "interleave",
@@ -6905,7 +6918,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "repeat",
@@ -6968,7 +6982,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "reverse",
@@ -7011,7 +7026,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "rotate",
@@ -7064,7 +7080,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "slow_reverse",
@@ -7117,7 +7134,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -7125,7 +7143,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "sloganize",
@@ -7346,7 +7365,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "initials",
@@ -7399,7 +7419,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "shout",
@@ -7452,7 +7473,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "title_case",
@@ -7495,7 +7517,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "to_upper",
@@ -7538,7 +7561,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -7546,7 +7570,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "reverse",
@@ -7617,7 +7642,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "interleave",
@@ -7680,7 +7706,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "repeat",
@@ -7743,7 +7770,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "reverse",
@@ -7786,7 +7814,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "rotate",
@@ -7839,7 +7868,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "slow_reverse",
@@ -7892,7 +7922,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -7900,7 +7931,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "compose_poster",
@@ -8069,7 +8101,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "initials",
@@ -8122,7 +8155,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "shout",
@@ -8175,7 +8209,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "title_case",
@@ -8218,7 +8253,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "to_upper",
@@ -8261,7 +8297,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -8269,7 +8306,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "reverse",
@@ -8340,7 +8378,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "interleave",
@@ -8403,7 +8442,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "repeat",
@@ -8466,7 +8506,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "reverse",
@@ -8509,7 +8550,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "rotate",
@@ -8562,7 +8604,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "slow_reverse",
@@ -8615,7 +8658,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -8623,7 +8667,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "parallel_variants",
@@ -8826,7 +8871,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "initials",
@@ -8879,7 +8925,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "shout",
@@ -8932,7 +8979,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "title_case",
@@ -8975,7 +9023,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "to_upper",
@@ -9018,7 +9067,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -9026,7 +9076,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "reverse",
@@ -9097,7 +9148,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "interleave",
@@ -9160,7 +9212,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "repeat",
@@ -9223,7 +9276,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "reverse",
@@ -9266,7 +9320,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "rotate",
@@ -9319,7 +9374,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "slow_reverse",
@@ -9372,7 +9428,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -9380,7 +9437,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "ladder",
@@ -13174,7 +13232,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "segment",
@@ -13217,7 +13276,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [],
@@ -13225,7 +13285,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "handler",
@@ -13286,7 +13347,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         },
         {
          "key": "read_absorbance",
@@ -13329,7 +13391,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [
@@ -13383,7 +13446,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "stain_and_measure",
@@ -13903,7 +13967,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": null,
@@ -13911,7 +13976,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "components": null,
@@ -20436,7 +20502,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [
@@ -20469,7 +20536,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "components": [
@@ -20667,7 +20735,8 @@
           "stateful": null
          },
          "optional": false,
-         "allow_inactive": true
+         "allow_inactive": true,
+         "definition": null
         }
        ],
        "state_dependencies": [
@@ -20700,7 +20769,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "components": [
@@ -22046,7 +22116,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "frame",
@@ -22061,7 +22132,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "act",
@@ -22657,7 +22729,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "frame",
@@ -22672,7 +22745,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "act",
@@ -23116,7 +23190,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "frame",
@@ -23131,7 +23206,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "act",
@@ -24290,7 +24366,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "frame",
@@ -24305,7 +24382,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "act",
@@ -24570,7 +24648,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "frame",
@@ -24585,7 +24664,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "act",
@@ -24969,7 +25049,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "frame",
@@ -24984,7 +25065,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "act",
@@ -25204,7 +25286,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       },
       {
        "key": "frame",
@@ -25219,7 +25302,8 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null
+       "prefered_instances": null,
+       "manual": null
       }
      ],
      "interface": "act",

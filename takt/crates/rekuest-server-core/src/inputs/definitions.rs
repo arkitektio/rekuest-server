@@ -167,7 +167,7 @@ pub struct ActionDependencyInputModel {
     #[serde(default = "true_")]
     pub allow_inactive: bool,
     /// The demanded action in full, so a person can take it on ("Do it myself").
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub definition: Option<Box<DefinitionInputModel>>,
 }
 
@@ -214,7 +214,7 @@ pub struct AgentDependencyInputModel {
     #[serde(default)]
     pub prefered_instances: Option<i64>,
     /// `false`: never done by a person. None (the default) allows it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub manual: Option<bool>,
 }
 

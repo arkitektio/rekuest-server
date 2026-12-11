@@ -1696,14 +1696,19 @@ impl<'a> Checker<'a> {
             let Some(tint) = props.iter().find(|p| &p.key == key) else {
                 continue;
             };
-            let pen = props.iter().find(|p| &p.key == paint).is_some_and(|p| match &p.static_value {
-                Some(Value::String(v)) => {
-                    let v = v.trim();
-                    v != "none" && self.vocabulary.theme.logo_pens.iter().any(|pen| pen == v)
-                }
-                None => true,
-                Some(_) => false,
-            });
+            let pen =
+                props
+                    .iter()
+                    .find(|p| &p.key == paint)
+                    .is_some_and(|p| match &p.static_value {
+                        Some(Value::String(v)) => {
+                            let v = v.trim();
+                            v != "none"
+                                && self.vocabulary.theme.logo_pens.iter().any(|pen| pen == v)
+                        }
+                        None => true,
+                        Some(_) => false,
+                    });
             if !pen {
                 let fields = [
                     ("component", s(node.component.clone())),

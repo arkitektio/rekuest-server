@@ -118,7 +118,10 @@ def test_actions_taking_a_structure_are_found_from_its_ports(
     with connection.cursor() as cursor:
         cursor.execute(f"EXPLAIN {sql}", params)
         plan = "\n".join(row[0] for row in cursor.fetchall())
-    assert "Index Cond: ((identifier)::text = '@mikro/annotation'::text)" in plan, plan
+    assert (
+        "Index Cond: ((identifier)::text = ANY ('{@mikro/annotation,*}'::text[]))"
+        in plan
+    ), plan
     # The agents a Fits reaches are a handful: what must not be scanned is what grows with the catalog.
     assert "Seq Scan on facade_action" not in plan, plan
     assert "Seq Scan on facade_argport" not in plan, plan
@@ -190,7 +193,10 @@ def test_an_action_is_hidden_only_when_every_live_agent_refuses(
     with connection.cursor() as cursor:
         cursor.execute(f"EXPLAIN {sql}", params)
         plan = "\n".join(row[0] for row in cursor.fetchall())
-    assert "Index Cond: ((identifier)::text = '@mikro/annotation'::text)" in plan, plan
+    assert (
+        "Index Cond: ((identifier)::text = ANY ('{@mikro/annotation,*}'::text[]))"
+        in plan
+    ), plan
     assert "Seq Scan on facade_action" not in plan, plan
 
 

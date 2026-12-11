@@ -182,8 +182,13 @@ def test_each_side_of_the_or_starts_from_its_identifier(
         )
     )
 
-    assert "Index Cond: ((identifier)::text = '@mikro/image'::text)" in plan, plan
-    assert "Index Cond: ((identifier)::text = '@mikro/annotation'::text)" in plan, plan
+    assert (
+        "Index Cond: ((identifier)::text = ANY ('{@mikro/image,*}'::text[]))" in plan
+    ), plan
+    assert (
+        "Index Cond: ((identifier)::text = ANY ('{@mikro/annotation,*}'::text[]))"
+        in plan
+    ), plan
 
 
 def test_any_demands_reaches_the_actions_from_the_port_rows(
@@ -196,8 +201,13 @@ def test_any_demands_reaches_the_actions_from_the_port_rows(
         )
     )
 
-    assert "Index Cond: ((identifier)::text = '@mikro/image'::text)" in plan, plan
-    assert "Index Cond: ((identifier)::text = '@mikro/annotation'::text)" in plan, plan
+    assert (
+        "Index Cond: ((identifier)::text = ANY ('{@mikro/image,*}'::text[]))" in plan
+    ), plan
+    assert (
+        "Index Cond: ((identifier)::text = ANY ('{@mikro/annotation,*}'::text[]))"
+        in plan
+    ), plan
     assert "Seq Scan on facade_action" not in plan, plan
 
 
