@@ -1,6 +1,6 @@
 {
  "vocab": 2,
- "minor": 11,
+ "minor": 12,
  "catalogs": {
   "base": "https://arkitekt.live/catalogs/base/v4",
   "bundled": {
@@ -16020,6 +16020,214 @@
     },
     "codes": [
      "palette.logo_paint"
+    ]
+   }
+  },
+  {
+   "name": "a pen may carry a tint",
+   "source": "<Blok kind=\"agent\" context=\"logo\"><Logo><Path d=\"M0 0\" fill=\"brand\" fillTint=\"#e63946\" stroke=\"ink\" strokeTint=\"oklch(0.6 0.2 27)\" /></Logo></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "logo"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/Logo[0]",
+      "component": "Logo",
+      "children": [
+       {
+        "id": "Blok[0]/Logo[0]/Path[0]",
+        "component": "Path",
+        "props": [
+         {
+          "key": "d",
+          "static_value": "M0 0"
+         },
+         {
+          "key": "fill",
+          "static_value": "brand"
+         },
+         {
+          "key": "fillTint",
+          "static_value": "#e63946"
+         },
+         {
+          "key": "stroke",
+          "static_value": "ink"
+         },
+         {
+          "key": "strokeTint",
+          "static_value": "oklch(0.6 0.2 27)"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": []
+   }
+  },
+  {
+   "name": "a tint is a literal colour beside its pen",
+   "source": "<Blok kind=\"agent\" context=\"logo\"><Logo><Path d=\"M0 0\" fillTint=\"red\" stroke=\"ink\" strokeTint=\"#0af\" /></Logo></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "logo"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/Logo[0]",
+      "component": "Logo",
+      "children": [
+       {
+        "id": "Blok[0]/Logo[0]/Path[0]",
+        "component": "Path",
+        "props": [
+         {
+          "key": "d",
+          "static_value": "M0 0"
+         },
+         {
+          "key": "fillTint",
+          "static_value": "red"
+         },
+         {
+          "key": "stroke",
+          "static_value": "ink"
+         },
+         {
+          "key": "strokeTint",
+          "static_value": "#0af"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "palette.tint_alone",
+    "palette.logo_tint"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "palette.tint_alone",
+     "palette.logo_tint"
+    ]
+   }
+  },
+  {
+   "name": "a tint needs a pen to fall back to",
+   "source": "<Blok kind=\"agent\" context=\"logo\"><Logo><Path d=\"M0 0\" fill=\"none\" fillTint=\"#e63946\" /></Logo></Blok>",
+   "tree": {
+    "id": "Blok[0]",
+    "component": "Blok",
+    "props": [
+     {
+      "key": "kind",
+      "static_value": "agent"
+     },
+     {
+      "key": "context",
+      "static_value": "logo"
+     }
+    ],
+    "children": [
+     {
+      "id": "Blok[0]/Logo[0]",
+      "component": "Logo",
+      "children": [
+       {
+        "id": "Blok[0]/Logo[0]/Path[0]",
+        "component": "Path",
+        "props": [
+         {
+          "key": "d",
+          "static_value": "M0 0"
+         },
+         {
+          "key": "fill",
+          "static_value": "none"
+         },
+         {
+          "key": "fillTint",
+          "static_value": "#e63946"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "mount": {
+    "kinds": [],
+    "dependencies": [],
+    "args": null,
+    "catalog": true,
+    "port": null,
+    "workflows": null
+   },
+   "resolved": {
+    "locals": {}
+   },
+   "codes": [
+    "palette.tint_alone"
+   ],
+   "language": {
+    "resolved": {
+     "locals": {}
+    },
+    "codes": [
+     "palette.tint_alone"
     ]
    }
   },

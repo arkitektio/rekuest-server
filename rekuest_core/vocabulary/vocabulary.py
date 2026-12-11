@@ -190,6 +190,10 @@ class Theme:
     palette_role_hints: Mapping[str, str]
     logo_pens: tuple[str, ...]
     logo_paint_props: tuple[str, ...]
+    logo_tint_props: Mapping[str, str]
+    """Each paint prop's tint prop: a literal colour drawn over its pen."""
+    logo_tint_pattern: str
+    """What a tint may be: a hex, ``rgb()``, ``hsl()`` or ``oklch()`` colour."""
     scene_paint_props: tuple[str, ...]
     custom_variants: tuple[str, ...]
     data_attributes: tuple[str, ...]
@@ -468,6 +472,7 @@ def parse_vocabulary(raw: JSON) -> Vocabulary:
     stored = _object(top.get("stored_tree"), "stored_tree")
     theme = _object(top.get("theme"), "theme")
     hints = _object(theme.get("palette_role_hints"), "theme.palette_role_hints")
+    tints = _object(theme.get("logo_tints"), "theme.logo_tints")
     limits = _object(top.get("limits"), "limits")
     catalogs = _object(top.get("catalogs"), "catalogs")
     bundled = {
@@ -558,6 +563,13 @@ def parse_vocabulary(raw: JSON) -> Vocabulary:
             logo_paint_props=_strings(
                 theme.get("logo_paint_props"), "theme.logo_paint_props"
             ),
+            logo_tint_props={
+                key: _string(value, "theme.logo_tints.props")
+                for key, value in _object(
+                    tints.get("props"), "theme.logo_tints.props"
+                ).items()
+            },
+            logo_tint_pattern=_string(tints.get("pattern"), "theme.logo_tints.pattern"),
             scene_paint_props=_strings(
                 theme.get("scene_paint_props"), "theme.scene_paint_props"
             ),

@@ -163,6 +163,10 @@ pub struct Theme {
     pub palette_role_hints: BTreeMap<String, String>,
     pub logo_pens: Vec<String>,
     pub logo_paint_props: Vec<String>,
+    /// Each paint prop's tint prop: a literal colour drawn over its pen.
+    pub logo_tint_props: BTreeMap<String, String>,
+    /// What a tint may be: a hex, `rgb()`, `hsl()` or `oklch()` colour.
+    pub logo_tint_pattern: String,
     pub scene_paint_props: Vec<String>,
     pub custom_variants: Vec<String>,
     pub data_attributes: Vec<String>,
@@ -545,6 +549,7 @@ pub fn parse_vocabulary(raw: &Value) -> Loaded<Vocabulary> {
         Regex::new(&explicit).map_err(|e| format!("vocabulary.json: explicit_id: {e}"))?;
     let theme = object(top.get("theme"), "theme")?;
     let hints = object(theme.get("palette_role_hints"), "theme.palette_role_hints")?;
+    let tints = object(theme.get("logo_tints"), "theme.logo_tints")?;
     let limits = object(top.get("limits"), "limits")?;
     let catalogs = object(top.get("catalogs"), "catalogs")?;
     let host_parts = object(catalogs.get("host_parts"), "catalogs.host_parts")?;
@@ -629,6 +634,11 @@ pub fn parse_vocabulary(raw: &Value) -> Loaded<Vocabulary> {
                 .collect::<Loaded<_>>()?,
             logo_pens: strings(theme.get("logo_pens"), "theme.logo_pens")?,
             logo_paint_props: strings(theme.get("logo_paint_props"), "theme.logo_paint_props")?,
+            logo_tint_props: object(tints.get("props"), "theme.logo_tints.props")?
+                .iter()
+                .map(|(k, v)| Ok((k.clone(), string(Some(v), "theme.logo_tints.props")?)))
+                .collect::<Loaded<_>>()?,
+            logo_tint_pattern: string(tints.get("pattern"), "theme.logo_tints.pattern")?,
             scene_paint_props: strings(theme.get("scene_paint_props"), "theme.scene_paint_props")?,
             custom_variants: strings(theme.get("custom_variants"), "theme.custom_variants")?,
             data_attributes: object(theme.get("data_attributes"), "theme.data_attributes")?

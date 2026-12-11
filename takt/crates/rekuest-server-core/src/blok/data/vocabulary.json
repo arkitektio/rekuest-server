@@ -1,6 +1,6 @@
 {
  "vocab": 2,
- "minor": 11,
+ "minor": 12,
  "description": "The blok language, version 2: what a blok may read, call and store. The spec's parser, the server (rekuest_core, takt) and the renderer (orkestrator) load this file or are generated from it. The design is the blok-vocab-v2 proposal of 2026-10-25. Three layers, each versioned on its own: this language (vocab, and minor for what it gained since); the base catalog, everything every renderer draws; and the app catalogs that extend it with what one frontend draws beyond (see catalogs). A server holds a blok to the language alone, never to a catalog: whoever draws a blok checks it against the catalog it has, and an author's tooling checks it when asked.",
  "roots": {
   "data": {
@@ -423,8 +423,9 @@
   "colour_utilities": ["bg", "text", "border", "border-t", "border-r", "border-b", "border-l", "border-x", "border-y", "ring", "ring-offset", "outline", "fill", "stroke", "from", "via", "to", "divide", "placeholder", "caret", "accent", "decoration", "shadow"],
   "palette_colours": ["slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose", "black", "white"],
   "palette_role_hints": {"red": "destructive", "rose": "destructive", "orange": "warning", "amber": "warning", "yellow": "warning", "lime": "success", "green": "success", "emerald": "success", "teal": "success", "cyan": "info", "sky": "info", "blue": "info", "indigo": "primary", "violet": "brand", "purple": "brand", "fuchsia": "brand", "pink": "brand", "slate": "muted", "gray": "muted", "zinc": "muted", "neutral": "muted", "stone": "muted", "black": "foreground", "white": "background"},
-  "logo_pens": ["ink", "muted", "brand", "brand-strong", "brand-soft", "surface", "none", "success", "warning", "info", "spectrum-violet", "spectrum-blue", "spectrum-cyan", "spectrum-green", "spectrum-yellow", "spectrum-orange", "spectrum-red"],
+  "logo_pens": ["ink", "muted", "brand", "brand-strong", "brand-soft", "surface", "none", "success", "warning", "info", "spectrum-violet", "spectrum-blue", "spectrum-cyan", "spectrum-green", "spectrum-yellow", "spectrum-orange", "spectrum-red", "success-soft", "warning-soft", "info-soft", "spectrum-violet-soft", "spectrum-blue-soft", "spectrum-cyan-soft", "spectrum-green-soft", "spectrum-yellow-soft", "spectrum-orange-soft", "spectrum-red-soft"],
   "logo_paint_props": ["fill", "stroke", "stopColor"],
+  "logo_tints": {"description": "A logo always paints with a pen; a paint may add a tint, a literal colour drawn over its pen while the viewer shows logo colours (on unless they turn it off, never in forced colours). The pen is what remains without it. Since minor 12.", "props": {"fill": "fillTint", "stroke": "strokeTint", "stopColor": "stopTint"}, "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgba?|hsla?|oklch)\\([0-9a-z.,%/ +-]{1,64}\\))$"},
   "scene_paint_props": ["color"],
   "custom_variants": ["dark", "data-open", "data-closed", "data-checked", "data-unchecked", "data-selected", "data-active", "data-inactive", "data-disabled", "data-horizontal", "data-vertical", "data-busy", "data-stale"],
   "data_attributes": {"busy": "The control's call is running: it will not dispatch again.", "stale": "A value it shows is stale."},
@@ -546,7 +547,9 @@
   "subscription.refetch": {"level": "error", "message": "subscriptions have no refetch or fetch_more; they stream."},
   "toast.task": {"level": "error", "message": "<Toast task={{...}}> watches the blok's own into records or task, not {what}."},
   "palette.raw_colour": {"level": "warning", "message": "{token}: a blok picks a colour role, not a colour; try {suggestion}."},
-  "palette.logo_paint": {"level": "error", "message": "<{component}> paints {prop}={value!r}; a logo paints with {pens} or url(#id)."},
+  "palette.logo_paint": {"level": "error", "message": "<{component}> paints {prop}={value!r}; a logo paints with {pens} or url(#id).", "hint": "Paint with the pen nearest the colour and keep the colour as its tint: fill=\"brand\" fillTint=\"#e63946\"."},
+  "palette.logo_tint": {"level": "error", "message": "<{component}> {prop}={value!r} is no tint; a tint is one literal colour: #e63946, rgb(...), hsl(...) or oklch(...).", "hint": "Write the colour itself; a tint is never bound or computed."},
+  "palette.tint_alone": {"level": "error", "message": "<{component}> sets {prop} but {paint} is no pen; a tint colours a pen, and the pen is what a viewer without colours sees (none and url(#id) are no pens).", "hint": "Give {paint} the pen nearest the tint."},
   "palette.scene_colour": {"level": "warning", "message": "<{component}> {prop}={value!r} is no colour of the theme; a scene picks a colour role ({roles}).", "hint": "Pick one of the colour roles listed."},
   "props.type": {"level": "warning", "message": "{key} of <{component}> takes {expected}, but {value} does not fit: {reason}.", "hint": "Give {key} a value of the type the catalog lists for it ({expected})."},
   "port.catalog_only": {"level": "error", "message": "{path} is a {kind} port: CALLBACK, ASSET and BINDING type a catalog's props, never an action's, a state's or a local's.", "hint": "Type the port by the value it holds (a STRING, a STRUCTURE, ...)."},

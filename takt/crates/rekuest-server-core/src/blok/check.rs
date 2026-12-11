@@ -586,6 +586,13 @@ fn arbitrary_colour_pattern() -> &'static Regex {
     })
 }
 
+fn tint_pattern() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        Regex::new(&vocabulary().theme.logo_tint_pattern).expect("the tint pattern compiles")
+    })
+}
+
 fn colour_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN.get_or_init(|| {
@@ -1674,8 +1681,48 @@ impl<'a> Checker<'a> {
         if !is_declaration(node) {
             self.check_timing(node);
         }
+        if self.header.context == LOGO {
+            self.check_tints(node);
+        }
         for prop in node.props.iter().flatten() {
             self.check_prop(node, prop, scope);
+        }
+    }
+
+    /// A tint is a literal colour beside its paint's pen, which is what remains without it.
+    fn check_tints(&mut self, node: &ComponentNodeInputModel) {
+        let props: Vec<&ComponentPropInputModel> = node.props.iter().flatten().collect();
+        for (paint, key) in &self.vocabulary.theme.logo_tint_props {
+            let Some(tint) = props.iter().find(|p| &p.key == key) else {
+                continue;
+            };
+            let pen = props.iter().find(|p| &p.key == paint).is_some_and(|p| match &p.static_value {
+                Some(Value::String(v)) => {
+                    let v = v.trim();
+                    v != "none" && self.vocabulary.theme.logo_pens.iter().any(|pen| pen == v)
+                }
+                None => true,
+                Some(_) => false,
+            });
+            if !pen {
+                let fields = [
+                    ("component", s(node.component.clone())),
+                    ("prop", s(key.as_str())),
+                    ("paint", s(paint.as_str())),
+                ];
+                self.add("palette.tint_alone", Some(&node.id), &fields);
+            }
+            let value = match &tint.static_value {
+                Some(Value::String(v)) if tint_pattern().is_match(v.trim()) => continue,
+                Some(Value::String(v)) => v.clone(),
+                _ => what(tint),
+            };
+            let fields = [
+                ("component", s(node.component.clone())),
+                ("prop", s(key.as_str())),
+                ("value", s(value)),
+            ];
+            self.add("palette.logo_tint", Some(&node.id), &fields);
         }
     }
 
