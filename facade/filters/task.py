@@ -159,6 +159,19 @@ class TaskFilter(SharingFilterMixin):
         return queryset.filter(**{f"{prefix}agent_id": value}), Q()
 
     @filter_field(
+        description="Only tasks on agents of these kinds: HUMAN for what people were asked to do"
+    )
+    def agent_kind(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Task],
+        value: list[enums.AgentKind],
+        prefix: str,
+    ) -> tuple[QuerySet[models.Task], Q]:
+        kinds = [k.value for k in value]
+        return queryset.filter(**{f"{prefix}agent__kind__in": kinds}), Q()
+
+    @filter_field(
         description="Filter by the caller that created the task: the ID of a Caller row (one client, user and organization), not a user. For a person use `user`."
     )
     def caller(
