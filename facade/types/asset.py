@@ -111,7 +111,7 @@ class Asset:
     )
     def file(self) -> AssetFile:
         store = row_of(self, models.Asset).file
-        return store.get_real_instance()  # type: ignore[return-value]
+        return store.as_kind()  # type: ignore[return-value]
 
     @strawberry_django.field(
         description="A 3D model's joint table (name, node, type, axis, limit, mimic). Empty for other kinds.",

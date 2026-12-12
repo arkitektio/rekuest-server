@@ -142,21 +142,20 @@ wheels = [
 
 [[package]]
 name = "arkitekt-datalayer"
-version = "3.1.0"
+version = "4.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authentikate" },
     { name = "boto3" },
     { name = "django" },
-    { name = "django-polymorphic" },
     { name = "duckdb" },
     { name = "kante" },
     { name = "pydantic" },
     { name = "strawberry-graphql" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/51/8d/d8ff140f8e660510ea0cf38bace2ea7dd60807d3a274c6c4bc66e39cf881/arkitekt_datalayer-3.1.0.tar.gz", hash = "sha256:67533c2450bf8d444b0c94a90911b31fc6a7fa9654b244cbdb3c03a7e44d7326", size = 91897, upload-time = "2026-11-26T12:29:33.675Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e9/be/1ae2667f2b66c1760ab9a2e433544d31285aa0dc9612d0a7dbfddb981732/arkitekt_datalayer-4.0.0.tar.gz", hash = "sha256:2422d405e59130b94172a6f3dffb05aa687a86d0efdc9dcc3821198b2e894c36", size = 98471, upload-time = "2026-12-12T10:40:15.508Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ce/67/8ab69cbe9ba6b0cd11e28b6aa5070d8f63f1f0530f9c7ee440f3b25477ac/arkitekt_datalayer-3.1.0-py3-none-any.whl", hash = "sha256:d24b04fc1ea6ce3d4f0ed339a1ea84a0971b7edf4f57984a9bbce6a7fbd5e1f4", size = 115123, upload-time = "2026-11-26T12:29:32.736Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/d3/56baf45f2d9ed38a7555ad0863b86933d8a6c10a4b351c21c66648220de7/arkitekt_datalayer-4.0.0-py3-none-any.whl", hash = "sha256:cc02873813fe8479f8c5947a31c5ef5d58669788e06c07af9ea714e328ddae1f", size = 123704, upload-time = "2026-12-12T10:40:14.447Z" },
 ]
 
 [[package]]
@@ -771,19 +770,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/85/fb/fd4f1122c7be1ca28eb9c279b6098432b49565d55041dbe96ebcf815d5c2/django_health_check-4.2.1.tar.gz", hash = "sha256:aa05f57d6b01fe502842273aaa944e988b85d1f58e3ea67b6f98c5f9808a530a", size = 21391, upload-time = "2026-03-20T13:38:01.724Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/93/05/d30df07b08194f1d89de44ecba867c467e9cc8e047a4cd7682a994a9468b/django_health_check-4.2.1-py3-none-any.whl", hash = "sha256:7216ba208f82f7587dc0ac0fe4c8f8a1c4d0cebbbae46cff6bd89779b378daf3", size = 26435, upload-time = "2026-03-20T13:38:00.557Z" },
-]
-
-[[package]]
-name = "django-polymorphic"
-version = "4.11.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/78/a8/1e3355d85b14fe192c802377bbd6bb3e60410f35aefd0f6b669b7264cf24/django_polymorphic-4.11.2.tar.gz", hash = "sha256:0b16060f50f0f196a8c5141a2f8f7d7d5289e7c78cf81aef2d63ff55762011ca", size = 61767, upload-time = "2026-03-07T16:02:14.2Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/3e/17/c56283bead21d36e401d200d04321dd1f788766d330e7e88ae83a52e48e4/django_polymorphic-4.11.2-py3-none-any.whl", hash = "sha256:4bf61d6faec4870aee91b997292be45db3ebbd644dea072607efcee8ca27301a", size = 79070, upload-time = "2026-03-07T16:02:12.94Z" },
 ]
 
 [[package]]
@@ -2391,7 +2377,6 @@ dependencies = [
     { name = "django" },
     { name = "django-choices-field" },
     { name = "django-health-check" },
-    { name = "django-polymorphic" },
     { name = "django-probes" },
     { name = "dokker" },
     { name = "jsonpatch" },
@@ -2421,7 +2406,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "arkitekt-datalayer", specifier = ">=3.1.0" },
+    { name = "arkitekt-datalayer", specifier = ">=4.0.0" },
     { name = "arkitekt-service", extras = ["telemetry"], specifier = ">=10.1" },
     { name = "authentikate", specifier = ">=7.1" },
     { name = "boto3", specifier = ">=1.42.73" },
@@ -2430,7 +2415,6 @@ requires-dist = [
     { name = "django", specifier = ">=6.0.3" },
     { name = "django-choices-field", specifier = ">=2.3.0,<3" },
     { name = "django-health-check", specifier = ">=4.2.1" },
-    { name = "django-polymorphic", specifier = ">=4.11.2" },
     { name = "django-probes", specifier = ">=1.8.0,<2" },
     { name = "dokker", specifier = ">=2.8" },
     { name = "jsonpatch", specifier = "~=1.33" },
