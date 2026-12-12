@@ -4563,6 +4563,17 @@ type KulisseStore @key(fields: "id", resolvable: true) {
   bucket: String!
   key: String!
 
+  """The tier this store should be in"""
+  tier: StorageTier!
+
+  """
+  The tier its bytes are in now; differs from `tier` while a move is pending
+  """
+  placedTier: StorageTier!
+
+  """Until when a thawed copy of archived bytes is readable"""
+  thawedUntil: DateTime
+
   """
   The byte budget the upload grant advertised for this store. Advertised, not enforced: a session policy bounds what a credential may write, never how much, so a store may exceed this
   """
@@ -4942,6 +4953,17 @@ type MediaStore @key(fields: "id", resolvable: true) {
   path: String!
   bucket: String!
   key: String!
+
+  """The tier this store should be in"""
+  tier: StorageTier!
+
+  """
+  The tier its bytes are in now; differs from `tier` while a move is pending
+  """
+  placedTier: StorageTier!
+
+  """Until when a thawed copy of archived bytes is readable"""
+  thawedUntil: DateTime
 
   """
   The byte budget the upload grant advertised for this store. Advertised, not enforced: a session policy bounds what a credential may write, never how much, so a store may exceed this
@@ -7888,6 +7910,14 @@ type StateValue {
 
   """The patches that can be applied to move backward from this state"""
   backwardPatches: [Patch!]!
+}
+
+"""How hot a store's bytes are kept."""
+enum StorageTier {
+  HOT
+  COOL
+  ARCHIVE
+  AUTO
 }
 
 input StrFilterLookup {
