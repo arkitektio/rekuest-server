@@ -158,7 +158,7 @@ BUILTINS = [
                     {
                         "key": "event",
                         "kind": "STRUCTURE",
-                        "identifier": "@mikro/protocolevent",
+                        "identifier": "@mikro/event",
                         "label": "Recorded event",
                     }
                 ),
