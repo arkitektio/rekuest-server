@@ -28,6 +28,7 @@ class Booking(models.Model):
     """A task occupies a thing (``@mikro/setup:1``) for as long as it runs or is planned to."""
 
     task_id: int
+    organization_id: int
 
     task = models.ForeignKey(
         "Task",

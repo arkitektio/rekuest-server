@@ -1,3 +1,4 @@
+import builtins
 import datetime
 from typing import TYPE_CHECKING, Annotated, cast
 
@@ -40,7 +41,7 @@ class Booking:
 
     @classmethod
     def get_queryset(
-        cls, queryset: QuerySet[models.Booking], info: Info, **kwargs: object
+        cls, queryset: QuerySet[models.Booking], info: Info, **kwargs: builtins.object
     ) -> QuerySet[models.Booking]:
         return build_prescoped_queryset(info, queryset, field="organization")
 
