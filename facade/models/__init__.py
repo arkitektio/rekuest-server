@@ -32,6 +32,7 @@ from .blok import (
     BlokRevision,
     MaterializedBlok,
 )
+from .booking import Booking
 from .caller import Caller
 from .catalog import (
     Collection,
@@ -67,11 +68,15 @@ from .task import (
     TaskEvent,
     TaskInstruct,
 )
+from .task_trigger import TaskTrigger
 from .testcase import TestCase, TestResult
 from .threed import Placement, Space
 from .wiregram import Wiregram
 
 __all__ = [
+    # booking
+    "Booking",
+    "TaskTrigger",
     # caller
     "Caller",
     # caller sessions (takt /session)

@@ -173,6 +173,24 @@ pub struct AssignInput {
     /// its request arrived in.
     #[serde(default)]
     pub traceparent: Option<String>,
+    /// How long the task is expected to take, in seconds (`Task.duration_seconds`). Unset on a
+    /// scheduled task, the implementation's estimate, else an hour.
+    #[serde(default)]
+    pub duration_seconds: Option<i64>,
+    /// How long before `not_before` a scheduled task reminds (`Task.remind_before_seconds`);
+    /// unset, [`crate::reminders::DEFAULT_LEAD_SECONDS`], 0 never.
+    #[serde(default)]
+    pub remind_before_seconds: Option<i64>,
+    /// What the task occupies while it runs, booked for its time (see [`crate::bookings`]).
+    #[serde(default)]
+    pub resources: Option<Vec<crate::bookings::Resource>>,
+    /// `NOW_ONLY` (default) or `ALLOW_SCHEDULE`: what a task to run now does when a thing it
+    /// books is taken.
+    #[serde(default)]
+    pub schedule_policy: Option<String>,
+    /// What signals do to the task (see [`crate::task_triggers`]).
+    #[serde(default)]
+    pub triggers: Option<Vec<crate::task_triggers::TaskTriggerInput>>,
     /// A child the server makes itself (an init hook, a trigger's run): never held. With
     /// `policy`, it runs under that instead of its parent's. Not on the wire.
     #[serde(skip)]
@@ -218,6 +236,23 @@ fn live_cutoff(ctx: &Context) -> DateTime<Utc> {
 
 /// The role that holds every other (`rekuest.contract.ADMIN`).
 pub const ADMIN_ROLE: &str = "rekuest_admin";
+
+/// The role that plans for others (`rekuest.contract.COORDINATOR`): schedules tasks on their
+/// agents, reassigns and reschedules their tasks.
+pub const COORDINATOR_ROLE: &str = "rekuest_coordinator";
+
+/// Whether the principal may plan for others: a coordinator, or an admin.
+pub(crate) fn coordinates(principal: &CallerContext) -> bool {
+    principal
+        .roles
+        .iter()
+        .any(|role| role == COORDINATOR_ROLE || role == ADMIN_ROLE)
+}
+
+/// Whether `at` is in the future: the task is scheduled, not run now.
+pub(crate) fn scheduled_for(at: Option<DateTime<Utc>>) -> bool {
+    at.is_some_and(|at| at > Utc::now())
+}
 
 /// `agent_available_q` over `facade_agent a`, the cutoff bound as `$1`: a live websocket, or any
 /// webhook or human agent (which never set `connected`/`last_seen`).
@@ -299,7 +334,7 @@ pub(crate) struct ImplementationRow {
 const IMPLEMENTATION: &str = "i.id, i.interface, i.action_id, i.agent_id, i.higher_order_for_id, \
                               i.higher_order_config, i.code_hash";
 
-async fn action_row(db: &PgPool, id: i64) -> BackendResult<ActionRow> {
+pub(crate) async fn action_row(db: &PgPool, id: i64) -> BackendResult<ActionRow> {
     get(
         sqlx::query_as(
             "SELECT id, name, hash, args, allow_probe, stateful FROM facade_action WHERE id = $1",
@@ -311,7 +346,7 @@ async fn action_row(db: &PgPool, id: i64) -> BackendResult<ActionRow> {
     )
 }
 
-async fn implementation_row(db: &PgPool, id: i64) -> BackendResult<ImplementationRow> {
+pub(crate) async fn implementation_row(db: &PgPool, id: i64) -> BackendResult<ImplementationRow> {
     get(
         sqlx::query_as(&format!(
             "SELECT {IMPLEMENTATION} FROM facade_implementation i WHERE i.id = $1"
@@ -375,12 +410,27 @@ async fn available_implementation(
 
 const NOT_AVAILABLE: &str = "Agent is not available (not connected, and not a webhook agent)";
 
+/// Whether `agent` can be given a task: now, it must be available; for later, it need only
+/// exist and not be blocked (it is checked again when due).
+pub(crate) async fn agent_can_take(ctx: &Context, agent: i64, later: bool) -> BackendResult<bool> {
+    if !later {
+        return agent_is_available(ctx, agent).await;
+    }
+    let blocked: Option<bool> =
+        sqlx::query_scalar("SELECT blocked FROM facade_agent WHERE id = $1")
+            .bind(agent)
+            .fetch_optional(&ctx.db)
+            .await?;
+    Ok(!get(blocked, "Agent")?)
+}
+
 /// The implementation of `action` on `agent`: what "this action, on that agent" names. An action
 /// (or its hash) given together with an agent is a named target, also for a stateful action.
-async fn implementation_on(
+pub(crate) async fn implementation_on(
     ctx: &Context,
     action: &ActionRow,
     agent: i64,
+    later: bool,
 ) -> BackendResult<ImplementationRow> {
     let implementation: Option<ImplementationRow> = sqlx::query_as(&format!(
         "SELECT {IMPLEMENTATION} FROM facade_implementation i
@@ -397,7 +447,7 @@ async fn implementation_on(
             action.name
         )));
     };
-    if !agent_is_available(ctx, agent).await? {
+    if !agent_can_take(ctx, agent, later).await? {
         return Err(BackendError::Refused(NOT_AVAILABLE.into()));
     }
     Ok(implementation)
@@ -406,15 +456,17 @@ async fn implementation_on(
 /// `(action, implementation)` from one of the direct target forms (`resolve_direct_target`).
 /// Precedence: action (with an agent: that agent's implementation of it) → implementation →
 /// action_hash (likewise) → agent+interface. A stateful action named without an agent is refused.
+/// A named agent of a scheduled assign need not be online now; one picked for the caller must.
 pub(crate) async fn resolve_direct_target(
     ctx: &Context,
     input: &AssignInput,
     organization: i64,
 ) -> BackendResult<(ActionRow, ImplementationRow)> {
+    let later = scheduled_for(input.not_before);
     if let Some(action) = input.action.as_deref().filter(|a| !a.is_empty()) {
         let action = action_row(&ctx.db, parse_id(action)?).await?;
         if let Some(agent) = input.agent.as_deref().filter(|a| !a.is_empty()) {
-            let implementation = implementation_on(ctx, &action, parse_id(agent)?).await?;
+            let implementation = implementation_on(ctx, &action, parse_id(agent)?, later).await?;
             return Ok((action, implementation));
         }
         names_its_agent(&action)?;
@@ -426,7 +478,7 @@ pub(crate) async fn resolve_direct_target(
         let implementation = implementation_row(&ctx.db, parse_id(implementation)?).await?;
         // A higher-order wrapper's agent is checked by the higher-order path.
         if implementation.higher_order_for_id.is_none()
-            && !agent_is_available(ctx, implementation.agent_id).await?
+            && !agent_can_take(ctx, implementation.agent_id, later).await?
         {
             return Err(BackendError::Refused(NOT_AVAILABLE.into()));
         }
@@ -445,7 +497,7 @@ pub(crate) async fn resolve_direct_target(
             "Action",
         )?;
         if let Some(agent) = input.agent.as_deref().filter(|a| !a.is_empty()) {
-            let implementation = implementation_on(ctx, &action, parse_id(agent)?).await?;
+            let implementation = implementation_on(ctx, &action, parse_id(agent)?, later).await?;
             return Ok((action, implementation));
         }
         names_its_agent(&action)?;
@@ -468,7 +520,7 @@ pub(crate) async fn resolve_direct_target(
             "Implementation",
         )?;
         if implementation.higher_order_for_id.is_none()
-            && !agent_is_available(ctx, implementation.agent_id).await?
+            && !agent_can_take(ctx, implementation.agent_id, later).await?
         {
             return Err(BackendError::Refused(NOT_AVAILABLE.into()));
         }
@@ -1140,7 +1192,7 @@ impl<'a> Resolve<'a> {
 
 /// The dependency snapshot frozen onto a task (`build_dependency_dict`): the whole tree below
 /// `implementation`.
-async fn build_dependency_dict(
+pub(crate) async fn build_dependency_dict(
     ctx: &Context,
     implementation: i64,
     caller: &CallerContext,
@@ -1411,6 +1463,11 @@ struct NewTask {
     space: Option<i64>,
     /// Where in a trace the task was assigned (see [`crate::trace`]).
     traceparent: Option<String>,
+    /// How long it is expected to take, in seconds, and whether a person said so.
+    duration_seconds: Option<i32>,
+    duration_explicit: bool,
+    /// How long before `not_before` it reminds; None is the default lead.
+    remind_before_seconds: Option<i32>,
 }
 
 impl NewTask {
@@ -1451,6 +1508,9 @@ impl NewTask {
             state_requires: vec![],
             space: None,
             traceparent: None,
+            duration_seconds: None,
+            duration_explicit: false,
+            remind_before_seconds: None,
         }
     }
 
@@ -1462,10 +1522,11 @@ impl NewTask {
                  dependency_method, resolution_id, is_higher_order_child, latest_event_kind,
                  latest_instruct_kind, dependencies, caller_id, dispatched_at, dispatch_attempts,
                  not_before, schedule_id, ephemeral, signal_id, trigger_id, trigger_depth, revision,
-                 policy, state_requires, space_id, on_lost, max_resumes, traceparent)
+                 policy, state_requires, space_id, on_lost, max_resumes, traceparent,
+                 duration_seconds, duration_explicit, remind_before_seconds)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
                      $18, CASE WHEN $30 THEN 'HELD' ELSE 'QUEUED' END, 'ASSIGN', $19, $20, $21,
-                     $22, $23, $24, $25, $26, $27, $28, 1, $29, $31, $32, $33, $34, $35)
+                     $22, $23, $24, $25, $26, $27, $28, 1, $29, $31, $32, $33, $34, $35, $36, $37, $38)
              RETURNING id",
         )
         .bind(self.action)
@@ -1503,9 +1564,90 @@ impl NewTask {
         .bind(self.on_lost)
         .bind(self.max_resumes)
         .bind(&self.traceparent)
+        .bind(self.duration_seconds)
+        .bind(self.duration_explicit)
+        .bind(self.remind_before_seconds)
         .fetch_one(conn)
         .await
     }
+}
+
+/// When a task's duration is not given: an hour.
+pub(crate) const DEFAULT_DURATION_SECONDS: i32 = 3600;
+
+/// `implementation`'s `estimated_runtime` for these args, in seconds: its formula over the
+/// descriptors of the object it reads and its agent's hardware. None without one, or when it
+/// cannot be computed (the object was never described).
+pub(crate) async fn estimated_seconds(
+    db: &PgPool,
+    implementation: i64,
+    organization: i64,
+    args: &Map<String, Value>,
+) -> BackendResult<Option<i32>> {
+    let seconds: Option<Option<f64>> = sqlx::query_scalar(
+        "SELECT jsonb_path_query_first(
+                    COALESCE(d.descriptors, '{}'::jsonb), i.estimated_runtime_path::jsonpath,
+                    jsonb_build_object('agent', COALESCE(a.hardware, '{}'::jsonb)), true)::float8
+           FROM facade_implementation i JOIN facade_agent a ON a.id = i.agent_id
+           LEFT JOIN facade_argport p ON p.action_id = i.action_id AND p.parent_id IS NULL
+                                     AND p.key = i.estimated_runtime_port
+           LEFT JOIN facade_objectdescriptors d
+                  ON d.organization_id = $2 AND d.identifier = p.identifier
+                 AND d.object = COALESCE($3::jsonb -> i.estimated_runtime_port ->> 'object',
+                                         $3::jsonb ->> i.estimated_runtime_port)
+          WHERE i.id = $1 AND i.estimated_runtime_path IS NOT NULL",
+    )
+    .bind(implementation)
+    .bind(organization)
+    .bind(Value::Object(args.clone()))
+    .fetch_optional(db)
+    .await?;
+    Ok(seconds
+        .flatten()
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(|s| s.ceil().min(i32::MAX as f64) as i32))
+}
+
+/// A task's duration: the one given, else the estimate, else an hour. `(seconds, explicit)`.
+pub(crate) async fn task_duration(
+    db: &PgPool,
+    given: Option<i64>,
+    implementation: i64,
+    organization: i64,
+    args: &Map<String, Value>,
+) -> BackendResult<(i32, bool)> {
+    if let Some(given) = given {
+        if given < 1 || given > i32::MAX as i64 {
+            return Err(BackendError::Refused(
+                "duration_seconds must be a positive number of seconds.".into(),
+            ));
+        }
+        return Ok((given as i32, true));
+    }
+    let estimate = estimated_seconds(db, implementation, organization, args).await?;
+    Ok((estimate.unwrap_or(DEFAULT_DURATION_SECONDS), false))
+}
+
+/// Refuse scheduling work on another person's human agent without the coordinator role: a
+/// person plans for themselves, a coordinator for others. Asking for something now stays open.
+pub(crate) async fn check_plans_for_others(
+    db: &PgPool,
+    principal: &CallerContext,
+    agent: i64,
+) -> BackendResult<()> {
+    let (kind, user): (String, i64) = get(
+        sqlx::query_as("SELECT kind, user_id FROM facade_agent WHERE id = $1")
+            .bind(agent)
+            .fetch_optional(db)
+            .await?,
+        "Agent",
+    )?;
+    if kind == "HUMAN" && user != principal.user && !coordinates(principal) {
+        return Err(BackendError::Forbidden(format!(
+            "Scheduling work for another person needs the {COORDINATOR_ROLE} role."
+        )));
+    }
+    Ok(())
 }
 
 /// A lost task ends LOST, and that is all.
@@ -1522,7 +1664,7 @@ pub const ON_LOST_RESTART: &str = "RESTART";
 /// (nothing is done twice: what it did is read back, not repeated), anything else ends LOST.
 /// A caller that wants no part of that says `FAIL`. Running again from the start is never a
 /// default: it is asked for (`RESTART`), and only an action declared idempotent or pure takes it.
-async fn lost_policy(
+pub(crate) async fn lost_policy(
     ctx: &Context,
     asked: Option<&str>,
     action: i64,
@@ -1795,8 +1937,72 @@ async fn assign_traced(
     let held = parent.is_some() && policy == holds::ASK && !input.unheld && allowance.is_none();
     let space = hinted_space(ctx, organization, input, parent).await?;
 
-    let not_before = input.not_before;
-    let delayed = not_before.is_some_and(|at| at > Utc::now());
+    let mut not_before = input.not_before;
+    let mut delayed = scheduled_for(not_before);
+    let resources = crate::bookings::checked(input.resources.as_deref().unwrap_or_default())?;
+    let triggers = input.triggers.as_deref().unwrap_or_default();
+    if !triggers.is_empty() {
+        let keys: Vec<String> = action
+            .args
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|port| port.get("key").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        crate::task_triggers::checked(triggers, &keys)?;
+    }
+    if delayed || !resources.is_empty() {
+        check_plans_for_others(&ctx.db, principal, implementation.agent_id).await?;
+    }
+    // A scheduled or booking task always has a duration; one run now only when it is given.
+    let (duration_seconds, duration_explicit) =
+        if delayed || !resources.is_empty() || input.duration_seconds.is_some() {
+            let (seconds, explicit) = task_duration(
+                &ctx.db,
+                input.duration_seconds,
+                implementation.id,
+                organization,
+                &input.args,
+            )
+            .await?;
+            (Some(seconds), explicit)
+        } else {
+            (None, false)
+        };
+    let remind_before_seconds = match input.remind_before_seconds {
+        Some(seconds) if !(0..=i32::MAX as i64).contains(&seconds) => {
+            return Err(BackendError::Refused(
+                "remind_before_seconds must be 0 or a positive number of seconds.".into(),
+            ));
+        }
+        seconds => seconds.map(|s| s as i32),
+    };
+    if !resources.is_empty() && !delayed {
+        // To run now, what it books must be free now; else refused, or scheduled when it is.
+        let seconds = i64::from(duration_seconds.unwrap_or(DEFAULT_DURATION_SECONDS));
+        let now = Utc::now();
+        let free =
+            crate::bookings::first_free(&ctx.db, organization, &resources, now, seconds).await?;
+        if free > now {
+            match input.schedule_policy.as_deref() {
+                None | Some("NOW_ONLY") => {
+                    return Err(BackendError::Refused(format!(
+                        "What this task books is taken until {}: schedule it, or assign with schedule_policy ALLOW_SCHEDULE.",
+                        free.to_rfc3339()
+                    )))
+                }
+                Some("ALLOW_SCHEDULE") => {
+                    not_before = Some(free);
+                    delayed = true;
+                }
+                Some(other) => {
+                    return Err(BackendError::Refused(format!(
+                        "schedule_policy is NOW_ONLY or ALLOW_SCHEDULE, not {other:?}."
+                    )))
+                }
+            }
+        }
+    }
     let hooks = input.hooks.clone().unwrap_or_default();
     if delayed && !hooks.is_empty() {
         return Err(BackendError::Refused(
@@ -1813,6 +2019,11 @@ async fn assign_traced(
         if delayed {
             return Err(BackendError::Refused(
                 "Higher-order implementations cannot be assigned with a future not_before".into(),
+            ));
+        }
+        if !resources.is_empty() {
+            return Err(BackendError::Refused(
+                "Higher-order implementations cannot book resources".into(),
             ));
         }
         return assign_higher_order(
@@ -1888,6 +2099,9 @@ async fn assign_traced(
         state_requires: state_requires.clone(),
         space,
         traceparent: traceparent.clone(),
+        duration_seconds,
+        duration_explicit,
+        remind_before_seconds: remind_before_seconds.filter(|_| delayed),
         ..NewTask::new(
             action.id,
             implementation.id,
@@ -1909,6 +2123,8 @@ async fn assign_traced(
     };
     tracing::Span::current().record("task", task);
     crate::trace::measures::assigned();
+    crate::bookings::insert(&mut tx, task, organization, &resources).await?;
+    crate::task_triggers::insert(&mut tx, task, caller, triggers).await?;
     let token = mint_token_for_task(
         &mut tx,
         &ctx.settings,

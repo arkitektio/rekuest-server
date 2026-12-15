@@ -321,6 +321,16 @@ pub async fn fire_one(ctx: &Context, signal_id: i64) -> Result<usize, sqlx::Erro
             changed.push(trigger.id);
         }
     }
+    let signalled = crate::task_triggers::Signalled {
+        id: signal.id,
+        kind: &signal.kind,
+        identifier: &signal.identifier,
+        object: &signal.object,
+        descriptors: &signal.descriptors.0,
+        organization: signal.organization_id,
+        causing_task: signal.causing_task_id,
+    };
+    crate::task_triggers::fire(ctx, &mut tx, &signalled).await?;
     sqlx::query("UPDATE facade_signal SET processed_at = now() WHERE id = $1")
         .bind(signal.id)
         .execute(&mut *tx)

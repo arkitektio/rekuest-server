@@ -10,6 +10,7 @@
 //! | `live_implementations::drain`     | `facade_actionlivenessdirty` (marks a notice missed) | — |
 //! | `refill_schedules`                | a schedule without an open run | (the schedule's own) |
 //! | `fire_triggers`                   | an unprocessed signal | `trigger_max_depth`  |
+//! | `remind_upcoming_tasks`           | `Task.not_before`    | `remind_before_seconds` |
 //! | `dispatch_due_tasks`              | `Task.not_before`    | (the task's own)      |
 //! | `reconcile_unpicked_tasks`        | `Task.dispatched_at` | `pickup_deadline`     |
 //! | `reconcile_unreachable_assigns`   | `Task.dispatched_at` | `pickup_deadline`     |
@@ -43,7 +44,7 @@ const PLAN_LIMIT: i64 = 100;
 
 /// The ordered sweeps (`_sweeps`). Agents before tasks: healing a stuck-connected agent is what
 /// makes its work visible to the task sweeps of the same tick.
-pub const SWEEPS: [&str; 12] = [
+pub const SWEEPS: [&str; 13] = [
     "stale agents",
     "disconnected agents",
     // After the agent sweeps, whose revokes it counts; normally a notice drained it already.
@@ -52,6 +53,7 @@ pub const SWEEPS: [&str; 12] = [
     // by the same tick when it is already due.
     "schedules",
     "triggers",
+    "upcoming tasks",
     "due tasks",
     "unpicked tasks",
     "unreachable assigns",
@@ -76,6 +78,7 @@ pub async fn run_sweep(ctx: &Context, name: &str) -> Result<usize, sqlx::Error> 
         "live implementations" => live_implementations::drain(ctx).await,
         "schedules" => schedules::refill_schedules(ctx, PLAN_LIMIT).await,
         "triggers" => triggers::fire_triggers(ctx, PLAN_LIMIT).await,
+        "upcoming tasks" => crate::reminders::remind_upcoming_tasks(ctx, SWEEP_LIMIT).await,
         "due tasks" => reconcile::dispatch_due_tasks(ctx, SWEEP_LIMIT).await,
         "unpicked tasks" => reconcile::reconcile_unpicked_tasks(ctx, SWEEP_LIMIT).await,
         "unreachable assigns" => reconcile::reconcile_unreachable_assigns(ctx, SWEEP_LIMIT).await,

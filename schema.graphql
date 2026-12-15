@@ -645,6 +645,13 @@ input AddManyToCollaborationInput {
   name: String = null
 }
 
+"""Add a trigger to a task."""
+input AddTaskTriggerInput {
+  """The task"""
+  task: ID!
+  trigger: TaskTriggerInput!
+}
+
 """Represents a compute agent that can execute implementations."""
 type Agent {
   """Unique ID of the agent."""
@@ -1532,6 +1539,31 @@ input AssignInput {
   The space (in the caller's organization) the run is started in: where a client draws the action's overlay over the placed agents (`Task.space`). Only a UI reads it; nothing runs differently. Honoured on a root only.
   """
   space: ID = null
+
+  """
+  How long the task is expected to take, in seconds. Not set, the implementation's estimate (else an hour) for a scheduled task.
+  """
+  durationSeconds: Int = null
+
+  """
+  A scheduled task reminds this long before it starts (an UPCOMING log event its caller and doer see). Not set, 15 minutes; 0 never.
+  """
+  remindBeforeSeconds: Int = null
+
+  """
+  What the task occupies while it runs (e.g. a setup): booked for its time. A booking is scheduling, not enforcement.
+  """
+  resources: [ResourceInput!] = null
+
+  """
+  What to do when something it books is taken and it should run now: NOW_ONLY (the default) refuses, ALLOW_SCHEDULE schedules it at the first time everything is free.
+  """
+  schedulePolicy: SchedulePolicy = null
+
+  """
+  What signals do to this task: hold it, reassign, cancel, interrupt or pause it. More can be added later.
+  """
+  triggers: [TaskTriggerInput!] = null
 }
 
 interface AssignWidget {
@@ -2255,6 +2287,35 @@ type BlokSubscription {
   keep: Int
   history: String
   debounce: Int
+}
+
+"""
+A thing (e.g. a setup) a task occupies for its time: scheduling, not enforcement. Its times are its task's.
+"""
+type Booking {
+  id: ID!
+
+  """The thing's structure identifier, e.g. @mikro/setup"""
+  identifier: String!
+
+  """The thing's id within its structure"""
+  object: String!
+
+  """The task that occupies it."""
+  task: Task!
+
+  """
+  When it starts: its task's notBefore, else its dispatch, else its creation.
+  """
+  start: DateTime!
+
+  """
+  When it ends: its task's end, else the later of now and start + duration (an hour when none).
+  """
+  end: DateTime!
+
+  """Other bookings of the same thing that overlap this one."""
+  clashes: [Booking!]!
 }
 
 """The input for bouncing an agent."""
@@ -5225,6 +5286,26 @@ type Mutation {
   decide(input: DecideInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
   """
+  Move a scheduled task that has not been dispatched yet. Its caller may, and a coordinator (rekuest_coordinator) for anyone's.
+  """
+  reschedule(input: RescheduleInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Give a scheduled task that has not been dispatched yet to another agent, checked as an assign to that agent would be. Its caller may, and a coordinator (rekuest_coordinator) for anyone's.
+  """
+  reassign(input: ReassignInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Add a trigger to a task that is not done: what a signal about its argument or booked thing does to it. Its caller may, and a coordinator (rekuest_coordinator) for anyone's.
+  """
+  addTaskTrigger(input: AddTaskTriggerInput!): TaskTrigger! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Remove a task's trigger. Its caller may, and a coordinator for anyone's.
+  """
+  removeTaskTrigger(id: ID!): ID! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
   Your own agent as a person (kind HUMAN), created if missing: work given to it waits in your inbox. It comes with review and to-do.
   """
   ensureHumanAgent: Agent! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
@@ -6190,6 +6271,16 @@ type Query {
   """
   myHumanAgent: Agent @auth(required_scopes: ["rekuest_read"])
 
+  """
+  When things are taken: the bookings that overlap [start, end), earliest first, of one thing (identifier and object) or of all. A booking is scheduling, not enforcement; its times are its task's.
+  """
+  bookings(start: DateTime!, end: DateTime!, identifier: String = null, object: ID = null): [Booking!]! @auth(required_scopes: ["rekuest_read"])
+
+  """
+  The lab calendar: planned work that overlaps [start, end), earliest first. Root tasks scheduled for a time (notBefore) or booking something; runs started at once, booking nothing, are left out. Narrowed to agents, to kinds of agent (people HUMAN, apps WEBSOCKET, server agents WEBHOOK), or to tasks booking one thing (identifier, object). At most 62 days.
+  """
+  calendar(start: DateTime!, end: DateTime!, agents: [ID!] = null, agentKinds: [AgentKind!] = null, identifier: String = null, object: ID = null): [Task!]! @auth(required_scopes: ["rekuest_read"])
+
   """How much waits on you: open tasks in your inbox and holds you decide."""
   inboxCount: Int! @auth(required_scopes: ["rekuest_read"])
 
@@ -6385,6 +6476,20 @@ type Query {
   task(id: ID!): Task! @auth(required_scopes: ["rekuest_read"])
 }
 
+"""
+Give a scheduled task to another agent (name an agent or an implementation).
+"""
+input ReassignInput {
+  """The scheduled task"""
+  task: ID!
+
+  """The agent to take it: its implementation of the task's action"""
+  agent: ID = null
+
+  """The implementation to take it, of the task's action"""
+  implementation: ID = null
+}
+
 input RefreshUploadInput {
   storeId: String!
 }
@@ -6487,6 +6592,18 @@ input RequiresInput {
   The value of the requirement. This can be any JSON serializable value; IN/NOT_IN take a list, LTE/GTE a number, EXISTS none
   """
   value: Arg = null
+}
+
+"""Move a scheduled task."""
+input RescheduleInput {
+  """The scheduled task"""
+  task: ID!
+
+  """When it should run instead"""
+  notBefore: DateTime!
+
+  """A new duration, in seconds; not set keeps it"""
+  durationSeconds: Int = null
 }
 
 """
@@ -6635,6 +6752,15 @@ input ResolvedDependencyInput {
   Whether this dependency should be automatically resolved by the system. If true, the system will attempt to find a agent that can resolve this dependency and assign it to the action when the action is assigned. This is used to enable automatic resolution of dependencies without requiring the user to specify a specific agent for the dependency.
   """
   autoResolve: Boolean! = false
+}
+
+"""A thing a task occupies while it runs."""
+input ResourceInput {
+  """The structure identifier, e.g. @mikro/setup"""
+  identifier: String!
+
+  """The object's id within its structure"""
+  object: ID!
 }
 
 """The input for resuming a task."""
@@ -7008,6 +7134,14 @@ Whether a schedule's run may start while its previous one is still open. SKIP: t
 enum ScheduleOverlap {
   SKIP
   ALLOW
+}
+
+"""
+What an assign does when what it books is taken. NOW_ONLY: refuse a task that should run now. ALLOW_SCHEDULE: schedule it at the first time everything it books is free. A task scheduled for later is never refused for a clash.
+"""
+enum SchedulePolicy {
+  NOW_ONLY
+  ALLOW_SCHEDULE
 }
 
 type SearchAssignWidget implements AssignWidget {
@@ -8302,6 +8436,28 @@ type Task @identified(by: "@rekuest/task") {
   """
   notBefore: DateTime
 
+  """
+  How long the task is expected to take, in seconds: given on assign or reschedule, else the implementation's estimate. Null: not worked out.
+  """
+  durationSeconds: Int
+
+  """Whether a person gave the duration (otherwise it is the estimate)."""
+  durationExplicit: Boolean!
+
+  """
+  A scheduled task reminds this long before it starts. Null: the server's default (15 minutes); 0: never.
+  """
+  remindBeforeSeconds: Int
+
+  """When the scheduled task reminded that it is upcoming; null until then."""
+  remindedAt: DateTime
+
+  """What the task occupies for its time (e.g. a setup)."""
+  bookings: [Booking!]!
+
+  """What signals do to this task."""
+  triggers: [TaskTrigger!]!
+
   """List of resources or entities this task acted upon."""
   actedOn: [String!]!
 
@@ -8342,6 +8498,16 @@ type Task @identified(by: "@rekuest/task") {
 
   """List of recent instructions for this task."""
   instructs: [TaskInstruct!]!
+
+  """
+  When the task takes its time on a calendar: notBefore, else its dispatch, else its creation (its bookings' start).
+  """
+  occupiesFrom: DateTime!
+
+  """
+  Until when: its end, else the later of now and occupiesFrom + duration (an hour when none) (its bookings' end).
+  """
+  occupiesUntil: DateTime!
 
   """Get a specific argument by key."""
   arg(key: String!): Args
@@ -8796,6 +8962,58 @@ enum TaskStatus {
 """Datetime fields of Task for bucketing"""
 enum TaskTimestampField {
   CREATED_AT
+}
+
+"""
+What a signal does to one task: hold, reassign, cancel, interrupt or pause it. It changes only its own task, and lives as long as it.
+"""
+type TaskTrigger {
+  id: ID!
+  task: Task!
+  kind: SignalKind!
+  identifier: String!
+
+  """What the signal must be about: `resource` or an argument key."""
+  about: String!
+  conditions: AnyDefault!
+  reaction: TaskTriggerReaction!
+  createdAt: DateTime!
+  lastFiredAt: DateTime
+}
+
+"""
+What a signal does to the task: hold, reassign, cancel, interrupt or pause it.
+"""
+input TaskTriggerInput {
+  """The signal kind it reacts to"""
+  kind: SignalKind!
+
+  """The structure identifier it reacts to, e.g. @mikro/entity"""
+  identifier: String!
+
+  """
+  What the signal must be about: `resource` (a thing the task books) or an argument key (the object in it, also nested in a list or model)
+  """
+  about: String!
+
+  """
+  Descriptor conditions the signal must meet (requires-style: key, operator, value)
+  """
+  conditions: AnyDefault = null
+
+  """What it does to the task"""
+  reaction: TaskTriggerReaction!
+}
+
+"""
+What a task trigger does to its own task. HOLD: a scheduled task waits for a person's decision. REASSIGN_IF_POSSIBLE: a scheduled task goes to another available agent of its action. CANCEL: the task is cancelled. INTERRUPT, PAUSE: a running task is interrupted or paused. A reaction that does not fit the task's state is skipped, and said so in its log.
+"""
+enum TaskTriggerReaction {
+  HOLD
+  REASSIGN_IF_POSSIBLE
+  CANCEL
+  INTERRUPT
+  PAUSE
 }
 
 """Defines a test case comparing expected behavior for actions."""

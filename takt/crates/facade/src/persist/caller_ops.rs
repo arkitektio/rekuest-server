@@ -103,6 +103,11 @@ pub fn assign_input(message: &FromAgent<impl Sized>) -> Option<BackendResult<Ass
         // An agent's child runs in its root's space.
         space: None,
         traceparent: traceparent.clone(),
+        duration_seconds: None,
+        remind_before_seconds: None,
+        resources: None,
+        schedule_policy: None,
+        triggers: None,
         unheld: false,
     }))
 }

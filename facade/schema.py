@@ -254,6 +254,14 @@ class Query:
         resolver=queries.my_human_agent,
         description="Your own agent as a person (kind HUMAN), if you have one: what is given to it waits in your inbox.",
     )
+    bookings = field(
+        resolver=queries.bookings,
+        description="When things are taken: the bookings that overlap [start, end), earliest first, of one thing (identifier and object) or of all. A booking is scheduling, not enforcement; its times are its task's.",
+    )
+    calendar = field(
+        resolver=queries.calendar,
+        description="The lab calendar: planned work that overlaps [start, end), earliest first. Root tasks scheduled for a time (notBefore) or booking something; runs started at once, booking nothing, are left out. Narrowed to agents, to kinds of agent (people HUMAN, apps WEBSOCKET, server agents WEBHOOK), or to tasks booking one thing (identifier, object). At most 62 days.",
+    )
     inbox_count = field(
         resolver=queries.inbox_count,
         description="How much waits on you: open tasks in your inbox and holds you decide.",
@@ -777,6 +785,26 @@ class Mutation:
         scope="rekuest_root_call",
         resolver=mutations.decide,
         description="Answer a held task. A child an agent asked for runs once approved, or ends DENIED without running; a task that holds itself carries on with the decision. Only the user the task runs for may decide, and never from the client of the agent that asked. With `remember`, the approval of a child is kept as an allowance on their auto list.",
+    )
+    reschedule = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.reschedule,
+        description="Move a scheduled task that has not been dispatched yet. Its caller may, and a coordinator (rekuest_coordinator) for anyone's.",
+    )
+    reassign = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.reassign,
+        description="Give a scheduled task that has not been dispatched yet to another agent, checked as an assign to that agent would be. Its caller may, and a coordinator (rekuest_coordinator) for anyone's.",
+    )
+    add_task_trigger = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.add_task_trigger,
+        description="Add a trigger to a task that is not done: what a signal about its argument or booked thing does to it. Its caller may, and a coordinator (rekuest_coordinator) for anyone's.",
+    )
+    remove_task_trigger = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.remove_task_trigger,
+        description="Remove a task's trigger. Its caller may, and a coordinator for anyone's.",
     )
     ensure_human_agent = mutation(
         scope="rekuest_root_call",

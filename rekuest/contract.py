@@ -126,11 +126,16 @@ ROLES = [
         key="rekuest_automator",
         description="Set up automations that run on the organization's behalf.",
     ),
+    Role(
+        key="rekuest_coordinator",
+        description="Plan work for other people: schedule tasks on their agents, reassign and reschedule their tasks, and add triggers to them.",
+    ),
 ]
 
 #: The role every write asks for, the one automations ask for instead, and the one that holds both.
 EDITOR = "rekuest_editor"
 AUTOMATOR = "rekuest_automator"
+COORDINATOR = "rekuest_coordinator"
 ADMIN = "rekuest_admin"
 
 

@@ -87,6 +87,12 @@ def call(route: Route[Req, Ans], request: Req) -> Ans:
 
 def assign(context: CallerContext, input: inputs.AssignInputModel) -> models.Task:
     """The task for ``input``."""
+    if input.triggers:
+        from facade.task_triggers import compiled
+
+        input = input.model_copy(
+            update={"triggers": [compiled(trigger) for trigger in input.triggers]}
+        )
     answer = call(
         takt_api.ASSIGN,
         takt_api.AssignRequest(principal=Principal.of(context), input=input),
@@ -167,6 +173,36 @@ def decide(context: CallerContext, input: inputs.DecideInputModel) -> models.Tas
             answer=input.answer,
             values=input.values,
             remember=input.remember.value if input.remember else None,
+        ),
+    )
+    return models.Task.objects.get(pk=answer.task)
+
+
+def reschedule(
+    context: CallerContext, input: inputs.RescheduleInputModel
+) -> models.Task:
+    """Move a scheduled task that has not been dispatched yet."""
+    answer = call(
+        takt_api.RESCHEDULE,
+        takt_api.RescheduleRequest(
+            principal=Principal.of(context),
+            task=input.task,
+            not_before=input.not_before,
+            duration_seconds=input.duration_seconds,
+        ),
+    )
+    return models.Task.objects.get(pk=answer.task)
+
+
+def reassign(context: CallerContext, input: inputs.ReassignInputModel) -> models.Task:
+    """Give a scheduled task that has not been dispatched yet to another agent."""
+    answer = call(
+        takt_api.REASSIGN,
+        takt_api.ReassignRequest(
+            principal=Principal.of(context),
+            task=input.task,
+            agent=input.agent,
+            implementation=input.implementation,
         ),
     )
     return models.Task.objects.get(pk=answer.task)

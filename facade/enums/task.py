@@ -157,6 +157,38 @@ class TaskPolicy(str, Enum):
     AUTO = "AUTO"
 
 
+class TaskTriggerReactionChoices(TextChoices):
+    """What a task trigger does to its task (persisted on ``TaskTrigger.reaction``)."""
+
+    HOLD = "HOLD", "Hold (a scheduled task waits for a person's decision)"
+    REASSIGN_IF_POSSIBLE = (
+        "REASSIGN_IF_POSSIBLE",
+        "Reassign if possible (a scheduled task goes to another available agent)",
+    )
+    CANCEL = "CANCEL", "Cancel"
+    INTERRUPT = "INTERRUPT", "Interrupt (a running task)"
+    PAUSE = "PAUSE", "Pause (a running task)"
+
+
+@strawberry.enum(
+    description="What a task trigger does to its own task. HOLD: a scheduled task waits for a person's decision. REASSIGN_IF_POSSIBLE: a scheduled task goes to another available agent of its action. CANCEL: the task is cancelled. INTERRUPT, PAUSE: a running task is interrupted or paused. A reaction that does not fit the task's state is skipped, and said so in its log."
+)
+class TaskTriggerReaction(str, Enum):
+    HOLD = "HOLD"
+    REASSIGN_IF_POSSIBLE = "REASSIGN_IF_POSSIBLE"
+    CANCEL = "CANCEL"
+    INTERRUPT = "INTERRUPT"
+    PAUSE = "PAUSE"
+
+
+@strawberry.enum(
+    description="What an assign does when what it books is taken. NOW_ONLY: refuse a task that should run now. ALLOW_SCHEDULE: schedule it at the first time everything it books is free. A task scheduled for later is never refused for a clash."
+)
+class SchedulePolicy(str, Enum):
+    NOW_ONLY = "NOW_ONLY"
+    ALLOW_SCHEDULE = "ALLOW_SCHEDULE"
+
+
 @strawberry.enum(
     description="What an assign asks for should its task's agent be lost while it runs. FAIL: it ends LOST. RESUME: a workflow is sent again with what it recorded and goes on (refused for anything else). RESTART: it is run again from the start (refused unless the action is declared idempotent or pure). Not set, a workflow resumes and anything else ends LOST."
 )

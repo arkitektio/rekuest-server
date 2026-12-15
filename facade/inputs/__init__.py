@@ -75,6 +75,8 @@ from .probe import (
 )
 from .schedule import CreateScheduleInput, ScheduleIdInput, UpdateScheduleInput
 from .task import (
+    AddTaskTriggerInput,
+    AddTaskTriggerInputModel,
     AllowActionInput,
     AllowActionInputModel,
     AssignInput,
@@ -93,10 +95,16 @@ from .task import (
     InterruptInputModel,
     PauseInput,
     PauseInputModel,
+    ReassignInput,
+    ReassignInputModel,
+    RescheduleInput,
+    RescheduleInputModel,
     ResumeInput,
     ResumeInputModel,
     RevokeAllowanceInput,
     RevokeAllowanceInputModel,
+    TaskTriggerInput,
+    TaskTriggerInputModel,
 )
 from .threed import (
     ResetPlacementInput,
@@ -185,6 +193,14 @@ __all__ = [
     "AssignInputModel",
     "CancelInput",
     "CancelInputModel",
+    "AddTaskTriggerInput",
+    "AddTaskTriggerInputModel",
+    "ReassignInput",
+    "ReassignInputModel",
+    "TaskTriggerInput",
+    "TaskTriggerInputModel",
+    "RescheduleInput",
+    "RescheduleInputModel",
     "CollectInput",
     "CollectInputModel",
     "HookInput",

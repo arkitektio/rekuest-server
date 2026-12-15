@@ -513,6 +513,8 @@ pub async fn decide_remembering(
     }
     let asking_client = match row.held_kind.as_deref() {
         Some("self") => Some(row.agent_client),
+        // A task trigger held it: no client asked, its caller decides from anywhere.
+        Some("trigger") => None,
         _ => row.caller_client,
     };
     if asking_client == Some(principal.client) {
@@ -701,13 +703,19 @@ async fn decide_child(
     remember: Option<Remember>,
 ) -> BackendResult<()> {
     let mut tx = ctx.db.begin().await?;
-    let kind: Option<(String, bool)> = sqlx::query_as(
-        "SELECT latest_event_kind, is_done FROM facade_task WHERE id = $1 FOR UPDATE",
+    let kind: Option<(String, bool, Option<chrono::DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT latest_event_kind, is_done, not_before FROM facade_task WHERE id = $1 FOR UPDATE",
     )
     .bind(task)
     .fetch_optional(&mut *tx)
     .await?;
-    if !matches!(&kind, Some((kind, false)) if kind == "HELD") {
+    // A scheduled task held before it is due: approving it lifts the hold, it runs when due.
+    let early = approved
+        && kind
+            .as_ref()
+            .and_then(|(_, _, due)| *due)
+            .is_some_and(|due| due > Utc::now());
+    if !matches!(&kind, Some((kind, false, _)) if kind == "HELD") {
         return Err(BackendError::Refused(
             "The task is no longer held: someone decided it first.".into(),
         ));
@@ -738,7 +746,18 @@ async fn decide_child(
     }
 
     let mut saved = vec![task];
-    if approved {
+    if early {
+        update_task_kind(&mut tx, task, "QUEUED", false).await?;
+        events.push(
+            insert_event(
+                &mut *tx,
+                task,
+                "LOG",
+                &NewEvent::default().with_message(Some("Approved: it runs when due.".into())),
+            )
+            .await?,
+        );
+    } else if approved {
         // From here on it is an ordinary dispatched task: the pickup watchdog's clock starts now.
         for target in dict_of(task, runner) {
             update_task_kind(&mut tx, target, "QUEUED", false).await?;
@@ -784,7 +803,7 @@ async fn decide_child(
         signals::task_event_created(ctx, event).await;
     }
 
-    if approved {
+    if approved && !early {
         let agent: i64 = sqlx::query_scalar("SELECT agent_id FROM facade_task WHERE id = $1")
             .bind(runner)
             .fetch_one(&ctx.db)

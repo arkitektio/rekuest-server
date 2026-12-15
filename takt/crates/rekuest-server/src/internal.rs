@@ -30,6 +30,8 @@
 //! | `cancel`, `interrupt`, `pause` | `{"principal"?, "task"}` | `{"task"}` |
 //! | `resume` | `{"principal"?, "task", "step"?}` | `{"task"}` |
 //! | `decide` | `{"principal", "task", "approved", "answer"?, "values"?, "remember"?}` (a person answers a held task; see `facade::holds`) | `{"task"}` |
+//! | `task/reschedule` | `{"principal", "task", "not_before", "duration_seconds"?}` (a scheduled task not yet dispatched; its caller or a coordinator; see `facade::scheduling`) | `{"task"}` |
+//! | `task/reassign` | `{"principal", "task", "agent"?, "implementation"?}` (likewise, to another agent, checked as an assign) | `{"task"}` |
 //! | `bounce`, `unblock` | `{"principal", "agent"}` | `{"agent"}` |
 //! | `kick`, `block` | `{"principal", "agent", "reason"?}` (the reason goes to the agent in its Kick frame) | `{"agent"}` |
 //! | `human/report` | `{"principal", "task", "report": {"kind": "START"} or {"kind": "COMPLETE", "returns"} or {"kind": "DECLINE", "reason"?}}` (a person on a task in their inbox; see `facade::human`) | `{"task"}` |
@@ -94,6 +96,8 @@ pub fn routes() -> Router<Shared> {
         .route("/internal/pause", post(pause))
         .route("/internal/resume", post(resume))
         .route("/internal/decide", post(decide))
+        .route("/internal/task/reschedule", post(reschedule))
+        .route("/internal/task/reassign", post(reassign))
         .route("/internal/human/report", post(human_report))
         .route("/internal/human/token", post(human_token))
         .route(
@@ -390,6 +394,51 @@ internal!(pause, ControlRequest, |state, request| control(
 internal!(resume, ControlRequest, |state, request| {
     let step = request.step;
     control(&state, &request, backend::Control::Resume { step }).await
+});
+
+#[derive(Debug, Deserialize)]
+struct RescheduleRequest {
+    principal: Principal,
+    task: Id,
+    not_before: chrono::DateTime<chrono::Utc>,
+    #[serde(default)]
+    duration_seconds: Option<i64>,
+}
+
+internal!(reschedule, RescheduleRequest, |state, request| {
+    let principal = request.principal.context(&state).await?;
+    let task = facade::scheduling::reschedule(
+        &state.facade,
+        &principal,
+        &request.task.text(),
+        request.not_before,
+        request.duration_seconds,
+    )
+    .await?;
+    Ok(Json(json!({"task": task.to_string()})))
+});
+
+#[derive(Debug, Deserialize)]
+struct ReassignRequest {
+    principal: Principal,
+    task: Id,
+    #[serde(default)]
+    agent: Option<Id>,
+    #[serde(default)]
+    implementation: Option<Id>,
+}
+
+internal!(reassign, ReassignRequest, |state, request| {
+    let principal = request.principal.context(&state).await?;
+    let task = facade::scheduling::reassign(
+        &state.facade,
+        &principal,
+        &request.task.text(),
+        request.agent.as_ref().map(Id::text).as_deref(),
+        request.implementation.as_ref().map(Id::text).as_deref(),
+    )
+    .await?;
+    Ok(Json(json!({"task": task.to_string()})))
 });
 
 #[derive(Debug, Deserialize)]

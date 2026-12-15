@@ -39,6 +39,7 @@ from .materialized_blok import (
 )
 from .memory_shelve import shelve_in_memory_drawer, unshelve_memory_drawer
 from .postman import (
+    add_task_trigger,
     assign,
     block,
     bounce,
@@ -51,6 +52,9 @@ from .postman import (
     interrupt_agent_tasks,
     kick,
     pause,
+    reassign,
+    remove_task_trigger,
+    reschedule,
     resume,
     unblock,
 )
@@ -133,6 +137,10 @@ __all__ = [
     "pause",
     "resume",
     "decide",
+    "reassign",
+    "add_task_trigger",
+    "remove_task_trigger",
+    "reschedule",
     "inquire",
     "allow_action",
     "revoke_allowance",

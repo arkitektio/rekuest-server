@@ -823,10 +823,41 @@ async fn claim_due(ctx: &Context, task: i64) -> Result<Option<Option<(Assign, i6
     .await?;
     let now = Utc::now();
     let Some(row) = row.filter(|row| {
-        !row.is_done && row.is_waiting() && row.not_before.is_some_and(|due| due <= now)
+        // A held one waits for its decision (a task trigger held it), however due.
+        !row.is_done
+            && row.is_waiting()
+            && row.latest_event_kind != "HELD"
+            && row.not_before.is_some_and(|due| due <= now)
     }) else {
         return Ok(None);
     };
+    // Checked when it was scheduled, checked again now: its agent, or one its dependencies
+    // were bound to, may have been blocked since.
+    let blocked: Vec<i64> = sqlx::query_scalar(
+        "SELECT a.id FROM facade_agent a
+          WHERE a.blocked
+            AND (a.id = $2 OR a.id::text IN (
+                   SELECT jsonb_path_query(COALESCE(t.dependencies, '{}'::jsonb),
+                                           'strict $.**.agent') #>> '{}'
+                     FROM facade_task t WHERE t.id = $1))
+          ORDER BY a.id",
+    )
+    .bind(task)
+    .bind(row.agent_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    if !blocked.is_empty() {
+        let ids: Vec<String> = blocked.iter().map(i64::to_string).collect();
+        let reason = format!(
+            "Due, but agent {} is blocked: reassign the task, or unblock the agent.",
+            ids.join(", ")
+        );
+        let event = finalize_locked(&mut tx, task, "CRITICAL", &reason, None).await?;
+        tx.commit().await?;
+        signals::task_saved(ctx, task, false).await;
+        signals::task_event_created(ctx, event).await;
+        return Ok(Some(None));
+    }
     let Some(assign) = build_redispatch_assign(ctx, task).await? else {
         let event = finalize_locked(
             &mut tx,
@@ -863,6 +894,7 @@ pub async fn dispatch_due_tasks(ctx: &Context, limit: i64) -> Result<usize, sqlx
     let due: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM facade_task
           WHERE is_done = false AND dispatch_attempts = 0 AND not_before <= $1
+            AND latest_event_kind <> 'HELD'
           ORDER BY not_before LIMIT $2",
     )
     .bind(Utc::now())

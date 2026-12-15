@@ -116,6 +116,24 @@ class TaskAnswer(Answer):
     task: str
 
 
+class RescheduleRequest(Request):
+    """Move a scheduled task (its caller, or a coordinator)."""
+
+    principal: Principal
+    task: str
+    not_before: datetime.datetime
+    duration_seconds: int | None = None
+
+
+class ReassignRequest(Request):
+    """Give a scheduled task to another agent (its caller, or a coordinator)."""
+
+    principal: Principal
+    task: str
+    agent: str | None = None
+    implementation: str | None = None
+
+
 class InquireRequest(Request):
     """Ask about a task. With a principal, only a task they assigned."""
 
@@ -432,6 +450,8 @@ INTERRUPT = Route("interrupt", TaskAnswer, ControlRequest)
 PAUSE = Route("pause", TaskAnswer, ControlRequest)
 RESUME = Route("resume", TaskAnswer, ControlRequest)
 DECIDE = Route("decide", TaskAnswer, DecideRequest)
+RESCHEDULE = Route("task/reschedule", TaskAnswer, RescheduleRequest)
+REASSIGN = Route("task/reassign", TaskAnswer, ReassignRequest)
 INQUIRE = Route("inquire", InquireAnswer, InquireRequest)
 BOUNCE = Route("bounce", AgentAnswer, AgentRequest)
 KICK = Route("kick", AgentAnswer, AgentRequest)

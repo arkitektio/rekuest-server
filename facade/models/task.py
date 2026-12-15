@@ -311,6 +311,26 @@ class Task(models.Model):
         blank=True,
         help_text="Hold the Assign back until then. NULL = dispatch on creation. A delayed task stays undispatched (``dispatch_attempts == 0``) until the reaper's ``dispatch_due_tasks`` hands it over; its pickup deadline starts at that dispatch, not at creation.",
     )
+    duration_seconds = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="How long the task is expected to take, in seconds: what its bookings and the calendar assume. Set on assign or reschedule, else the implementation's estimate. NULL: not worked out (an immediate task without bookings).",
+    )
+    duration_explicit = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Whether `duration_seconds` was given by a person; otherwise it is the estimate, worked out again on reassign.",
+    )
+    remind_before_seconds = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="A scheduled task reminds this long before `not_before` (an UPCOMING log event). NULL: the server's default (15 minutes); 0: never.",
+    )
+    reminded_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When it reminded; cleared by reschedule and reassign, so it reminds again.",
+    )
     picked_up_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -442,6 +462,17 @@ class Task(models.Model):
                     is_done=False, dispatch_attempts=0, not_before__isnull=False
                 ),
                 name="task_not_before_due_idx",
+            ),
+            # ``remind_upcoming_tasks``: scheduled tasks that have not reminded yet.
+            models.Index(
+                fields=["not_before"],
+                condition=models.Q(
+                    is_done=False,
+                    dispatch_attempts=0,
+                    not_before__isnull=False,
+                    reminded_at__isnull=True,
+                ),
+                name="task_remind_due_idx",
             ),
             # The cancel→interrupt escalation sweep: only rows with a pending deadline.
             models.Index(

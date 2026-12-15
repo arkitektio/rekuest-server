@@ -105,6 +105,59 @@ class StateRequirementInput:
     value: rscalars.Arg | None = None
 
 
+class ResourceInputModel(BaseModel):
+    """A thing a task occupies: a structure object, e.g. ``@mikro/setup`` ``1``."""
+
+    identifier: str = Field(
+        pattern=r"^@[^/\s]+/[^/\s]+$",
+        description="The structure identifier, e.g. @mikro/setup",
+    )
+    object: str = Field(
+        min_length=1, description="The object's id within its structure"
+    )
+
+
+@pydantic.input(
+    ResourceInputModel, description="A thing a task occupies while it runs."
+)
+class ResourceInput:
+    identifier: str
+    object: strawberry.ID
+
+
+class TaskTriggerInputModel(BaseModel):
+    """What a signal does to the task it is added to."""
+
+    kind: enums.SignalKind = Field(description="The signal kind it reacts to")
+    identifier: str = Field(
+        min_length=1,
+        description="The structure identifier it reacts to, e.g. @mikro/entity",
+    )
+    about: str = Field(
+        min_length=1,
+        description="What the signal must be about: `resource` (a thing the task books) or an argument key (the object in it, also nested in a list or model)",
+    )
+    conditions: list[JSON] | None = Field(
+        default=None,
+        description="Descriptor conditions the signal must meet (requires-style: key, operator, value)",
+    )
+    reaction: enums.TaskTriggerReaction = Field(description="What it does to the task")
+    #: Filled by this server from ``conditions`` before takt sees it; never from a client.
+    compiled_jsonpath: str | None = Field(default=None, exclude=False)
+
+
+@pydantic.input(
+    TaskTriggerInputModel,
+    description="What a signal does to the task: hold, reassign, cancel, interrupt or pause it.",
+)
+class TaskTriggerInput:
+    kind: enums.SignalKind
+    identifier: str
+    about: str
+    conditions: rscalars.AnyDefault | None = None
+    reaction: enums.TaskTriggerReaction
+
+
 class AssignInputModel(BaseModel):
     """Base model for assigning arguments to an action.
 
@@ -209,6 +262,28 @@ class AssignInputModel(BaseModel):
         default=None,
         description="The space (in the caller's organization) the run is started in: where a client draws the action's overlay over the placed agents (`Task.space`). Only a UI reads it; nothing runs differently. Honoured on a root only.",
     )
+    duration_seconds: int | None = Field(
+        default=None,
+        ge=1,
+        description="How long the task is expected to take, in seconds. Not set, the implementation's estimate (else an hour) for a scheduled task.",
+    )
+    remind_before_seconds: int | None = Field(
+        default=None,
+        ge=0,
+        description="A scheduled task reminds this long before it starts (an UPCOMING log event its caller and doer see). Not set, 15 minutes; 0 never.",
+    )
+    resources: list[ResourceInputModel] | None = Field(
+        default=None,
+        description="What the task occupies while it runs (e.g. a setup): booked for its time. A booking is scheduling, not enforcement.",
+    )
+    schedule_policy: enums.SchedulePolicy | None = Field(
+        default=None,
+        description="What to do when something it books is taken and it should run now: NOW_ONLY (the default) refuses, ALLOW_SCHEDULE schedules it at the first time everything is free.",
+    )
+    triggers: list[TaskTriggerInputModel] | None = Field(
+        default=None,
+        description="What signals do to this task: hold it, reassign, cancel, interrupt or pause it. More can be added later.",
+    )
 
 
 @pydantic.input(
@@ -234,6 +309,64 @@ class AssignInput:
     on_lost: enums.OnLost | None = None
     max_resumes: int | None = None
     space: strawberry.ID | None = None
+    duration_seconds: int | None = None
+    remind_before_seconds: int | None = None
+    resources: list[ResourceInput] | None = None
+    schedule_policy: enums.SchedulePolicy | None = None
+    triggers: list[TaskTriggerInput] | None = None
+
+
+class RescheduleInputModel(BaseModel):
+    """Move a scheduled task that has not been dispatched yet."""
+
+    task: str = Field(description="The scheduled task")
+    not_before: datetime.datetime = Field(description="When it should run instead")
+    duration_seconds: int | None = Field(
+        default=None, ge=1, description="A new duration, in seconds; not set keeps it"
+    )
+
+
+@pydantic.input(RescheduleInputModel, description="Move a scheduled task.")
+class RescheduleInput:
+    task: strawberry.ID
+    not_before: datetime.datetime
+    duration_seconds: int | None = None
+
+
+class ReassignInputModel(BaseModel):
+    """Give a scheduled task that has not been dispatched yet to another agent."""
+
+    task: str = Field(description="The scheduled task")
+    agent: str | None = Field(
+        default=None,
+        description="The agent to take it: its implementation of the task's action",
+    )
+    implementation: str | None = Field(
+        default=None, description="The implementation to take it, of the task's action"
+    )
+
+
+@pydantic.input(
+    ReassignInputModel,
+    description="Give a scheduled task to another agent (name an agent or an implementation).",
+)
+class ReassignInput:
+    task: strawberry.ID
+    agent: strawberry.ID | None = None
+    implementation: strawberry.ID | None = None
+
+
+class AddTaskTriggerInputModel(BaseModel):
+    """Add a trigger to a task that is not done."""
+
+    task: str = Field(description="The task")
+    trigger: TaskTriggerInputModel
+
+
+@pydantic.input(AddTaskTriggerInputModel, description="Add a trigger to a task.")
+class AddTaskTriggerInput:
+    task: strawberry.ID
+    trigger: TaskTriggerInput
 
 
 class CancelInputModel(BaseModel):

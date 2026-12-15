@@ -122,6 +122,15 @@ BUILTINS = [
                 ),
                 ArgPortInputModel.model_validate(
                     {
+                        "key": "version",
+                        "kind": "STRING",
+                        "label": "Version",
+                        "description": "The protocol version to follow (its history id). Not set: the current one when recorded.",
+                        "nullable": True,
+                    }
+                ),
+                ArgPortInputModel.model_validate(
+                    {
                         "key": "participants",
                         "kind": "LIST",
                         "label": "Who or what takes part",
@@ -142,6 +151,16 @@ BUILTINS = [
                                 ],
                             }
                         ],
+                    }
+                ),
+                ArgPortInputModel.model_validate(
+                    {
+                        "key": "setup",
+                        "kind": "STRUCTURE",
+                        "identifier": "@mikro/setup",
+                        "label": "Setup",
+                        "description": "Where it is done. Book it too (the assign's resources) to have it on the calendar.",
+                        "nullable": True,
                     }
                 ),
                 ArgPortInputModel.model_validate(

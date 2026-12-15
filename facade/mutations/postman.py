@@ -5,7 +5,7 @@ from typing import cast
 import strawberry
 from kante.types import Info
 
-from facade import enums, inputs, models, takt, types
+from facade import enums, inputs, models, takt, task_triggers, types
 from facade.caller_context import CallerContext
 
 logger = logging.getLogger(__name__)
@@ -34,6 +34,32 @@ def decide(info: Info, input: inputs.DecideInput) -> types.Task:
     return cast(
         "types.Task", takt.decide(CallerContext.from_info(info), input.to_pydantic())
     )
+
+
+def reschedule(info: Info, input: inputs.RescheduleInput) -> types.Task:
+    return cast(
+        "types.Task",
+        takt.reschedule(CallerContext.from_info(info), input.to_pydantic()),
+    )
+
+
+def reassign(info: Info, input: inputs.ReassignInput) -> types.Task:
+    return cast(
+        "types.Task", takt.reassign(CallerContext.from_info(info), input.to_pydantic())
+    )
+
+
+def add_task_trigger(
+    info: Info, input: inputs.AddTaskTriggerInput
+) -> types.TaskTrigger:
+    return cast(
+        "types.TaskTrigger",
+        task_triggers.add(CallerContext.from_info(info), input.to_pydantic()),
+    )
+
+
+def remove_task_trigger(info: Info, id: strawberry.ID) -> strawberry.ID:
+    return strawberry.ID(task_triggers.remove(CallerContext.from_info(info), str(id)))
 
 
 def inquire(info: Info, input: inputs.InquireInput) -> types.TaskInquiry:

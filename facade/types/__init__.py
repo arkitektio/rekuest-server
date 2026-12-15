@@ -56,6 +56,7 @@ from .blok import (
     MaterializedBlok,
     RevisionDependency,
 )
+from .booking import Booking
 from .demand import (
     ActionDemand,
     ActionDemandModel,
@@ -110,6 +111,7 @@ from .task import (
     TaskEvent,
     TaskInstruct,
 )
+from .task_trigger import TaskTrigger
 from .testcase import TestCase, TestResult
 from .threed import Placement, Space
 from .toolbox import Collection, Protocol, Shortcut, ShortcutBinding, Toolbox
@@ -161,6 +163,8 @@ __all__ = [
     "MemoryShelve",
     "MemoryDrawer",
     "Task",
+    "Booking",
+    "TaskTrigger",
     "Probe",
     "ProbeEvent",
     "ProbeStats",

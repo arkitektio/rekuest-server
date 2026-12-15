@@ -37,6 +37,7 @@ from .state import JSONPatchOperation
 from .task import (
     HoldRemember,
     OnLost,
+    SchedulePolicy,
     TaskEventChoices,
     TaskEventKind,
     TaskInstructChoices,
@@ -44,6 +45,8 @@ from .task import (
     TaskPolicy,
     TaskPolicyChoices,
     TaskStatus,
+    TaskTriggerReaction,
+    TaskTriggerReactionChoices,
 )
 
 __all__ = [
@@ -79,6 +82,9 @@ __all__ = [
     "HoldRemember",
     "TaskStatus",
     "OnLost",
+    "SchedulePolicy",
+    "TaskTriggerReaction",
+    "TaskTriggerReactionChoices",
     "TaskPolicy",
     "TaskPolicyChoices",
     # log

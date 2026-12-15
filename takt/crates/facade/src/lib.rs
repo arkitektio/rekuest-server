@@ -5,6 +5,7 @@
 //! the agent protocol lives here; GraphQL and subscriptions stay in Python.
 
 pub mod backend;
+pub mod bookings;
 pub mod caller_context;
 pub mod caller_events;
 pub mod catalog_validation;
@@ -40,10 +41,12 @@ pub mod reaper;
 pub mod redis_keys;
 pub mod registration;
 pub mod registration_lock;
+pub mod reminders;
 pub mod removal;
 pub mod retention;
 pub mod schedule_notices;
 pub mod schedules;
+pub mod scheduling;
 pub mod schema;
 pub mod service_trust;
 pub mod session;
@@ -52,6 +55,7 @@ pub mod signal_intake;
 pub mod signals;
 pub mod state_requires;
 pub mod task_bloks;
+pub mod task_triggers;
 pub mod timing;
 pub mod trace;
 pub mod transport;

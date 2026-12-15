@@ -12,9 +12,12 @@ from django.db.models import QuerySet
 from kante.types import Info
 
 from facade import enums, filters, models, scalars
+from facade.models.booking import with_span
 from facade.takt_api import DependencyLevel
 from facade.types.base import build_prescoped_queryset, row_of
+from facade.types.booking import Booking
 from facade.types.dependency import ResolvedAgentDependency, resolved_level
+from facade.types.task_trigger import TaskTrigger
 from rekuest_core import scalars as rscalars
 
 if TYPE_CHECKING:
@@ -159,6 +162,16 @@ def task_bloks(task: models.Task, info: Info | None = None) -> list[TaskBlok]:
     return bloks
 
 
+def _occupied(task: models.Task) -> tuple[datetime.datetime, datetime.datetime]:
+    """Its calendar span: annotated by the query (``calendar``), else read off one row."""
+    start = getattr(task, "span_start", None)
+    end = getattr(task, "span_end", None)
+    if start is None or end is None:
+        row = with_span(models.Task.objects.filter(pk=task.pk), "").get()
+        start, end = row.span_start, row.span_end  # pyright: ignore[reportAttributeAccessIssue]  annotations
+    return start, end
+
+
 @strawberry_django.type(
     models.Task,
     filters=filters.TaskFilter,
@@ -290,6 +303,24 @@ class Task:
     not_before: datetime.datetime | None = strawberry.field(
         description="The task is held back until then (a delayed task); null = dispatched on creation."
     )
+    duration_seconds: int | None = strawberry.field(
+        description="How long the task is expected to take, in seconds: given on assign or reschedule, else the implementation's estimate. Null: not worked out."
+    )
+    duration_explicit: bool = strawberry.field(
+        description="Whether a person gave the duration (otherwise it is the estimate)."
+    )
+    remind_before_seconds: int | None = strawberry.field(
+        description="A scheduled task reminds this long before it starts. Null: the server's default (15 minutes); 0: never."
+    )
+    reminded_at: datetime.datetime | None = strawberry.field(
+        description="When the scheduled task reminded that it is upcoming; null until then."
+    )
+    bookings: list[Booking] = strawberry.field(
+        description="What the task occupies for its time (e.g. a setup)."
+    )
+    triggers: list[TaskTrigger] = strawberry.field(
+        description="What signals do to this task."
+    )
     acted_on: list[str] = strawberry.field(
         description="List of resources or entities this task acted upon."
     )
@@ -310,6 +341,18 @@ class Task:
     @strawberry_django.field(description="List of recent instructions for this task.")
     def instructs(self) -> list[TaskInstruct]:
         return self.instructs.order_by("-created_at")[:10]
+
+    @strawberry_django.field(
+        description="When the task takes its time on a calendar: notBefore, else its dispatch, else its creation (its bookings' start)."
+    )
+    def occupies_from(self) -> datetime.datetime:
+        return _occupied(row_of(self, models.Task))[0]
+
+    @strawberry_django.field(
+        description="Until when: its end, else the later of now and occupiesFrom + duration (an hour when none) (its bookings' end)."
+    )
+    def occupies_until(self) -> datetime.datetime:
+        return _occupied(row_of(self, models.Task))[1]
 
     @strawberry_django.field(description="Get a specific argument by key.")
     def arg(self, key: str) -> scalars.Args | None:
