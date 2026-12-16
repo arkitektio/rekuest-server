@@ -202,7 +202,11 @@ wire_enum!(
 );
 wire_enum!(
     /// What a file an agent brings with it is.
-    AssetKind { MODEL_3D, IMAGE, CAD }
+    AssetKind {
+        MODEL_3D,
+        IMAGE,
+        CAD
+    }
 );
 wire_enum!(
     /// When a client shows an action's own blok: for a run of the action, or before one, to start it.

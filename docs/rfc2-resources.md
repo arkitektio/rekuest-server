@@ -129,26 +129,35 @@ bind themselves when they are used.
 ```python
 @app.declare(app="opentrons")
 class Opentrons(Protocol):
-    sample: Annotated[Slot, Extent("128 mm", "15 mm", "86 mm")]  # a slot of that name taking this
-    rack: Annotated[Slots, Extent("3 cm", "8 cm", "3 cm")]       # a family: rack[0], rack[1], …
+    # a slot of that name taking this; a family: rack[0], rack[1], …
+    sample: Annotated[Slot, Extent("128 mm", "15 mm", "86 mm")]
+    rack: Annotated[Slots, Extent("3 cm", "8 cm", "3 cm")]
+
     def run_protocol(self, protocol: str) -> None: ...
+
 
 @app.declare(app="microscope")
 class Microscope(Protocol):
     stage: Annotated[Slot, Extent("128 mm", "15 mm", "86 mm")]
+
     def to_load_position(self) -> None: ...
+
 
 @app.declare(app="arm")
 class Arm(Protocol):
     def move_sample(self, thing: Thing, route: Trajectory) -> None: ...
 
+
 @thing(label="holder", source=Vendor("Thorlabs", "SBS-H1"), footprint=SBS_PLATE)
 class Holder(Thing):
     """SBS holder for four slides"""
 
-@thing(label="bench", reference="bench_reference")  # a scene blok: <Printable file=...> parts
+
+# reference: a scene blok of <Printable file=...> parts
+@thing(label="bench", reference="bench_reference")
 class Bench(Thing):
-    holder: Annotated[Slot, Pose(y="90 cm"), sbs_seat()]   # its frame; demanded at binding
+    holder: Annotated[Slot, Pose(y="90 cm"), sbs_seat()]  # demanded at binding
+
 
 @app.workflow
 def image(
@@ -158,7 +167,9 @@ def image(
     bench: Bench,
     holder: Annotated[Holder, At("bench.holder")],
     to_deck: Annotated[Trajectory, Route("arm", "bench.holder", "opentrons.sample")],
-    to_stage: Annotated[Trajectory, Route("arm", "opentrons.sample", "microscope.stage")],
+    to_stage: Annotated[
+        Trajectory, Route("arm", "opentrons.sample", "microscope.stage")
+    ],
     back: Annotated[Trajectory, Route("arm", "microscope.stage", "bench.holder")],
 ) -> None:
     with to_deck.moving(holder):
