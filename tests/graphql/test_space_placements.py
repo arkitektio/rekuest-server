@@ -36,8 +36,16 @@ MOVED = [
 ]
 
 
-def _agent_in(org: Organization, user: User, prefix: str) -> Agent:
-    """An agent of ``user`` in ``org`` with its own client, app and release."""
+def _agent_in(
+    org: Organization,
+    user: User,
+    prefix: str,
+    extent: tuple[float, ...] | None = (0.4, 0.6, 0.4),
+) -> Agent:
+    """An agent of ``user`` in ``org`` with its own client, app and release.
+
+    It has an extent, as an arm's app declares one: only an agent with a size is placed.
+    """
     client = Client.objects.create(
         client_id=f"{prefix}-client",
         device=Device.objects.create(device_id=f"{prefix}-device"),
@@ -53,6 +61,7 @@ def _agent_in(org: Organization, user: User, prefix: str) -> Agent:
         user=user,
         client=client,
         organization=org,
+        extent=list(extent) if extent else None,
     )
 
 
@@ -175,6 +184,26 @@ class TestSpacePlacements:
         assert (await _run(context, ROOM, {"room": "lab"}))["spaceByReference"][
             "placements"
         ] == []
+
+    async def test_an_agent_without_an_extent_is_not_placed(
+        self, backend_stack: Deployment
+    ) -> None:
+        context, user, _client, org = await sync_to_async(tenant_context)(TEST_TOKEN)
+        sizeless = await sync_to_async(_agent_in)(org, user, "sizeless", extent=None)
+        refused = await schema.execute(
+            SAVE,
+            context_value=context,
+            variable_values={
+                "input": {
+                    "room": "lab",
+                    "agent": str(sizeless.pk),
+                    "role": "robot",
+                    "affineMatrix": SHIFTED,
+                }
+            },
+        )
+        assert refused.errors and "has no size yet" in refused.errors[0].message
+        assert not await Placement.objects.filter(agent=sizeless).aexists()
 
     async def test_a_matrix_that_is_not_4x4_is_refused(
         self, backend_stack: Deployment
