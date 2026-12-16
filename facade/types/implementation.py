@@ -113,6 +113,9 @@ class Implementation:
         description="Agent running this implementation."
     )
     action: Action = strawberry_django.field(description="The action this implements.")
+    teaches: rscalars.AnyDefault | None = strawberry_django.field(
+        description="Set: it teaches its agent a route (RFC-2): {port, requires}. Its `port` argument takes the two slots; recorded when the task completes."
+    )
     params: rscalars.AnyDefault = strawberry_django.field(
         description="Arbitrary parameters for the implementation."
     )

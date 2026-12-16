@@ -234,6 +234,25 @@ pub struct RouteDeclarationInputModel {
     pub multi: bool,
 }
 
+/// What the mover's own state must hold to carry along a route it was taught
+/// (`RouteStateRequirementInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RouteStateRequirementInputModel {
+    pub state: String,
+    pub path: String,
+    pub operator: crate::enums::DescriptorOperator,
+    #[serde(default)]
+    pub value: Value,
+}
+
+/// An implementation that teaches its agent a route (`TeachingInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TeachingInputModel {
+    pub port: String,
+    #[serde(default)]
+    pub requires: Vec<RouteStateRequirementInputModel>,
+}
+
 /// An agent an implementation or blok depends on (`AgentDependencyInputModel`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentDependencyInputModel {
@@ -789,6 +808,9 @@ pub struct ImplementationInputModel {
     /// The routes it moves things along, over its dependency keys; bound when used.
     #[serde(default)]
     pub routes: Option<Vec<RouteDeclarationInputModel>>,
+    /// Set: it teaches its agent a route between two slots, recorded when its task completes.
+    #[serde(default)]
+    pub teaches: Option<TeachingInputModel>,
 }
 
 impl ImplementationInputModel {

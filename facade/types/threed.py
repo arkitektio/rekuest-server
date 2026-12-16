@@ -59,6 +59,9 @@ class Slot:
         description="The agent or thing it belongs to."
     )
     created_at: datetime.datetime
+    posed_at: datetime.datetime = strawberry_django.field(
+        description="When its pose or extent last changed: a route taught before it is stale."
+    )
 
     @strawberry_django.field(description="The things placed in it now.")
     def placements(self) -> list[Placement]:
@@ -153,6 +156,18 @@ class Space:
         description="Where someone left each agent in this room."
     )
 
+    @strawberry_django.field(
+        description="The routes taught to the movers placed in this room, to draw."
+    )
+    def taught_routes(self) -> list[TaughtRoute]:
+        movers = models.Placement.objects.filter(space_id=self.id).values("agent_id")
+        return cast(
+            "list[TaughtRoute]",
+            models.TaughtRoute.objects.filter(mover_id__in=movers).select_related(
+                "from_slot", "to_slot"
+            ),
+        )
+
     @classmethod
     def get_queryset(
         cls, queryset: QuerySet[models.Space], info: Info, **kwargs: object
@@ -220,11 +235,16 @@ class Placement:
 
 
 def route_is_stale(route: models.TaughtRoute) -> bool:
-    """Whether the mover, or an owner of either slot, was placed anew since it was taught."""
+    """Whether the mover or an owner of either slot was placed anew, or either slot posed
+    anew, since it was taught."""
     owners = {route.mover_id, route.from_slot.agent_id, route.to_slot.agent_id} - {None}
-    return models.Placement.objects.filter(
-        agent_id__in=owners, updated_at__gt=route.taught_at
-    ).exists()
+    return (
+        route.from_slot.posed_at > route.taught_at
+        or route.to_slot.posed_at > route.taught_at
+        or models.Placement.objects.filter(
+            agent_id__in=owners, updated_at__gt=route.taught_at
+        ).exists()
+    )
 
 
 @strawberry_django.type(
@@ -240,12 +260,15 @@ class TaughtRoute:
         description="The app's own name for it (a trajectory), handed back when it is used."
     )
     conditions: scalars.Args | None = strawberry_django.field(
-        description="What must hold to use it: {empty: [slot ids]}."
+        description="What must hold to use it: {empty: [slot ids], state: [requirements on the mover's state]}."
+    )
+    points: scalars.Args | None = strawberry_django.field(
+        description="The poses it passes, if its app said: row-major 4x4s (16 numbers) in the mover's frame, meters, Y up."
     )
     taught_at: datetime.datetime
 
     @strawberry_django.field(
-        description="The mover, or an owner of either slot, was placed anew since: teach it again."
+        description="The mover or an owner of either slot was placed anew, or either slot posed anew, since: teach it again."
     )
     def stale(self) -> bool:
         return route_is_stale(cast("models.TaughtRoute", self))

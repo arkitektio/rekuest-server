@@ -10,7 +10,7 @@ import strawberry_django
 from django.db.models import QuerySet
 from kante.types import Info
 
-from facade import filters, loaders, models, things
+from facade import filters, loaders, models, route_checks, things
 from facade.takt_api import (
     BoundAgent,
     BoundImplementation,
@@ -379,6 +379,21 @@ class ResolvedAgentDependency:
 
 
 @strawberry.type(
+    description="A pair of slots a route's mover could be taught now, through its teaching implementation (RFC-2)."
+)
+class RouteTeach:
+    mover: strawberry.ID = strawberry.field(description="The mover to teach.")
+    implementation: strawberry.ID = strawberry.field(
+        description="Its teaching implementation."
+    )
+    port: str = strawberry.field(description="The argument that takes the two slots.")
+    from_slot: strawberry.ID
+    to_slot: strawberry.ID
+    source: str
+    target: str
+
+
+@strawberry.type(
     description="A route an implementation declares, as a dry run would bind it: `usable` of `total` member routes (one, unless multi) can be used now."
 )
 class RouteForecast:
@@ -391,6 +406,9 @@ class RouteForecast:
     usable: int
     unmet: list[str] = strawberry.field(
         description="Why moves along it will hold, per member."
+    )
+    teach: list[RouteTeach] = strawberry.field(
+        description="The members its mover could be taught now: assign the implementation with the two slots."
     )
 
 
@@ -417,16 +435,43 @@ class DependencyTree:
         description="The routes it moves things along, under these bindings: a move along one that is unmet holds until a person sees to it (teaches it, clears the way). Never part of `satisfied`."
     )
     def routes(self) -> list[RouteForecast]:
-        return [
-            RouteForecast(
-                key=r.key,
-                mover=r.mover,
-                source=r.source,
-                target=r.target,
-                multi=r.multi,
-                total=r.total,
-                usable=r.usable,
-                unmet=r.unmet,
+        forecasts = []
+        for r in self._value.routes:
+            # What the mover's state must hold, on its last report: the server's to read.
+            failing = [
+                reasons
+                for check in r.checks
+                if (
+                    reasons := route_checks.unmet(
+                        check.mover, check.route, check.requires
+                    )
+                )
+            ]
+            forecasts.append(
+                RouteForecast(
+                    key=r.key,
+                    mover=r.mover,
+                    source=r.source,
+                    target=r.target,
+                    multi=r.multi,
+                    total=r.total,
+                    usable=max(0, r.usable - len(failing)),
+                    unmet=[
+                        *r.unmet,
+                        *(reason for reasons in failing for reason in reasons),
+                    ],
+                    teach=[
+                        RouteTeach(
+                            mover=strawberry.ID(t.mover),
+                            implementation=strawberry.ID(t.implementation),
+                            port=t.port,
+                            from_slot=strawberry.ID(t.from_slot),
+                            to_slot=strawberry.ID(t.to_slot),
+                            source=t.source,
+                            target=t.target,
+                        )
+                        for t in r.teach
+                    ],
+                )
             )
-            for r in self._value.routes
-        ]
+        return forecasts

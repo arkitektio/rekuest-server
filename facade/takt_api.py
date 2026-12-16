@@ -12,7 +12,7 @@ import datetime
 from dataclasses import dataclass
 from typing import ClassVar, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from facade import models
 from facade.caller_context import CallerContext
@@ -215,6 +215,26 @@ class ResolveRequest(Request):
     input: DependencyTreeInputModel
 
 
+class RouteTeach(Answer):
+    """A pair of slots its mover could be taught now: through its teaching implementation."""
+
+    mover: str
+    implementation: str
+    port: str
+    from_slot: str = Field(alias="fromSlot")
+    to_slot: str = Field(alias="toSlot")
+    source: str
+    target: str
+
+
+class RouteCheck(Answer):
+    """A usable pair whose mover's state must hold something: tested on its last report."""
+
+    mover: str
+    route: str
+    requires: list[JSONObject] = []
+
+
 class RouteForecast(Answer):
     """One declared route under the dry run's bindings: usable now, or why its move will hold."""
 
@@ -226,6 +246,8 @@ class RouteForecast(Answer):
     total: int = 0
     usable: int = 0
     unmet: list[str] = []
+    teach: list[RouteTeach] = []
+    checks: list[RouteCheck] = []
 
 
 class ResolveAnswer(DependencyLevel):

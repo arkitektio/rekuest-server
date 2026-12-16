@@ -553,6 +553,26 @@ class RouteDeclarationInput:
 
 
 @pydantic.input(
+    models.RouteStateRequirementInputModel,
+    description="What the mover's own state must hold to carry along a route it was taught.",
+)
+class RouteStateRequirementInput:
+    state: str
+    path: str
+    operator: enums.DescriptorOperator
+    value: scalars.Arg | None = None
+
+
+@pydantic.input(
+    models.TeachingInputModel,
+    description="An implementation that teaches its agent a route: recorded when its task completes.",
+)
+class TeachingInput:
+    port: str
+    requires: list[RouteStateRequirementInput] = strawberry.field(default_factory=list)
+
+
+@pydantic.input(
     models.AgentDependencyInputModel,
     description="""A dependency for a implementation. By defining dependencies, you can
     create a dependency graph for your implementations and actions""",
@@ -701,6 +721,7 @@ class ImplementationInput:
     fits: list[FitsInput] | None = None
     place_requires: list[PlaceRequirementInput] | None = None
     routes: list[RouteDeclarationInput] | None = None
+    teaches: TeachingInput | None = None
 
 
 @pydantic.input(

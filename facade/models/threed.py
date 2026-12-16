@@ -90,6 +90,10 @@ class Slot(models.Model):
         get_user_model(), on_delete=models.SET_NULL, null=True, blank=True
     )
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    posed_at = models.DateTimeField(
+        db_default=Now(),
+        help_text="When its pose or extent last changed: a route taught before it is stale",
+    )
 
     class Meta:
         constraints = [
@@ -206,7 +210,8 @@ class Placement(models.Model):
 class TaughtRoute(models.Model):
     """How a mover carries a thing from one slot to another, as its app was taught (RFC-2).
 
-    Counts while it is newer than the placements of the mover and of both slots' owners.
+    Counts while it is newer than the placements of the mover and of both slots' owners, and
+    than both slots' poses.
     """
 
     mover_id: int
@@ -222,7 +227,12 @@ class TaughtRoute(models.Model):
     conditions = models.JSONField(
         null=True,
         blank=True,
-        help_text="What must hold to use it: {empty: [slot ids]}",
+        help_text="What must hold to use it: {empty: [slot ids], state: [requirements on the mover's state]}",
+    )
+    points = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="The poses it passes, if its app said: row-major 4x4s in the mover's frame (meters, Y up), to draw",
     )
     taught_at = models.DateTimeField(auto_now=True, db_default=Now())
     taught_by = models.ForeignKey(

@@ -59,6 +59,7 @@ pub mod signals;
 pub mod state_requires;
 pub mod task_bloks;
 pub mod task_triggers;
+pub mod teaching;
 pub mod things;
 pub mod timing;
 pub mod trace;

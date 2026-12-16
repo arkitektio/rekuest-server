@@ -237,6 +237,12 @@ async fn finalize_from_agent(
     {
         return Ok(()); // lost the race to another report or a sweep: theirs is the outcome
     }
+    if kind == "COMPLETED" && !row.is_done {
+        // A teaching is recorded only once it is done.
+        if let Err(error) = crate::teaching::record(&ctx.db, row.id).await {
+            tracing::warn!(task = row.id, %error, "the route it taught could not be recorded");
+        }
+    }
     transitions::unfold_to_higher_order(
         ctx,
         row.id,

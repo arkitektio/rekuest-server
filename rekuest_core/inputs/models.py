@@ -1683,6 +1683,27 @@ class RouteDeclarationInputModel(BaseModel):
     multi: bool = Field(default=False, description="A family of routes")
 
 
+class RouteStateRequirementInputModel(BaseModel):
+    """What the mover's own state must hold to carry along a route it was taught."""
+
+    state: str = Field(description="The state's interface on the mover")
+    path: str = Field(description="An RFC 6901 pointer into its value")
+    operator: enums.DescriptorOperator = Field(
+        description="How the value at `path` compares"
+    )
+    value: JsonValue = Field(default=None, description="What it is compared with")
+
+
+class TeachingInputModel(BaseModel):
+    """An implementation that teaches its agent a route: recorded when its task completes."""
+
+    port: str = Field(description="The `Teaching` parameter: the two slots")
+    requires: list[RouteStateRequirementInputModel] = Field(
+        default_factory=list,
+        description="What its state must hold to carry along what it was taught",
+    )
+
+
 class AgentDependencyInputModel(BaseModel):
     key: str = Field(
         description="The key of this dependency, when assigning you can reference this key to specify which agent_dependency you are assigning to."
@@ -2111,6 +2132,10 @@ class ImplementationInputModel(BaseModel):
     routes: list[RouteDeclarationInputModel] | None = Field(
         default=None,
         description="The routes it moves things along: bound when used (a thing's `depart`), shown as a forecast.",
+    )
+    teaches: TeachingInputModel | None = Field(
+        default=None,
+        description="Set: it teaches its agent a route between two slots, recorded when its task completes.",
     )
 
     @model_validator(mode="after")

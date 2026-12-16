@@ -3260,6 +3260,18 @@ input CreateSlotInput {
   seatTolerance: Float = null
 }
 
+"""A new room of the organization, empty until something is placed in it."""
+input CreateSpaceInput {
+  """What the lab calls the room ('Lab 2.14')."""
+  name: String!
+  description: String = null
+
+  """
+  What finds it again: a blok's `room` (`room:lab-214`). Left out, made from the name.
+  """
+  reference: String = null
+}
+
 """Declare that one action tests another."""
 input CreateTestCaseInput {
   """The action under test."""
@@ -3310,6 +3322,14 @@ input CreateThingInput {
 
   """Its slots, posed in its frame: a design's"""
   slots: [AgentSlotInput!] = null
+
+  """The room it is in: placed there, where in it not known yet"""
+  space: ID = null
+
+  """
+  Things are put down anywhere on it (a bench top): each makes a slot where it lands
+  """
+  dynamicSlots: Boolean = false
 }
 
 """
@@ -4318,6 +4338,11 @@ type Implementation {
   """The action this implements."""
   action: Action!
 
+  """
+  Set: it teaches its agent a route (RFC-2): {port, requires}. Its `port` argument takes the two slots; recorded when the task completes.
+  """
+  teaches: AnyDefault
+
   """Arbitrary parameters for the implementation."""
   params: AnyDefault!
 
@@ -4642,6 +4667,11 @@ input ImplementationInput {
   The routes it moves things along: bound when used (a thing's `depart`), shown as a forecast.
   """
   routes: [RouteDeclarationInput!] = null
+
+  """
+  Set: it teaches its agent a route between two slots, recorded when its task completes.
+  """
+  teaches: TeachingInput = null
 }
 
 """
@@ -5844,6 +5874,11 @@ type Mutation {
   setBusy(input: SetBusyInput!): [ResourceBlock!]! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """
+  Make a room: a name, and the reference a blok's `room` finds it by (made from the name when left out). Empty until something is placed in it. Coordinators only.
+  """
+  createSpace(input: CreateSpaceInput!): Space! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_coordinator"])
+
+  """
   Keep where an agent stands in a space (a room), for everyone: the space a blok's `room` names, made when none has it yet.
   """
   savePlacement(input: SavePlacementInput!): Placement! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
@@ -6674,9 +6709,9 @@ type Query {
   bookings(start: DateTime!, end: DateTime!, identifier: String = null, object: ID = null, resource: ID = null): [Booking!]! @auth(required_scopes: ["rekuest_read"])
 
   """
-  The lab calendar: planned work that overlaps [start, end), earliest first. Root tasks scheduled for a time (notBefore) or booking something; runs started at once, booking nothing, are left out. Narrowed to agents, to kinds of agent (people HUMAN, apps WEBSOCKET, server agents WEBHOOK), or to tasks booking one thing (identifier, object). At most 62 days.
+  The lab calendar: planned work that overlaps [start, end), earliest first. Root tasks scheduled for a time (notBefore) or booking something; runs started at once, booking nothing, are left out. Narrowed to agents, to kinds of agent (people HUMAN, apps WEBSOCKET, server agents WEBHOOK), to tasks booking one thing (identifier, object), or to tasks that involve every one of `involving` (agents: a task runs on it, books it, names it in an arg, or depends on it). At most 62 days.
   """
-  calendar(start: DateTime!, end: DateTime!, agents: [ID!] = null, agentKinds: [AgentKind!] = null, identifier: String = null, object: ID = null): [Task!]! @auth(required_scopes: ["rekuest_read"])
+  calendar(start: DateTime!, end: DateTime!, agents: [ID!] = null, agentKinds: [AgentKind!] = null, identifier: String = null, object: ID = null, involving: [ID!] = null): [Task!]! @auth(required_scopes: ["rekuest_read"])
 
   """How much waits on you: open tasks in your inbox and holds you decide."""
   inboxCount: Int! @auth(required_scopes: ["rekuest_read"])
@@ -7455,6 +7490,46 @@ type RouteForecast {
 
   """Why moves along it will hold, per member."""
   unmet: [String!]!
+
+  """
+  The members its mover could be taught now: assign the implementation with the two slots.
+  """
+  teach: [RouteTeach!]!
+}
+
+"""
+What the mover's own state must hold to carry along a route it was taught.
+"""
+input RouteStateRequirementInput {
+  """The state's interface on the mover"""
+  state: String!
+
+  """An RFC 6901 pointer into its value"""
+  path: String!
+
+  """How the value at `path` compares"""
+  operator: DescriptorOperator!
+
+  """What it is compared with"""
+  value: Arg = null
+}
+
+"""
+A pair of slots a route's mover could be taught now, through its teaching implementation (RFC-2).
+"""
+type RouteTeach {
+  """The mover to teach."""
+  mover: ID!
+
+  """Its teaching implementation."""
+  implementation: ID!
+
+  """The argument that takes the two slots."""
+  port: String!
+  fromSlot: ID!
+  toSlot: ID!
+  source: String!
+  target: String!
 }
 
 """Slim snapshot of a schedule or trigger for the change feeds."""
@@ -7495,6 +7570,16 @@ input SavePlacementInput {
   Where it stands: a 4x4 affine matrix, row-major, in meters with Y up, from the agent's model into the space.
   """
   affineMatrix: [[Float!]!]!
+
+  """
+  The slot it sits in (of an agent or thing standing in the room): the pose is then from the slot's origin.
+  """
+  slot: ID = null
+
+  """
+  A thing with dynamic slots it is put down on: a slot is made where it lands, the pose relative to that thing.
+  """
+  on: ID = null
 }
 
 """
@@ -8214,9 +8299,19 @@ type Slot {
   """Declared by its agent's app, which replaces it when it registers."""
   declared: Boolean!
 
+  """
+  Made where a thing was put down on a thing with dynamic slots; gone once nothing is in it.
+  """
+  dynamic: Boolean!
+
   """The agent or thing it belongs to."""
   agent: Agent!
   createdAt: DateTime!
+
+  """
+  When its pose or extent last changed: a route taught before it is stale.
+  """
+  posedAt: DateTime!
 
   """The things placed in it now."""
   placements: [Placement!]!
@@ -8269,6 +8364,9 @@ type Space {
 
   """Where someone left each agent in this room."""
   placements(filters: PlacementFilter, ordering: [PlacementOrder!]! = [], pagination: OffsetPaginationInput): [Placement!]!
+
+  """The routes taught to the movers placed in this room, to draw."""
+  taughtRoutes: [TaughtRoute!]!
 }
 
 """A way to filter spaces"""
@@ -9631,12 +9729,19 @@ type TaughtRoute {
   """The app's own name for it (a trajectory), handed back when it is used."""
   handle: String!
 
-  """What must hold to use it: {empty: [slot ids]}."""
+  """
+  What must hold to use it: {empty: [slot ids], state: [requirements on the mover's state]}.
+  """
   conditions: Args
+
+  """
+  The poses it passes, if its app said: row-major 4x4s (16 numbers) in the mover's frame, meters, Y up.
+  """
+  points: Args
   taughtAt: DateTime!
 
   """
-  The mover, or an owner of either slot, was placed anew since: teach it again.
+  The mover or an owner of either slot was placed anew, or either slot posed anew, since: teach it again.
   """
   stale: Boolean!
 }
@@ -9650,6 +9755,17 @@ input TeachRouteInput {
   toSlot: ID!
   handle: String!
   empty: [ID!] = null
+}
+
+"""
+An implementation that teaches its agent a route: recorded when its task completes.
+"""
+input TeachingInput {
+  """The `Teaching` parameter: the two slots"""
+  port: String!
+
+  """What its state must hold to carry along what it was taught"""
+  requires: [RouteStateRequirementInput!]! = []
 }
 
 """Defines a test case comparing expected behavior for actions."""
@@ -9771,6 +9887,11 @@ type Thing {
 
   """[x, y, z] in meters: the box it takes. Null: fit unchecked"""
   footprint: [Float!]
+
+  """
+  Things are put down anywhere on it (a bench top): each makes a slot where it lands
+  """
+  dynamicSlots: Boolean!
   creator: User
   createdAt: DateTime!
 
@@ -10176,6 +10297,7 @@ input UpdateThingInput {
   description: String = null
   model: String = null
   footprint: [Float!] = null
+  dynamicSlots: Boolean = null
 }
 
 """

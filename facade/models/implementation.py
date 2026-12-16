@@ -285,12 +285,17 @@ class Implementation(models.Model):
     place_requires = models.JSONField(
         null=True,
         blank=True,
-        help_text="Where its dependencies must be before it runs (RFC-2): [{kind: AT|FILLED, thing?, owner, slot, label?}], owner a dependency key or 'room:<ref>'. Unmet holds it",
+        help_text="Where its dependencies must be before it runs (RFC-2): [{kind: AT|FILLED, thing?, owner, slot, label?}], owner a dependency key or 'self'. Unmet holds it",
     )
     routes = models.JSONField(
         null=True,
         blank=True,
         help_text="The routes it moves things along (RFC-2): [{key, mover, source, target, multi}], over its dependency keys ('opentrons.sample', 'opentrons.rack[*]'). Bound when used; shown as a forecast",
+    )
+    teaches = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Set: it teaches its agent a route (RFC-2): {port, requires}. Its Teaching argument names the two slots; recorded when its task completes",
     )
     estimated_runtime = models.JSONField(
         null=True,

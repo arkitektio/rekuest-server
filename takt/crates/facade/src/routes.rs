@@ -15,6 +15,8 @@ pub struct Bound {
     pub source: Found,
     pub target: Found,
     pub handle: String,
+    /// What the mover's own state must hold to carry along it, as it was taught.
+    pub requires: Vec<Value>,
 }
 
 impl Bound {
@@ -101,23 +103,10 @@ pub async fn bind_in(
             source,
             target,
             handle: "by hand".into(),
+            requires: vec![],
         }));
     }
-    let taught: Option<(String, Option<Value>, bool)> = sqlx::query_as(
-        "SELECT r.handle, r.conditions,
-                EXISTS (SELECT 1 FROM facade_placement p
-                         WHERE p.agent_id IN (r.mover_id, $4, $5) AND p.updated_at > r.taught_at)
-           FROM facade_taughtroute r
-          WHERE r.mover_id = $1 AND r.from_slot_id = $2 AND r.to_slot_id = $3",
-    )
-    .bind(mover_id)
-    .bind(source.id)
-    .bind(target.id)
-    .bind(source.owner)
-    .bind(target.owner)
-    .fetch_optional(db)
-    .await?;
-    let (handle, conditions) = match taught {
+    let (handle, conditions) = match taught(db, mover_id, &source, &target).await? {
         None => return Ok(Err(format!("Teach {mover_name} {route}."))),
         Some((_, _, true)) => {
             return Ok(Err(format!(
@@ -156,11 +145,90 @@ pub async fn bind_in(
             )));
         }
     }
+    let requires = conditions
+        .as_ref()
+        .and_then(|c| c.get("state"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     Ok(Ok(Bound {
         mover: mover_id,
         source,
         target,
         handle,
+        requires,
+    }))
+}
+
+/// The mover's taught route between two slots: its handle, conditions, and whether it is stale
+/// (the mover or a slot's owner placed anew, or either slot posed anew, since).
+async fn taught(
+    db: &PgPool,
+    mover: i64,
+    source: &Found,
+    target: &Found,
+) -> Result<Option<(String, Option<Value>, bool)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT r.handle, r.conditions,
+                EXISTS (SELECT 1 FROM facade_placement p
+                         WHERE p.agent_id IN (r.mover_id, $4, $5) AND p.updated_at > r.taught_at)
+             OR EXISTS (SELECT 1 FROM facade_slot s
+                         WHERE s.id IN ($2, $3) AND s.posed_at > r.taught_at)
+           FROM facade_taughtroute r
+          WHERE r.mover_id = $1 AND r.from_slot_id = $2 AND r.to_slot_id = $3",
+    )
+    .bind(mover)
+    .bind(source.id)
+    .bind(target.id)
+    .bind(source.owner)
+    .bind(target.owner)
+    .fetch_optional(db)
+    .await
+}
+
+/// A pair a person could teach now: the mover is bound and can be taught (it declares a
+/// teaching action), both slots resolve and are no dynamic spots, and no fresh route joins them.
+async fn teachable(
+    db: &PgPool,
+    bindings: &Bindings,
+    mover: &str,
+    source: &str,
+    target: &str,
+) -> Result<Option<Value>, sqlx::Error> {
+    let Some(&mover_id) = bindings.agents.get(mover) else {
+        return Ok(None);
+    };
+    let (Ok(source), Ok(target)) = (
+        slot(db, bindings, source).await?,
+        slot(db, bindings, target).await?,
+    ) else {
+        return Ok(None);
+    };
+    if let Some((_, _, false)) = taught(db, mover_id, &source, &target).await? {
+        return Ok(None);
+    }
+    let teaching: Option<(i64, String)> = sqlx::query_as(
+        "SELECT i.id, i.teaches ->> 'port' FROM facade_implementation i
+           JOIN facade_agent a ON a.id = i.agent_id
+          WHERE i.agent_id = $1 AND i.teaches IS NOT NULL AND a.kind <> 'HUMAN'
+            AND NOT EXISTS (SELECT 1 FROM facade_slot s WHERE s.id IN ($2, $3) AND s.dynamic)
+          ORDER BY i.id LIMIT 1",
+    )
+    .bind(mover_id)
+    .bind(source.id)
+    .bind(target.id)
+    .fetch_optional(db)
+    .await?;
+    Ok(teaching.map(|(implementation, port)| {
+        json!({
+            "mover": mover_id.to_string(),
+            "implementation": implementation.to_string(),
+            "port": port,
+            "fromSlot": source.id.to_string(),
+            "toSlot": target.id.to_string(),
+            "source": source.name,
+            "target": target.name,
+        })
     }))
 }
 
@@ -276,10 +344,20 @@ pub async fn forecast(
             .iter()
             .flat_map(|s| targets.iter().map(move |t| (s, t)))
             .collect();
-        let mut unmet = vec![];
+        let (mut unmet, mut teach, mut checks) = (vec![], vec![], vec![]);
         for (source, target) in &pairs {
-            if let Err(reason) = bind_in(db, bindings, mover, source, target).await? {
-                unmet.push(reason);
+            match bind_in(db, bindings, mover, source, target).await? {
+                Err(reason) => {
+                    unmet.push(reason);
+                    teach.extend(teachable(db, bindings, mover, source, target).await?);
+                }
+                // The mover's state is the server's to read: the forecast tests it.
+                Ok(bound) if !bound.requires.is_empty() => checks.push(json!({
+                    "mover": bound.mover.to_string(),
+                    "route": format!("{} → {}", bound.source.name, bound.target.name),
+                    "requires": bound.requires,
+                })),
+                Ok(_) => {}
             }
         }
         if pairs.is_empty() {
@@ -294,6 +372,8 @@ pub async fn forecast(
             "total": pairs.len(),
             "usable": pairs.len() - unmet.len().min(pairs.len()),
             "unmet": unmet,
+            "teach": teach,
+            "checks": checks,
         }));
     }
     Ok(found)

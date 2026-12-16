@@ -971,7 +971,12 @@ pub async fn implement_agent(
              VALUES ($1, $2, $3, $4, $5, true, now())
              ON CONFLICT (agent_id, name)
              DO UPDATE SET affine_matrix = excluded.affine_matrix, extent = excluded.extent,
-                           seat_tolerance = excluded.seat_tolerance, declared = true",
+                           seat_tolerance = excluded.seat_tolerance, declared = true,
+                           -- Posed anew only if it moved: routes taught before go stale.
+                           posed_at = CASE
+                               WHEN facade_slot.affine_matrix IS DISTINCT FROM excluded.affine_matrix
+                                 OR facade_slot.extent IS DISTINCT FROM excluded.extent
+                               THEN now() ELSE facade_slot.posed_at END",
         )
         .bind(agent)
         .bind(&slot.name)

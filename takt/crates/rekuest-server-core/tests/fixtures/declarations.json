@@ -282,7 +282,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -379,7 +380,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -1051,7 +1053,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -1276,7 +1279,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -1796,7 +1800,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -1893,7 +1898,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -1972,7 +1978,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -2069,7 +2076,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -2184,7 +2192,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -2847,7 +2856,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -2962,7 +2972,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -3059,7 +3070,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -3174,7 +3186,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -3289,7 +3302,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -3386,7 +3400,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -7213,7 +7228,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -8009,7 +8025,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -8749,7 +8766,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -9525,7 +9543,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -9763,7 +9782,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -10114,7 +10134,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -10325,7 +10346,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -10684,7 +10706,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -10763,7 +10786,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -10860,7 +10884,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -10939,7 +10964,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -11490,7 +11516,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -11729,7 +11756,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -11808,7 +11836,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -12091,7 +12120,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -12187,7 +12217,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -12643,7 +12674,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -12742,7 +12774,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     },
     {
      "definition": {
@@ -12821,7 +12854,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -13588,7 +13622,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -13992,7 +14027,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -14592,7 +14628,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": [],
@@ -14674,7 +14711,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -14686,6 +14724,241 @@
   },
   "hashes": [
    "f2b2860085defd0cbf2dc539a340d7deef051b2d01a028c0e7c42ca4e2ff75dd"
+  ]
+ },
+ "teaching a route": {
+  "input": {
+   "implementations": [
+    {
+     "interface": "act",
+     "definition": {
+      "key": "act",
+      "name": "Act",
+      "kind": "FUNCTION",
+      "args": [
+       {
+        "key": "route",
+        "kind": "DICT",
+        "children": [
+         {
+          "key": "...",
+          "kind": "STRING"
+         }
+        ]
+       }
+      ],
+      "returns": [
+       {
+        "key": "handle",
+        "kind": "STRING"
+       },
+       {
+        "key": "points",
+        "kind": "LIST",
+        "nullable": true,
+        "children": [
+         {
+          "key": "...",
+          "kind": "LIST",
+          "children": [
+           {
+            "key": "...",
+            "kind": "FLOAT"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "teaches": {
+      "port": "route",
+      "requires": [
+       {
+        "state": "arm",
+        "path": "/tool",
+        "operator": "EQUALS",
+        "value": "gripper"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "dump": {
+   "name": null,
+   "description": null,
+   "states": null,
+   "implementations": [
+    {
+     "definition": {
+      "key": "act",
+      "version": "1",
+      "description": null,
+      "collections": [],
+      "name": "Act",
+      "stateful": false,
+      "pure": false,
+      "idempotent": false,
+      "allow_probe": false,
+      "port_groups": [],
+      "args": [
+       {
+        "key": "route",
+        "label": null,
+        "kind": "DICT",
+        "description": null,
+        "identifier": null,
+        "nullable": false,
+        "effects": null,
+        "choices": null,
+        "reference_unit": null,
+        "proposed_units": null,
+        "dimension": null,
+        "children": [
+         {
+          "key": "...",
+          "label": null,
+          "kind": "STRING",
+          "description": null,
+          "identifier": null,
+          "nullable": false,
+          "effects": null,
+          "choices": null,
+          "reference_unit": null,
+          "proposed_units": null,
+          "dimension": null,
+          "children": null,
+          "validators": null,
+          "default": null,
+          "widget": null,
+          "requires": null
+         }
+        ],
+        "validators": null,
+        "default": null,
+        "widget": null,
+        "requires": null
+       }
+      ],
+      "returns": [
+       {
+        "key": "handle",
+        "label": null,
+        "kind": "STRING",
+        "description": null,
+        "identifier": null,
+        "nullable": false,
+        "effects": null,
+        "choices": null,
+        "reference_unit": null,
+        "proposed_units": null,
+        "dimension": null,
+        "children": null,
+        "widget": null,
+        "provides": null
+       },
+       {
+        "key": "points",
+        "label": null,
+        "kind": "LIST",
+        "description": null,
+        "identifier": null,
+        "nullable": true,
+        "effects": null,
+        "choices": null,
+        "reference_unit": null,
+        "proposed_units": null,
+        "dimension": null,
+        "children": [
+         {
+          "key": "...",
+          "label": null,
+          "kind": "LIST",
+          "description": null,
+          "identifier": null,
+          "nullable": false,
+          "effects": null,
+          "choices": null,
+          "reference_unit": null,
+          "proposed_units": null,
+          "dimension": null,
+          "children": [
+           {
+            "key": "...",
+            "label": null,
+            "kind": "FLOAT",
+            "description": null,
+            "identifier": null,
+            "nullable": false,
+            "effects": null,
+            "choices": null,
+            "reference_unit": null,
+            "proposed_units": null,
+            "dimension": null,
+            "children": null,
+            "widget": null,
+            "provides": null
+           }
+          ],
+          "widget": null,
+          "provides": null
+         }
+        ],
+        "widget": null,
+        "provides": null
+       }
+      ],
+      "kind": "FUNCTION",
+      "is_test_for": [],
+      "is_dev": false,
+      "catalogs": [],
+      "protocols": []
+     },
+     "dependencies": [],
+     "interface": "act",
+     "params": null,
+     "instance_id": null,
+     "locks": null,
+     "optimistics": null,
+     "manipulates": null,
+     "needs_token": true,
+     "provenance_audience": null,
+     "effects": "UNKNOWN",
+     "execution": "PLAIN",
+     "code_hash": null,
+     "logo": null,
+     "asks": null,
+     "informs": null,
+     "dynamic_asks": null,
+     "dynamic_calls": null,
+     "dynamic_informs": null,
+     "estimated_runtime": null,
+     "fits": null,
+     "place_requires": null,
+     "routes": null,
+     "teaches": {
+      "port": "route",
+      "requires": [
+       {
+        "state": "arm",
+        "path": "/tool",
+        "operator": "EQUALS",
+        "value": "gripper"
+       }
+      ]
+     }
+    }
+   ],
+   "locks": null,
+   "bloks": null,
+   "assets": null,
+   "slots": null,
+   "footprint": null,
+   "hash": null
+  },
+  "hashes": [
+   "b848740046a36afe92895e5f9b1c8004b907d881f70da6c8c3cba7563b0ae463"
   ]
  },
  "quantity canonicalized": {
@@ -14781,7 +15054,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -15120,7 +15394,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -15262,7 +15537,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -15706,7 +15982,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -22348,7 +22625,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -22969,7 +23247,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -23438,7 +23717,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -24622,7 +24902,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -24912,7 +25193,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -25321,7 +25603,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,
@@ -25566,7 +25849,8 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "routes": null
+     "routes": null,
+     "teaches": null
     }
    ],
    "locks": null,

@@ -113,11 +113,13 @@ wherever that is.
   finds a thing elsewhere fails, as today.
 - **Taught routes.** How a mover carries a thing from one slot instance to another ("this
   stainer's `in`", not every stainer's): `TaughtRoute(mover, from, to, handle, conditions,
-  taught_at)`, one per direction. `handle` is the app's own (a trajectory name): stored, never
-  read, handed back when the route is used. Teaching is the app's action; it reports the route
-  through its task, recorded when the task succeeds.
+  points, taught_at)`, one per direction. `handle` is the app's own (a trajectory name): handed
+  back when the route is used. Teaching is the app's action: `route: Annotated[Teaching,
+  StateRequirement(...)] -> Taught(handle, points)`, recorded only when its task completes.
+  `points` are poses in the mover's frame, drawn in the room; the requirements are what its
+  state must hold to use the route, tested in the forecast.
 - **Routes go stale by themselves**: older than the placement of the mover or of either slot's
-  owner, a route no longer counts until it is taught again.
+  owner, or than either slot's pose, a route no longer counts until it is taught again.
 - **People** carry along any route in their room, untaught.
 - **Hand-off zones** are slots that routes of two movers share. Nothing to declare.
 

@@ -145,6 +145,13 @@ BROKEN = {
 
 VALID_EXTRA = {
     "protocol hints": impl(protocols=["on_scene_annotation", "on_scene_init"]),
+    "teaching a route": {
+        **impl(
+            args=[port("route", "DICT", children=[port("...", "STRING")])],
+            returns=[port("handle", "STRING"), port("points", "LIST", nullable=True, children=[port("...", "LIST", children=[port("...", "FLOAT")])])],
+        ),
+        "teaches": {"port": "route", "requires": [{"state": "arm", "path": "/tool", "operator": "EQUALS", "value": "gripper"}]},
+    },
     "quantity canonicalized": impl(args=[port("q", "QUANTITY", reference_unit="mV", proposed_units=["V", "kV"])]),
     "custom widget tree": impl(
         args=[

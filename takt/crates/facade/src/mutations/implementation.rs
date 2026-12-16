@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use rekuest_core::enums::{Effects, Execution};
+use rekuest_core::enums::{Effects, Execution, PortKind};
 use rekuest_core::inputs::{
     AgentDependencyInputModel, ArgPortInputModel, DefinitionInputModel, DescriptorConstraint,
     ImplementationInputModel, ReturnPortInputModel,
@@ -762,6 +762,44 @@ fn checked_routes(input: &ImplementationInputModel) -> Result<Option<Value>, Ref
     Ok(Some(dump(routes)))
 }
 
+/// Whom it teaches what (RFC-2): its `Teaching` argument names the two slots (a dict), it returns
+/// `handle` (and `points`), and what the mover's state must hold reads one of its states.
+fn checked_teaches(input: &ImplementationInputModel) -> Result<Option<Value>, Refusal> {
+    let Some(teaches) = input.teaches.as_ref() else {
+        return Ok(None);
+    };
+    let refuse = |why: String| Refusal::Invalid(format!("{}: {why}", input.interface));
+    let definition = &input.definition;
+    if !definition
+        .args
+        .iter()
+        .any(|a| a.key == teaches.port && a.kind == PortKind::DICT)
+    {
+        return Err(refuse(format!(
+            "it teaches through {:?}, which is no dict argument of it",
+            teaches.port
+        )));
+    }
+    if !definition
+        .returns
+        .iter()
+        .any(|r| r.key == "handle" && r.kind == PortKind::STRING)
+    {
+        return Err(refuse(
+            "a teaching action returns `handle`, a string".into(),
+        ));
+    }
+    for requirement in &teaches.requires {
+        if requirement.state.is_empty() || !requirement.path.starts_with('/') {
+            return Err(refuse(format!(
+                "a route's state requirement names a state and a path from '/', not {:?} {:?}",
+                requirement.state, requirement.path
+            )));
+        }
+    }
+    Ok(Some(dump(teaches)))
+}
+
 /// Upsert the implementation's declared dependencies by `(implementation, key)` (`_sync_dependencies`),
 /// and delete the keys it no longer declares: an assign resolves every row it finds.
 /// Every field the declaration carries is written, except `assign_policy`: nothing picks agents by
@@ -1112,10 +1150,14 @@ pub async fn create_implementation(
     sync_fits(conn, implementation, input).await?;
     let place_requires = checked_place_requires(input)?;
     let routes = checked_routes(input)?;
-    sqlx::query("UPDATE facade_implementation SET place_requires = $2, routes = $3 WHERE id = $1")
-        .bind(implementation)
-        .bind(&place_requires)
-        .bind(&routes)
+    let teaches = checked_teaches(input)?;
+    sqlx::query(
+        "UPDATE facade_implementation SET place_requires = $2, routes = $3, teaches = $4 WHERE id = $1",
+    )
+    .bind(implementation)
+    .bind(&place_requires)
+    .bind(&routes)
+    .bind(&teaches)
         .execute(&mut *conn)
         .await?;
 
