@@ -282,7 +282,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -380,7 +379,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -1052,7 +1050,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -1278,7 +1275,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -1798,7 +1794,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -1896,7 +1891,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -1976,7 +1970,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -2074,7 +2067,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -2190,7 +2182,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -2853,7 +2844,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -2969,7 +2959,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -3067,7 +3056,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -3183,7 +3171,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -3299,7 +3286,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -3397,7 +3383,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -7224,7 +7209,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -8021,7 +8005,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -8762,7 +8745,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -9539,7 +9521,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -9777,7 +9758,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -10128,7 +10108,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -10339,7 +10318,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -10698,7 +10676,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -10778,7 +10755,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -10876,7 +10852,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -10956,7 +10931,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -11507,7 +11481,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -11746,7 +11719,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -11826,7 +11798,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -12109,7 +12080,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -12206,7 +12176,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -12662,7 +12631,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -12762,7 +12730,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     },
     {
@@ -12842,7 +12809,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -13609,7 +13575,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -14013,7 +13978,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -14613,7 +14577,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -14695,7 +14658,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -14802,7 +14764,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -15141,7 +15102,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -15283,7 +15243,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -15727,7 +15686,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -22353,7 +22311,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -22974,7 +22931,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -23443,7 +23399,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -24627,7 +24582,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -24917,7 +24871,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -25326,7 +25279,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],
@@ -25571,7 +25523,6 @@
      "estimated_runtime": null,
      "fits": null,
      "place_requires": null,
-     "slot_params": null,
      "routes": null
     }
    ],

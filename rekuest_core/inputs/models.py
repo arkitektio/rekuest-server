@@ -419,11 +419,9 @@ class PlaceRequirementInputModel(BaseModel):
         default=None, description="AT: the dependency key of the thing"
     )
     owner: str = Field(
-        description="Whose slot: a dependency key, `self` (the agent that runs it), or a slot param (then no `slot`)"
+        description="Whose slot: a dependency key, or `self` (the agent that runs it)"
     )
-    slot: str | None = Field(
-        default=None, description="The slot's name; none when `owner` is a slot param"
-    )
+    slot: str = Field(description="The slot's name")
     label: str | None = Field(default=None, description="FILLED: what fills it")
 
     @model_validator(mode="after")
@@ -1630,18 +1628,22 @@ class StateDependencyInputModel(BaseModel):
 
 
 class ThingSourceDesignInputModel(BaseModel):
-    """How to get a thing: print it, or order it."""
+    """How to get a thing: print it, build it, or order it."""
 
     print: str | None = Field(
         default=None, description="An asset to print it from (an STL)"
+    )
+    build: str | None = Field(
+        default=None, description="An asset to build it from (a STEP CAD file)"
     )
     vendor: str | None = Field(default=None, description="Who sells it")
     part: str | None = Field(default=None, description="The vendor's part number")
 
 
 class ThingDesignInputModel(BaseModel):
-    """A dependency on a thing (kind THING): what it should look like, shown to whoever binds it,
-    never matched. A thing made from it remembers it."""
+    """A dependency on a thing (kind THING): what it should look like, shown to whoever binds it;
+    its slots are also demanded of it (`slots` of the dependency). A thing made from it remembers
+    it and gets its slots."""
 
     label: str | None = Field(default=None, description="Filters pickers ('holder')")
     model: str | None = Field(
@@ -1655,6 +1657,10 @@ class ThingDesignInputModel(BaseModel):
         min_length=3,
         max_length=3,
         description="[x, y, z] in meters: the box it takes",
+    )
+    slots: list[AgentSlotInputModel] | None = Field(
+        default=None,
+        description="Its slots, posed in its frame: made with a thing made from it",
     )
 
 
@@ -1673,34 +1679,12 @@ class SlotDemandInputModel(BaseModel):
     family: bool = Field(default=False, description="A family of slots")
 
 
-class SlotParamInputModel(BaseModel):
-    """A slot a person picks when assigning a workflow (its `Slot` parameter); never picked for them."""
-
-    key: str = Field(
-        min_length=1,
-        description="The parameter: what requirements and routes name ('bench')",
-    )
-    extent: list[float] | None = Field(
-        default=None,
-        min_length=3,
-        max_length=3,
-        description="Takes something this big: [x, y, z] in meters, besides what the workflow puts there",
-    )
-
-
-class SlotBindingInputModel(BaseModel):
-    """The slot picked for a slot param."""
-
-    key: str = Field(description="The slot param")
-    slot: str = Field(description="The slot's id")
-
-
 class RouteDeclarationInputModel(BaseModel):
     """A route an implementation moves things along, over its dependency keys; bound when used."""
 
     key: str = Field(description="The route parameter")
     mover: str = Field(description="The dependency that carries")
-    source: str = Field(description="'<dependency>.<slot>', or a slot param ('bench')")
+    source: str = Field(description="'<dependency>.<slot>'")
     target: str = Field(description="The same; a family member as 'rack[*]'")
     multi: bool = Field(default=False, description="A family of routes")
 
@@ -2129,10 +2113,6 @@ class ImplementationInputModel(BaseModel):
     place_requires: list[PlaceRequirementInputModel] | None = Field(
         default=None,
         description="Where its dependencies must be before it runs: a thing in a slot, a slot filled. Unmet holds the task until a person sees to it.",
-    )
-    slot_params: list[SlotParamInputModel] | None = Field(
-        default=None,
-        description="Slots a person picks when assigning it (a workflow's `Slot` parameters).",
     )
     routes: list[RouteDeclarationInputModel] | None = Field(
         default=None,

@@ -375,10 +375,6 @@ class Query:
     )
 
     spaces: list[types.Space] = field(description="List all spaces.")
-    slots: list[types.Slot] = field(
-        resolver=types.threed.slots,
-        description="The organization's slots (a room's or an agent's), optionally only those a thing or footprint fits: what a slot param is picked from.",
-    )
     space_by_reference = field(
         resolver=types.threed.space_by_reference,
         description="The space a blok's `room` names: where someone left each agent in it. Null until someone kept a pose there.",

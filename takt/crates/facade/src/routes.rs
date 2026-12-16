@@ -1,5 +1,5 @@
 //! A workflow's routes (RFC-2): `with route.moving(thing)` departs the thing along a route named
-//! over the workflow's bindings (`mover`, `opentrons.sample` → `bench`). It is bound here, when it
+//! over the workflow's bindings (`mover`, `opentrons.sample` → `bench.holder`). It is bound here, when it
 //! is used: the mover's taught route between the two slots, fresh, its conditions met. Unmet holds
 //! that move until a person sees to it.
 
@@ -38,7 +38,9 @@ async fn slot(
     bindings: &Bindings,
     place: &str,
 ) -> Result<Result<Found, Unmet>, sqlx::Error> {
-    let (owner, name) = split(place);
+    let Some((owner, name)) = split(place) else {
+        return Ok(Err(format!("{place:?} names no slot.")));
+    };
     Ok(match resolve(db, bindings, owner, name).await? {
         Ok(Some(found)) => Ok(found),
         Ok(None) => Err(format!("{owner} is not bound in this run.")),
@@ -219,8 +221,9 @@ async fn members(
     bindings: &Bindings,
     place: &str,
 ) -> Result<Vec<String>, sqlx::Error> {
-    let (owner, name) = split(place);
-    let Some(family) = name.and_then(|n| n.strip_suffix("[*]")) else {
+    let Some((owner, family)) =
+        split(place).and_then(|(owner, name)| Some((owner, name.strip_suffix("[*]")?)))
+    else {
         return Ok(vec![place.to_owned()]);
     };
     let agent = match owner {

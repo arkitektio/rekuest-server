@@ -106,13 +106,6 @@ pub struct ResolvedDependencyInput {
     pub auto_resolve: bool,
 }
 
-/// The slot a person picked for a slot param (`SlotBindingInputModel`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SlotBindingInput {
-    pub key: String,
-    pub slot: String,
-}
-
 /// What an assign asks for (`AssignInputModel`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AssignInput {
@@ -148,9 +141,6 @@ pub struct AssignInput {
     pub capture: Option<bool>,
     #[serde(default)]
     pub dependencies: Option<Vec<ResolvedDependencyInput>>,
-    /// The slot picked for each of the implementation's slot params.
-    #[serde(default)]
-    pub slot_bindings: Option<Vec<SlotBindingInput>>,
     #[serde(default)]
     pub step: Option<bool>,
     #[serde(default)]
@@ -1260,159 +1250,6 @@ impl<'a> Resolve<'a> {
     }
 }
 
-/// The slots picked for `implementation`'s slot params, as stored (`{key: slot id}`, Null when
-/// it has none), and what is wrong with them, per key: a param left unpicked (a person always
-/// picks) or a slot of another organization. An assign refuses on any; a dry run reports them.
-/// Whether they fit is only flagged ([`slot_misfits`]).
-pub(crate) async fn slot_bindings(
-    ctx: &Context,
-    implementation: i64,
-    organization: i64,
-    picked: &[SlotBindingInput],
-) -> BackendResult<(Value, Vec<(String, String)>)> {
-    let params: Option<Value> =
-        sqlx::query_scalar("SELECT slot_params FROM facade_implementation WHERE id = $1")
-            .bind(implementation)
-            .fetch_optional(&ctx.db)
-            .await?
-            .flatten();
-    let params = params
-        .as_ref()
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let mut issues = vec![];
-    for binding in picked {
-        if !params
-            .iter()
-            .any(|p| p.get("key").and_then(Value::as_str) == Some(&binding.key))
-        {
-            issues.push((
-                binding.key.clone(),
-                format!("It has no slot param {:?}.", binding.key),
-            ));
-        }
-    }
-    let mut stored = Map::new();
-    for param in &params {
-        let key = param.get("key").and_then(Value::as_str).unwrap_or_default();
-        let Some(binding) = picked.iter().find(|b| b.key == key) else {
-            issues.push((key.to_owned(), format!("Pick a slot for {key}.")));
-            continue;
-        };
-        let Ok(slot) = binding.slot.parse::<i64>() else {
-            issues.push((
-                key.to_owned(),
-                format!("{:?} is not a slot id.", binding.slot),
-            ));
-            continue;
-        };
-        let found: Option<i64> = sqlx::query_scalar(
-            "SELECT s.id FROM facade_slot s
-               LEFT JOIN facade_agent a ON a.id = s.agent_id
-               LEFT JOIN facade_space r ON r.id = s.space_id
-              WHERE s.id = $1 AND COALESCE(a.organization_id, r.organization_id) = $2",
-        )
-        .bind(slot)
-        .bind(organization)
-        .fetch_optional(&ctx.db)
-        .await?;
-        if found.is_none() {
-            issues.push((
-                key.to_owned(),
-                format!("No slot {slot} for {key} in your organization."),
-            ));
-            continue;
-        }
-        stored.insert(key.to_owned(), json!(slot.to_string()));
-    }
-    let stored = if params.is_empty() {
-        Value::Null
-    } else {
-        Value::Object(stored)
-    };
-    Ok((stored, issues))
-}
-
-/// What does not fit the slots picked for `implementation`'s slot params, per key: what the
-/// param itself must take, and each thing its `At` puts there (its footprint, under
-/// `dependencies`). Flagged, never refused.
-pub(crate) async fn slot_misfits(
-    ctx: &Context,
-    implementation: i64,
-    stored: &Value,
-    dependencies: &Value,
-) -> BackendResult<Vec<(String, String)>> {
-    let Some(stored) = stored.as_object().filter(|s| !s.is_empty()) else {
-        return Ok(vec![]);
-    };
-    let (params, requirements): (Option<Value>, Option<Value>) = sqlx::query_as(
-        "SELECT slot_params, place_requires FROM facade_implementation WHERE id = $1",
-    )
-    .bind(implementation)
-    .fetch_one(&ctx.db)
-    .await?;
-    let things = crate::place_requires::bound(dependencies);
-    let mut issues = vec![];
-    for (key, slot) in stored {
-        let Some(slot) = slot.as_str().and_then(|s| s.parse::<i64>().ok()) else {
-            continue;
-        };
-        let Some((name, extent, tolerance)): Option<(String, Option<Value>, Option<f64>)> =
-            sqlx::query_as("SELECT name, extent, seat_tolerance FROM facade_slot WHERE id = $1")
-                .bind(slot)
-                .fetch_optional(&ctx.db)
-                .await?
-        else {
-            continue;
-        };
-        let extent = crate::fit::box3(extent.as_ref());
-        let mut goes: Vec<(String, [f64; 3])> = vec![];
-        let param = params.as_ref().and_then(Value::as_array).and_then(|ps| {
-            ps.iter()
-                .find(|p| p.get("key").and_then(Value::as_str) == Some(key))
-        });
-        if let Some(takes) = param.and_then(|p| crate::fit::box3(p.get("extent"))) {
-            goes.push((format!("what {key} must take"), takes));
-        }
-        for requirement in requirements
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let at_here = requirement.get("kind").and_then(Value::as_str) == Some("AT")
-                && requirement.get("owner").and_then(Value::as_str) == Some(key)
-                && requirement.get("slot").is_none_or(Value::is_null);
-            let Some(thing) = requirement
-                .get("thing")
-                .and_then(Value::as_str)
-                .filter(|_| at_here)
-            else {
-                continue;
-            };
-            let Some(&agent) = things.get(thing) else {
-                continue;
-            };
-            let footprint: Option<Option<Value>> =
-                sqlx::query_scalar("SELECT footprint FROM facade_thing WHERE agent_id = $1")
-                    .bind(agent)
-                    .fetch_optional(&ctx.db)
-                    .await?;
-            if let Some(footprint) = crate::fit::box3(footprint.flatten().as_ref()) {
-                let what = crate::place_requires::name_of(&ctx.db, agent).await?;
-                goes.push((what, footprint));
-            }
-        }
-        for (what, footprint) in goes {
-            if let Some(misfit) = crate::fit::misfit(footprint, extent, tolerance) {
-                issues.push((key.clone(), format!("{name} is {misfit} for {what}.")));
-            }
-        }
-    }
-    Ok(issues)
-}
-
 /// The dependency snapshot frozen onto a task (`build_dependency_dict`): the whole tree below
 /// `implementation`.
 pub(crate) async fn build_dependency_dict(
@@ -1436,7 +1273,6 @@ pub async fn resolve_dependencies(
     principal: &CallerContext,
     implementation: &str,
     overwrites: &[ResolvedDependencyInput],
-    picked: &[SlotBindingInput],
 ) -> BackendResult<Value> {
     let implementation = parse_id(implementation)?;
     let organization: i64 = get(
@@ -1457,15 +1293,11 @@ pub async fn resolve_dependencies(
     let mut resolve = Resolve::new(ctx, principal, true);
     let level = resolve.level(implementation, overwrites).await?;
     let dependencies = Value::Object(level.dependencies);
-    // Slots are picked by a person in the form, apart from the tree: not part of `satisfied`.
-    let (stored, issues) = slot_bindings(ctx, implementation, organization, picked).await?;
     let agent: i64 = sqlx::query_scalar("SELECT agent_id FROM facade_implementation WHERE id = $1")
         .bind(implementation)
         .fetch_one(&ctx.db)
         .await?;
-    let mut issues = issues;
-    issues.extend(slot_misfits(ctx, implementation, &stored, &dependencies).await?);
-    let bindings = crate::place_requires::Bindings::of(&dependencies, &stored, Some(agent));
+    let bindings = crate::place_requires::Bindings::of(&dependencies, Some(agent));
     // Routes hold a move, never the assign: a forecast, not part of `satisfied`.
     let routes = crate::routes::forecast(&ctx.db, implementation, &bindings).await?;
     Ok(json!({
@@ -1473,10 +1305,6 @@ pub async fn resolve_dependencies(
         "meta": level.meta,
         "satisfied": resolve.unmet == 0,
         "routes": routes,
-        "slots": issues
-            .into_iter()
-            .map(|(key, unmet)| json!({"key": key, "unmet": unmet}))
-            .collect::<Vec<_>>(),
     }))
 }
 
@@ -1709,8 +1537,6 @@ struct NewTask {
     duration_explicit: bool,
     /// How long before `not_before` it reminds; None is the default lead.
     remind_before_seconds: Option<i32>,
-    /// The slots picked for its slot params (`{key: slot id}`); Null when it has none.
-    slot_bindings: Value,
 }
 
 impl NewTask {
@@ -1754,7 +1580,6 @@ impl NewTask {
             duration_seconds: None,
             duration_explicit: false,
             remind_before_seconds: None,
-            slot_bindings: Value::Null,
         }
     }
 
@@ -1767,11 +1592,10 @@ impl NewTask {
                  latest_instruct_kind, dependencies, caller_id, dispatched_at, dispatch_attempts,
                  not_before, schedule_id, ephemeral, signal_id, trigger_id, trigger_depth, revision,
                  policy, state_requires, space_id, on_lost, max_resumes, traceparent,
-                 duration_seconds, duration_explicit, remind_before_seconds, slot_bindings)
+                 duration_seconds, duration_explicit, remind_before_seconds)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
                      $18, CASE WHEN $30 THEN 'HELD' ELSE 'QUEUED' END, 'ASSIGN', $19, $20, $21,
-                     $22, $23, $24, $25, $26, $27, $28, 1, $29, $31, $32, $33, $34, $35, $36, $37, $38,
-                     $39)
+                     $22, $23, $24, $25, $26, $27, $28, 1, $29, $31, $32, $33, $34, $35, $36, $37, $38)
              RETURNING id",
         )
         .bind(self.action)
@@ -1812,7 +1636,6 @@ impl NewTask {
         .bind(self.duration_seconds)
         .bind(self.duration_explicit)
         .bind(self.remind_before_seconds)
-        .bind((!self.slot_bindings.is_null()).then_some(sqlx::types::Json(&self.slot_bindings)))
         .fetch_one(conn)
         .await
     }
@@ -2138,21 +1961,6 @@ async fn assign_traced(
         ));
     }
     crate::state_requires::check(&ctx.db, implementation.agent_id, &state_requires).await?;
-    let (slot_bindings, issues) = slot_bindings(
-        ctx,
-        implementation.id,
-        organization,
-        input.slot_bindings.as_deref().unwrap_or_default(),
-    )
-    .await?;
-    if !issues.is_empty() && input.dependency.as_deref().is_some_and(|d| !d.is_empty()) {
-        return Err(BackendError::Refused(
-            "It has slot params, which a person picks when assigning it: it cannot be called as a dependency".into(),
-        ));
-    }
-    if let Some((_, issue)) = issues.first() {
-        return Err(BackendError::Refused(issue.clone()));
-    }
 
     let parent = input.parent.as_deref().map(parse_id).transpose()?;
     // A root's policy is its assign's; a child's is its parent's, whatever it asks for. Only a
@@ -2333,7 +2141,6 @@ async fn assign_traced(
             .any(|booked| booked.must_confirm && booked.answer != Some("ACCEPTED"));
         let bindings = crate::place_requires::Bindings::of(
             dependency_dict.as_ref().unwrap_or(&Value::Null),
-            &slot_bindings,
             Some(implementation.agent_id),
         );
         let unmet = match &requirements {
@@ -2405,7 +2212,6 @@ async fn assign_traced(
         dependency_method: input.method.clone(),
         resolution,
         dependencies: dependency_dict.unwrap_or(Value::Null),
-        slot_bindings,
         dispatched_at: (!delayed && !held).then(Utc::now),
         dispatch_attempts: if delayed || held { 0 } else { 1 },
         not_before: if delayed { not_before } else { None },

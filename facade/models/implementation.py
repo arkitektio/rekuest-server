@@ -290,12 +290,7 @@ class Implementation(models.Model):
     routes = models.JSONField(
         null=True,
         blank=True,
-        help_text="The routes it moves things along (RFC-2): [{key, mover, source, target, multi}], over its dependency keys ('opentrons.sample', 'opentrons.rack[*]') and slot params ('bench'). Bound when used; shown as a forecast",
-    )
-    slot_params = models.JSONField(
-        null=True,
-        blank=True,
-        help_text="Slots a person picks when assigning it (RFC-2): [{key, accepts?, extent?}]. A workflow's `Slot` parameters",
+        help_text="The routes it moves things along (RFC-2): [{key, mover, source, target, multi}], over its dependency keys ('opentrons.sample', 'opentrons.rack[*]'). Bound when used; shown as a forecast",
     )
     estimated_runtime = models.JSONField(
         null=True,

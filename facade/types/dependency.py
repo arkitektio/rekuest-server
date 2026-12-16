@@ -349,12 +349,6 @@ class ResolvedAgentDependency:
         return self._key
 
 
-@strawberry.type(description="A slot param an assign could not take as given.")
-class SlotIssue:
-    key: str = strawberry.field(description="The slot param.")
-    unmet: str = strawberry.field(description="What to do: pick one, or pick another.")
-
-
 @strawberry.type(
     description="A route an implementation declares, as a dry run would bind it: `usable` of `total` member routes (one, unless multi) can be used now."
 )
@@ -389,12 +383,6 @@ class DependencyTree:
     )
     def satisfied(self) -> bool:
         return self._value.satisfied
-
-    @strawberry_django.field(
-        description="Its slot params not picked, or picked wrong: an assign refuses until none is left. Never part of `satisfied` (the tree does not carry slots)."
-    )
-    def slots(self) -> list[SlotIssue]:
-        return [SlotIssue(key=s.key, unmet=s.unmet) for s in self._value.slots]
 
     @strawberry_django.field(
         description="The routes it moves things along, under these bindings: a move along one that is unmet holds until a person sees to it (teaches it, clears the way). Never part of `satisfied`."

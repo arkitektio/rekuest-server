@@ -1567,11 +1567,6 @@ input AssignInput {
   """
   dependencies: [ResolvedDependencyInput!] = null
 
-  """
-  The slot picked for each slot param of the implementation; every one must be.
-  """
-  slotBindings: [SlotBindingInput!] = null
-
   """Whether the task should step. Ie. go to the next breakpoint"""
   step: Boolean = null
 
@@ -3238,16 +3233,13 @@ input CreateShortcutInput {
 }
 
 """
-A slot of a room or of a thing: one place to put one thing. An app's agents declare their own.
+A slot of a thing: one place to put one thing. An app's agents declare their own; a room has none.
 """
 input CreateSlotInput {
-  """The room's reference, for a bench position"""
-  room: String = null
+  """The thing it belongs to (a rack, a bench)"""
+  thing: ID!
 
-  """The thing it belongs to (a rack)"""
-  thing: ID = null
-
-  """'in', '3', 'bench-a'"""
+  """'in', '3', 'holder'"""
   name: String!
   affineMatrix: [[Float!]!] = null
   extent: [Float!] = null
@@ -3300,9 +3292,12 @@ input CreateThingInput {
   footprint: [Float!] = null
 
   """
-  It is made from this design (label, description, model, source): remember the design
+  It is made from this design (label, description, model, source, slots): remember the design
   """
   fromDesign: Boolean = false
+
+  """Its slots, posed in its frame: a design's"""
+  slots: [AgentSlotInput!] = null
 }
 
 """
@@ -3664,11 +3659,6 @@ type DependencyTree {
   satisfied: Boolean!
 
   """
-  Its slot params not picked, or picked wrong: an assign refuses until none is left. Never part of `satisfied` (the tree does not carry slots).
-  """
-  slots: [SlotIssue!]!
-
-  """
   The routes it moves things along, under these bindings: a move along one that is unmet holds until a person sees to it (teaches it, clears the way). Never part of `satisfied`.
   """
   routes: [RouteForecast!]!
@@ -3681,9 +3671,6 @@ input DependencyTreeInput {
 
   """The overwrites the assign would carry."""
   dependencies: [ResolvedDependencyInput!] = null
-
-  """The slots it would carry for its slot params."""
-  slotBindings: [SlotBindingInput!] = null
 }
 
 """
@@ -4384,11 +4371,6 @@ type Implementation {
   dynamicInforms: Boolean!
 
   """
-  Slots a person picks when assigning it: a workflow's `Slot` parameters. Requirements and routes name them by key.
-  """
-  slotParams: [SlotParam!]!
-
-  """
   A formula for how long it runs, in seconds. The frontend evaluates it against the form, the descriptors of the structures picked there and the agent; null when none was declared.
   """
   estimatedRuntime: EstimatedRuntime
@@ -4629,11 +4611,6 @@ input ImplementationInput {
   Where its dependencies must be before it runs: a thing in a slot, a slot filled. Unmet holds the task until a person sees to it.
   """
   placeRequires: [PlaceRequirementInput!] = null
-
-  """
-  Slots a person picks when assigning it (a workflow's `Slot` parameters).
-  """
-  slotParams: [SlotParamInput!] = null
 
   """
   The routes it moves things along: bound when used (a thing's `depart`), shown as a forecast.
@@ -6036,13 +6013,11 @@ input PlaceRequirementInput {
   """AT: the dependency key of the thing"""
   thing: String = null
 
-  """
-  Whose slot: a dependency key, `self` (the agent that runs it), or a slot param (then no `slot`)
-  """
+  """Whose slot: a dependency key, or `self` (the agent that runs it)"""
   owner: String!
 
-  """The slot's name; none when `owner` is a slot param"""
-  slot: String = null
+  """The slot's name"""
+  slot: String!
 
   """FILLED: what fills it"""
   label: String = null
@@ -6586,11 +6561,6 @@ type Query {
 
   """List all spaces."""
   spaces(filters: SpaceFilter, ordering: [SpaceOrder!]! = [], pagination: OffsetPaginationInput): [Space!]! @auth(required_scopes: ["rekuest_read"])
-
-  """
-  The organization's slots (a room's or an agent's), optionally only those a thing or footprint fits: what a slot param is picked from.
-  """
-  slots(thing: ID = null, footprint: [Float!] = null): [Slot!]! @auth(required_scopes: ["rekuest_read"])
 
   """Fetch a specific space by ID."""
   space(id: ID!): Space! @auth(required_scopes: ["rekuest_read"])
@@ -7435,7 +7405,7 @@ input RouteDeclarationInput {
   """The dependency that carries"""
   mover: String!
 
-  """'<dependency>.<slot>', or a slot param ('bench')"""
+  """'<dependency>.<slot>'"""
   source: String!
 
   """The same; a family member as 'rack[*]'"""
@@ -8194,7 +8164,7 @@ input SliderAssignWidgetInput @unionElementOf(union: "AssignWidgetInput", discri
 }
 
 """
-One place to put one thing (RFC-2): an area of an agent, a thing or a room. A slot holds one occupant, a thing or a label; more is flagged.
+One place to put one thing (RFC-2): an area of an agent or a thing, never a room. A slot holds one occupant, a thing or a label; more is flagged.
 """
 type Slot {
   id: ID!
@@ -8219,10 +8189,7 @@ type Slot {
   declared: Boolean!
 
   """The agent or thing it belongs to."""
-  agent: Agent
-
-  """The room it belongs to (a bench position)."""
-  space: Space
+  agent: Agent!
   createdAt: DateTime!
 
   """The things placed in it now."""
@@ -8235,15 +8202,6 @@ type Slot {
   crowded: Boolean!
 }
 
-"""The slot picked for a slot param."""
-input SlotBindingInput {
-  """The slot param"""
-  key: String!
-
-  """The slot's id"""
-  slot: ID!
-}
-
 """A slot the agent bound to a dependency must have."""
 input SlotDemandInput {
   """'sample'; a family's 'rack' matches 'rack[0]', …"""
@@ -8254,43 +8212,6 @@ input SlotDemandInput {
 
   """A family of slots"""
   family: Boolean! = false
-}
-
-"""A slot param an assign could not take as given."""
-type SlotIssue {
-  """The slot param."""
-  key: String!
-
-  """What to do: pick one, or pick another."""
-  unmet: String!
-}
-
-"""
-A slot a person picks when assigning it (RFC-2): its `Slot` parameter. Never picked for them.
-"""
-type SlotParam {
-  key: String!
-
-  """
-  Takes something this big: [x, y, z] in meters, besides what goes there.
-  """
-  extent: [Float!]
-
-  """
-  The thing dependencies its `At` puts there: a picked slot should fit them.
-  """
-  holds: [String!]!
-}
-
-"""A slot a person picks when assigning a workflow."""
-input SlotParamInput {
-  """The parameter: what requirements and routes name ('bench')"""
-  key: String!
-
-  """
-  Takes something this big: [x, y, z] in meters, besides what the workflow puts there
-  """
-  extent: [Float!] = null
 }
 
 type Snapshot {
@@ -8322,9 +8243,6 @@ type Space {
 
   """Where someone left each agent in this room."""
   placements(filters: PlacementFilter, ordering: [PlacementOrder!]! = [], pagination: OffsetPaginationInput): [Placement!]!
-
-  """Its own slots: bench positions ('bench-a')."""
-  slots: [Slot!]!
 }
 
 """A way to filter spaces"""
@@ -9851,7 +9769,9 @@ type ThingDesign {
   designHash: String!
 }
 
-"""A thing's design: shown when binding one, never matched."""
+"""
+A thing's design: shown when binding one; its slots are also demanded of it.
+"""
 input ThingDesignInput {
   """Filters pickers ('holder')"""
   label: String = null
@@ -9864,6 +9784,9 @@ input ThingDesignInput {
 
   """[x, y, z] in meters: the box it takes"""
   footprint: [Float!] = null
+
+  """Its slots, posed in its frame: made with a thing made from it"""
+  slots: [AgentSlotInput!] = null
 }
 
 """How to get one: print it, or order it."""
@@ -9880,6 +9803,9 @@ type ThingSource {
 input ThingSourceDesignInput {
   """An asset to print it from (an STL)"""
   print: String = null
+
+  """An asset to build it from (a STEP CAD file)"""
+  build: String = null
 
   """Who sells it"""
   vendor: String = null

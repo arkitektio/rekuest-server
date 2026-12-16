@@ -10,7 +10,6 @@ from typing import cast
 
 import strawberry
 from django.db import transaction
-from django.db.models import Q
 from kante.types import Info
 
 from facade import enums, humans, inputs, models, things, types
@@ -141,15 +140,17 @@ def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
     data = input.to_pydantic()
     source = data.source.model_dump(exclude_none=True) if data.source else None
     made_from = None
+    slots = [slot.model_dump(exclude_none=True) for slot in data.slots or []]
     if data.from_design:
-        made_from = things.design_hash(
-            {
-                "label": data.label,
-                "description": data.description,
-                "model": data.model,
-                "source": source,
-            }
-        )
+        design: dict[str, object] = {
+            "label": data.label,
+            "description": data.description,
+            "model": data.model,
+            "source": source,
+        }
+        if slots:  # only then, so a design without keeps its hash
+            design["slots"] = slots
+        made_from = things.design_hash(design)
     agent = things.create_thing(
         CallerContext.from_info(info),
         name=data.name,
@@ -161,6 +162,16 @@ def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
     )
     if data.footprint is not None:
         models.Thing.objects.filter(agent=agent).update(footprint=_box(data.footprint))
+    identity = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
+    for slot in data.slots or []:
+        models.Slot.objects.create(
+            agent=agent,
+            name=slot.name.strip(),
+            affine_matrix=_pose(slot.affine_matrix or identity),
+            extent=_box(slot.extent) if slot.extent else None,
+            seat_tolerance=slot.seat_tolerance,
+            creator=info.context.request.user,
+        )
     return cast("types.Agent", agent)
 
 
@@ -203,31 +214,17 @@ def _box(values: list[float]) -> list[float]:
 
 
 def create_slot(info: Info, input: inputs.CreateSlotInput) -> types.Slot:
-    """A slot of a room (the room is made when none has that reference yet) or of a thing.
-
-    Replaces one of that name. An app's agents declare their own slots.
-    """
+    """A slot of a thing; replaces one of that name. An app's agents declare their own slots,
+    and a room has none: a bench is a thing."""
     data = input.to_pydantic()
-    if (data.room is None) == (data.thing is None):
-        raise ValueError("A slot belongs to a room or to a thing: give one.")
-    agent, space = None, None
-    if data.thing is not None:
-        agent = _agent(info, data.thing)
-        if agent.kind != enums.AgentKind.THING.value:
-            raise ValueError(
-                f"Agent {agent.pk} is not a thing: an app's agents declare their slots."
-            )
-    else:
-        room = (data.room or "").strip()
-        space, _ = models.Space.objects.get_or_create(
-            organization=info.context.request.organization,
-            reference=room,
-            defaults=dict(name=room, creator=info.context.request.user),
+    agent = _agent(info, data.thing)
+    if agent.kind != enums.AgentKind.THING.value:
+        raise ValueError(
+            f"Agent {agent.pk} is not a thing: an app's agents declare their slots."
         )
     identity = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
     slot, _ = models.Slot.objects.update_or_create(
         agent=agent,
-        space=space,
         name=data.name.strip(),
         defaults=dict(
             affine_matrix=_pose(data.affine_matrix or identity),
@@ -241,20 +238,14 @@ def create_slot(info: Info, input: inputs.CreateSlotInput) -> types.Slot:
 
 def _slot(info: Info, id: str) -> models.Slot:
     organization = info.context.request.organization
-    slot = (
-        models.Slot.objects.filter(pk=id)
-        .filter(
-            Q(agent__organization=organization) | Q(space__organization=organization)
-        )
-        .first()
-    )
+    slot = models.Slot.objects.filter(pk=id, agent__organization=organization).first()
     if slot is None:
         raise ValueError(f"No slot {id}.")
     return slot
 
 
 def delete_slot(info: Info, id: strawberry.ID) -> strawberry.ID:
-    """Forget a room's or a thing's slot. What was in it keeps its pose."""
+    """Forget a thing's slot. What was in it keeps its pose."""
     slot = _slot(info, id)
     if slot.declared:
         raise PermissionError("Its app declares this slot: change it there.")

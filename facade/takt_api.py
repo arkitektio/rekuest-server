@@ -228,15 +228,9 @@ class RouteForecast(Answer):
     unmet: list[str] = []
 
 
-class SlotIssue(Answer):
-    key: str
-    unmet: str
-
-
 class ResolveAnswer(DependencyLevel):
     satisfied: bool = False
     routes: list[RouteForecast] = []
-    slots: list[SlotIssue] = []
 
 
 # --- agents ----------------------------------------------------------------------------------

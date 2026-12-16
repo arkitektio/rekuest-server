@@ -1146,7 +1146,7 @@ async fn an_unmet_dependency_below_refuses_the_root_and_a_dry_run_reports_it() {
     );
 
     // The dry run names the node and goes on instead of refusing.
-    let tree = backend::resolve_dependencies(&ctx, &principal, &workflow.to_string(), &[], &[])
+    let tree = backend::resolve_dependencies(&ctx, &principal, &workflow.to_string(), &[])
         .await
         .unwrap();
     assert_eq!(tree["satisfied"], json!(false));
@@ -1173,7 +1173,7 @@ async fn an_unmet_dependency_below_refuses_the_root_and_a_dry_run_reports_it() {
         relay_agent,
         vec![pin("leaf", leaf_agent, vec![])],
     )];
-    let tree = backend::resolve_dependencies(&ctx, &principal, &workflow.to_string(), &pins, &[])
+    let tree = backend::resolve_dependencies(&ctx, &principal, &workflow.to_string(), &pins)
         .await
         .unwrap();
     assert_eq!(tree["satisfied"], json!(true));
@@ -1204,7 +1204,6 @@ async fn an_unmet_dependency_below_refuses_the_root_and_a_dry_run_reports_it() {
         &principal,
         &workflow.to_string(),
         &[pin("relay", foreign, vec![])],
-        &[],
     )
     .await
     .unwrap();
@@ -1234,7 +1233,6 @@ async fn an_unmet_dependency_below_refuses_the_root_and_a_dry_run_reports_it() {
             &ctx,
             &self::principal(&ctx, stranger).await,
             &workflow.to_string(),
-            &[],
             &[]
         )
         .await,

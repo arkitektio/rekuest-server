@@ -1,10 +1,10 @@
 //! Where a task's dependencies must be before it runs (RFC-2, `Implementation.place_requires`).
 //!
 //! `AT`: a bound thing is placed in a slot; `FILLED`: a slot is filled with a label. A slot is
-//! named as a bound dependency's (`opentrons.tips`), the running agent's own (`self.tips`), or a
-//! slot param a person picked at assign (`bench`). Never a room: a room's slots are only
-//! candidates to pick. What is unmet holds the task at its time, with what a person should do;
-//! it is released once all is met. Places are reports, so this never refuses.
+//! named as a bound dependency's (`opentrons.tips`, `bench.holder`: a bench is a thing) or the
+//! running agent's own (`self.tips`). A room owns no slots. What is unmet holds the task at its
+//! time, with what a person should do; it is released once all is met. Places are reports, so
+//! this never refuses.
 
 use std::collections::HashMap;
 
@@ -18,8 +18,7 @@ struct Requirement {
     #[serde(default)]
     thing: Option<String>,
     owner: String,
-    #[serde(default)]
-    slot: Option<String>,
+    slot: String,
     #[serde(default)]
     label: Option<String>,
 }
@@ -47,81 +46,46 @@ fn id(value: &Value) -> Option<i64> {
         .or_else(|| value.as_i64())
 }
 
-/// What a task's places are named over: its dependencies' agents, the slots picked for its
-/// slot params (`Task.slot_bindings`), and the agent that runs it (`self`).
+/// What a task's places are named over: its dependencies' agents, and the agent that runs it
+/// (`self`).
 #[derive(Debug, Default, Clone)]
 pub struct Bindings {
     pub agents: HashMap<String, i64>,
-    pub slots: HashMap<String, i64>,
     pub own: Option<i64>,
 }
 
 impl Bindings {
-    pub fn of(dependencies: &Value, slot_bindings: &Value, own: Option<i64>) -> Self {
-        let slots = slot_bindings
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter_map(|(key, slot)| Some((key.clone(), id(slot)?)))
-            .collect();
+    pub fn of(dependencies: &Value, own: Option<i64>) -> Self {
         Self {
             agents: bound(dependencies),
-            slots,
             own,
         }
     }
 }
 
-/// `"opentrons.tips"` → `("opentrons", Some("tips"))`; a slot param `"bench"` → `("bench", None)`.
-pub fn split(place: &str) -> (&str, Option<&str>) {
-    match place.split_once('.') {
-        Some((owner, slot)) => (owner, Some(slot)),
-        None => (place, None),
-    }
+/// `"opentrons.tips"` → `Some(("opentrons", "tips"))`.
+pub fn split(place: &str) -> Option<(&str, &str)> {
+    place.split_once('.')
 }
 
 /// A slot as a person reads it, and its id.
 #[derive(Debug, Clone)]
 pub struct Found {
     pub id: i64,
-    /// What it is called: `bench`, `opentrons.tips`.
+    /// What it is called: `opentrons.tips`, `fake-ot2.tips`.
     pub name: String,
-    /// The agent that owns it; none for a room's.
-    pub owner: Option<i64>,
+    /// The agent or thing that owns it.
+    pub owner: i64,
 }
 
-/// The slot `owner`/`slot` names under `bindings`. `Ok(None)`: its dependency is unbound (an
+/// The slot `owner`/`name` names under `bindings`. `Ok(None)`: its dependency is unbound (an
 /// optional one), so nothing is asked of it. `Err`: what a person should do.
 pub async fn resolve(
     db: &PgPool,
     bindings: &Bindings,
     owner: &str,
-    slot: Option<&str>,
+    name: &str,
 ) -> Result<Result<Option<Found>, String>, sqlx::Error> {
-    let Some(name) = slot else {
-        let Some(&id) = bindings.slots.get(owner) else {
-            return Ok(Err(format!("Pick a slot for {owner}.")));
-        };
-        // Named where a person finds it: its agent's or room's name and its own.
-        let picked: Option<(Option<i64>, String, Option<String>)> = sqlx::query_as(
-            "SELECT s.agent_id, s.name, COALESCE(a.name, r.reference) FROM facade_slot s \
-             LEFT JOIN facade_agent a ON a.id = s.agent_id \
-             LEFT JOIN facade_space r ON r.id = s.space_id WHERE s.id = $1",
-        )
-        .bind(id)
-        .fetch_optional(db)
-        .await?;
-        return Ok(match picked {
-            Some((agent, slot, place)) => Ok(Some(Found {
-                id,
-                name: place.map_or(slot.clone(), |place| format!("{place}.{slot}")),
-                owner: agent,
-            })),
-            None => Err(format!(
-                "The slot picked for {owner} is gone: pick another."
-            )),
-        });
-    };
     let agent = match owner {
         "self" => bindings.own,
         key => bindings.agents.get(key).copied(),
@@ -144,7 +108,7 @@ pub async fn resolve(
             } else {
                 format!("{owner}.{name}")
             },
-            owner: Some(agent),
+            owner: agent,
         })),
         None => Err(format!(
             "{} has no slot {name:?}.",
@@ -175,14 +139,7 @@ pub async fn unmet(
     };
     let mut unmet = vec![];
     for requirement in requirements {
-        let slot = match resolve(
-            db,
-            bindings,
-            &requirement.owner,
-            requirement.slot.as_deref(),
-        )
-        .await?
-        {
+        let slot = match resolve(db, bindings, &requirement.owner, &requirement.slot).await? {
             Ok(Some(slot)) => slot,
             Ok(None) => continue,
             Err(reason) => {
@@ -234,20 +191,15 @@ pub async fn unmet(
     Ok(unmet)
 }
 
-/// A task's [`Bindings`]: its frozen dependencies, picked slots and agent.
+/// A task's [`Bindings`]: its frozen dependencies and agent.
 pub async fn bindings_of(db: &PgPool, task: i64) -> Result<Option<Bindings>, sqlx::Error> {
-    let row: Option<(Option<Value>, Option<Value>, i64)> = sqlx::query_as(
-        "SELECT dependencies, slot_bindings, agent_id FROM facade_task WHERE id = $1",
-    )
-    .bind(task)
-    .fetch_optional(db)
-    .await?;
-    Ok(row.map(|(dependencies, slots, agent)| {
-        Bindings::of(
-            &dependencies.unwrap_or(Value::Null),
-            &slots.unwrap_or(Value::Null),
-            Some(agent),
-        )
+    let row: Option<(Option<Value>, i64)> =
+        sqlx::query_as("SELECT dependencies, agent_id FROM facade_task WHERE id = $1")
+            .bind(task)
+            .fetch_optional(db)
+            .await?;
+    Ok(row.map(|(dependencies, agent)| {
+        Bindings::of(&dependencies.unwrap_or(Value::Null), Some(agent))
     }))
 }
 

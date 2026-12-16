@@ -14,8 +14,6 @@ from facade.inputs.dependency import (
 from facade.json_types import JSON
 from rekuest_core import enums as rcenums
 from rekuest_core import scalars as rscalars
-from rekuest_core.inputs.models import SlotBindingInputModel
-from rekuest_core.inputs.types import SlotBindingInput
 
 
 class HookInputModel(BaseModel):
@@ -265,10 +263,6 @@ class AssignInputModel(BaseModel):
         default=None,
         description="The dependencies of the task. This maps dependency keys to implementation IDs.",
     )
-    slot_bindings: list[SlotBindingInputModel] | None = Field(
-        default=None,
-        description="The slot picked for each slot param of the implementation; every one must be.",
-    )
     step: bool | None = Field(
         default=None,
         description="Whether the task should step. Ie. go to the next breakpoint",
@@ -339,7 +333,6 @@ class AssignInput:
     reference: str | None = None
     step: bool | None = False
     dependencies: list[ResolvedDependencyInput] | None = None
-    slot_bindings: list[SlotBindingInput] | None = None
     not_before: datetime.datetime | None = None
     policy: enums.TaskPolicy | None = None
     state_requires: list[StateRequirementInput] | None = None

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 import strawberry
 import strawberry_django
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 from kante.types import Info
 
 from facade import filters, models, scalars
@@ -35,7 +35,7 @@ class Occupancy:
 
 @strawberry_django.type(
     models.Slot,
-    description="One place to put one thing (RFC-2): an area of an agent, a thing or a room. A slot holds one occupant, a thing or a label; more is flagged.",
+    description="One place to put one thing (RFC-2): an area of an agent or a thing, never a room. A slot holds one occupant, a thing or a label; more is flagged.",
 )
 class Slot:
     id: strawberry.ID
@@ -52,11 +52,8 @@ class Slot:
     declared: bool = strawberry_django.field(
         description="Declared by its agent's app, which replaces it when it registers."
     )
-    agent: Agent | None = strawberry_django.field(
+    agent: Agent = strawberry_django.field(
         description="The agent or thing it belongs to."
-    )
-    space: Space | None = strawberry_django.field(
-        description="The room it belongs to (a bench position)."
     )
     created_at: datetime.datetime
 
@@ -152,40 +149,12 @@ class Space:
     placements: list[Placement] = strawberry_django.field(
         description="Where someone left each agent in this room."
     )
-    slots: list[Slot] = strawberry_django.field(
-        description="Its own slots: bench positions ('bench-a')."
-    )
 
     @classmethod
     def get_queryset(
         cls, queryset: QuerySet[models.Space], info: Info, **kwargs: object
     ) -> QuerySet[models.Space]:
         return build_prescoped_queryset(info, queryset, field="organization")
-
-
-def slots(
-    info: Info,
-    thing: strawberry.ID | None = None,
-    footprint: list[float] | None = None,
-) -> list[Slot]:
-    """The organization's slots, a room's or an agent's: what a person picks a slot param from.
-    With `thing` (its agent) or a `footprint`, only those it fits."""
-    organization = info.context.request.organization
-    found = models.Slot.objects.filter(
-        Q(agent__organization=organization) | Q(space__organization=organization)
-    )
-    if thing is not None:
-        owned = models.Thing.objects.filter(
-            agent_id=thing, agent__organization=organization
-        ).first()
-        footprint = owned.footprint if owned is not None else None
-    rows = found.select_related("agent", "space").order_by(
-        "space__reference", "agent__name", "name"
-    )
-    return cast(
-        "list[Slot]",
-        [slot for slot in rows if footprint is None or misfit(footprint, slot) is None],
-    )
 
 
 def space_by_reference(info: Info, room: str) -> Space | None:

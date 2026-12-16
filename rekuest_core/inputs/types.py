@@ -295,7 +295,7 @@ class PlaceRequirementInput:
     kind: str
     thing: str | None = None
     owner: str
-    slot: str | None = None
+    slot: str
     label: str | None = None
 
 
@@ -513,19 +513,21 @@ class StateDependencyInput:
 @pydantic.input(models.ThingSourceDesignInputModel, description="How to get a thing.")
 class ThingSourceDesignInput:
     print: str | None = None
+    build: str | None = None
     vendor: str | None = None
     part: str | None = None
 
 
 @pydantic.input(
     models.ThingDesignInputModel,
-    description="A thing's design: shown when binding one, never matched.",
+    description="A thing's design: shown when binding one; its slots are also demanded of it.",
 )
 class ThingDesignInput:
     label: str | None = None
     model: str | None = None
     source: ThingSourceDesignInput | None = None
     footprint: list[float] | None = None
+    slots: list[AgentSlotInput] | None = None
 
 
 @pydantic.input(
@@ -536,24 +538,6 @@ class SlotDemandInput:
     name: str
     extent: list[float] | None = None
     family: bool = False
-
-
-@pydantic.input(
-    models.SlotParamInputModel,
-    description="A slot a person picks when assigning a workflow.",
-)
-class SlotParamInput:
-    key: str
-    extent: list[float] | None = None
-
-
-@pydantic.input(
-    models.SlotBindingInputModel,
-    description="The slot picked for a slot param.",
-)
-class SlotBindingInput:
-    key: str
-    slot: strawberry.ID
 
 
 @pydantic.input(
@@ -716,7 +700,6 @@ class ImplementationInput:
     estimated_runtime: EstimatedRuntimeInput | None = None
     fits: list[FitsInput] | None = None
     place_requires: list[PlaceRequirementInput] | None = None
-    slot_params: list[SlotParamInput] | None = None
     routes: list[RouteDeclarationInput] | None = None
 
 

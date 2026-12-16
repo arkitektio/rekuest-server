@@ -49,28 +49,18 @@ class Space(models.Model):
 
 
 class Slot(models.Model):
-    """A named place to put one thing (RFC-2): an area of an agent, a thing or a room.
+    """A named place to put one thing (RFC-2): an area of an agent or a thing, never a room.
 
     Its pose is its origin relative to its owner, its extent a box from there. An agent's
-    app declares its slots (``declared``, replaced at each registration); a thing's and a
-    room's are made by hand.
+    app declares its slots (``declared``, replaced at each registration); a thing gets its
+    design's, or is given them by hand.
     """
 
     agent = models.ForeignKey(
         "Agent",
         on_delete=models.CASCADE,
-        null=True,
-        blank=True,
         related_name="slots",
-        help_text="The agent or thing it belongs to: it moves with it",
-    )
-    space = models.ForeignKey(
-        Space,
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="slots",
-        help_text="The room it belongs to (a bench position)",
+        help_text="The agent or thing it belongs to: it moves with it. A room has none",
     )
     name = models.CharField(max_length=200)
     affine_matrix = models.JSONField(
@@ -98,20 +88,8 @@ class Slot(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(
-                condition=Q(agent__isnull=False, space__isnull=True)
-                | Q(agent__isnull=True, space__isnull=False),
-                name="slot_one_owner",
-            ),
             models.UniqueConstraint(
-                fields=["agent", "name"],
-                condition=Q(agent__isnull=False),
-                name="slot_unique_name_per_agent",
-            ),
-            models.UniqueConstraint(
-                fields=["space", "name"],
-                condition=Q(space__isnull=False),
-                name="slot_unique_name_per_space",
+                fields=["agent", "name"], name="slot_unique_name_per_agent"
             ),
         ]
 

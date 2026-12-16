@@ -190,13 +190,17 @@ pub struct StateDependencyInputModel {
 pub struct ThingSourceDesignInputModel {
     #[serde(default)]
     pub print: Option<String>,
+    /// A CAD file (STEP) to build it from, as a `sha256:` ref.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
     #[serde(default)]
     pub vendor: Option<String>,
     #[serde(default)]
     pub part: Option<String>,
 }
 
-/// A depended-on thing's design (`ThingDesignInputModel`): shown when binding, never matched.
+/// A depended-on thing's design (`ThingDesignInputModel`): shown when binding; its slots are
+/// demanded of the bound thing (the dependency's `slots`) and made with one made from it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThingDesignInputModel {
     #[serde(default)]
@@ -208,6 +212,9 @@ pub struct ThingDesignInputModel {
     /// `[x, y, z]` in meters: the box it takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footprint: Option<Vec<f64>>,
+    /// Its slots, posed in its frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Vec<AgentSlotInputModel>>,
 }
 
 /// A slot the agent bound to a dependency must have (`SlotDemandInputModel`).
@@ -786,9 +793,6 @@ pub struct ImplementationInputModel {
     /// The routes it moves things along, over its dependency keys; bound when used.
     #[serde(default)]
     pub routes: Option<Vec<RouteDeclarationInputModel>>,
-    /// Slots a person picks when assigning it.
-    #[serde(default)]
-    pub slot_params: Option<Vec<SlotParamInputModel>>,
 }
 
 impl ImplementationInputModel {
@@ -2085,19 +2089,9 @@ pub struct PlaceRequirementInputModel {
     #[serde(default)]
     pub thing: Option<String>,
     pub owner: String,
-    /// None when `owner` is a slot param.
-    #[serde(default)]
-    pub slot: Option<String>,
+    pub slot: String,
     #[serde(default)]
     pub label: Option<String>,
-}
-
-/// A slot a person picks when assigning a workflow (`SlotParamInputModel`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SlotParamInputModel {
-    pub key: String,
-    #[serde(default)]
-    pub extent: Option<Vec<f64>>,
 }
 
 /// The implement-agent payload a REGISTER carries (`ImplementAgentInputModel`).

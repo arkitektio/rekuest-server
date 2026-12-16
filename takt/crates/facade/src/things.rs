@@ -32,19 +32,6 @@ fn identity() -> Matrix {
         .collect()
 }
 
-fn matrix(value: &Value) -> Result<Matrix, String> {
-    let rows: Matrix = serde_json::from_value(value.clone())
-        .map_err(|_| "A pose is 4 rows of 4 numbers.".to_string())?;
-    if rows.len() != 4
-        || rows
-            .iter()
-            .any(|r| r.len() != 4 || r.iter().any(|v| !v.is_finite()))
-    {
-        return Err("A pose is 4 rows of 4 finite numbers, row-major, in meters with Y up.".into());
-    }
-    Ok(rows)
-}
-
 fn text(args: &Map<String, Value>, key: &str) -> Option<String> {
     args.get(key)
         .and_then(Value::as_str)
@@ -108,105 +95,62 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
             .fetch_one(&ctx.db)
             .await
             .map_err(db)?;
-    let on: Option<i64> = match args.get("on") {
-        None | Some(Value::Null) => None,
-        Some(value) => Some(
+    // A thing sits only in a slot of an agent or of another thing; a room holds only frames,
+    // placed by a person (savePlacement).
+    let carrier: i64 = args
+        .get("on")
+        .and_then(|value| {
             value
                 .as_str()
                 .and_then(|s| s.parse().ok())
                 .or_else(|| value.as_i64())
-                .ok_or("`on` is an agent id.")?,
-        ),
-    };
-    let room = text(args, "room");
-    let slot = text(args, "slot");
-    let pose = match args.get("pose") {
-        None | Some(Value::Null) => None,
-        Some(value) => Some(matrix(value)?),
-    };
-
-    // The room: the carrier's, when it sits on one; else the one named.
-    let space: i64 = match on {
-        Some(carrier) => {
-            if carrier == agent {
-                return Err("A thing cannot sit on itself.".into());
-            }
-            let mut at = carrier;
-            for _ in 0..MAX_DEPTH {
-                let next: Option<Option<i64>> = sqlx::query_scalar(
-                    "SELECT on_id FROM facade_placement WHERE agent_id = $1 LIMIT 1",
-                )
+        })
+        .ok_or("`on` is the agent or thing whose slot it is in.")?;
+    let name = text(args, "slot").ok_or("`slot` is the slot of `on` it is in.")?;
+    if carrier == agent {
+        return Err("A thing cannot sit on itself.".into());
+    }
+    let mut at = carrier;
+    for _ in 0..MAX_DEPTH {
+        let next: Option<Option<i64>> =
+            sqlx::query_scalar("SELECT on_id FROM facade_placement WHERE agent_id = $1 LIMIT 1")
                 .bind(at)
                 .fetch_optional(&ctx.db)
                 .await
                 .map_err(db)?;
-                match next.flatten() {
-                    Some(n) if n == agent => {
-                        return Err(
-                            "That would put the thing on itself, through what it carries.".into(),
-                        )
-                    }
-                    Some(n) => at = n,
-                    None => break,
-                }
+        match next.flatten() {
+            Some(n) if n == agent => {
+                return Err("That would put the thing on itself, through what it carries.".into())
             }
-            let carried_in: Option<i64> = sqlx::query_scalar(
-                "SELECT p.space_id FROM facade_placement p JOIN facade_agent a ON a.id = p.agent_id
-                  WHERE p.agent_id = $1 AND a.organization_id = $2
-                  ORDER BY p.updated_at DESC LIMIT 1",
-            )
-            .bind(carrier)
-            .bind(organization)
-            .fetch_optional(&ctx.db)
-            .await
-            .map_err(db)?;
-            carried_in.ok_or(format!(
-                "Agent {carrier} is in no room yet: place it first."
-            ))?
+            Some(n) => at = n,
+            None => break,
         }
-        None => {
-            let room = room.as_deref().ok_or("Say the room, or what it sits on.")?;
-            sqlx::query_scalar(
-                "SELECT id FROM facade_space WHERE organization_id = $1 AND reference = $2",
-            )
-            .bind(organization)
-            .bind(room)
+    }
+    // The room: the carrier's.
+    let space: i64 = sqlx::query_scalar(
+        "SELECT p.space_id FROM facade_placement p JOIN facade_agent a ON a.id = p.agent_id
+          WHERE p.agent_id = $1 AND a.organization_id = $2
+          ORDER BY p.updated_at DESC LIMIT 1",
+    )
+    .bind(carrier)
+    .bind(organization)
+    .fetch_optional(&ctx.db)
+    .await
+    .map_err(db)?
+    .ok_or(format!(
+        "Agent {carrier} is in no room yet: place it first."
+    ))?;
+    let slot_id: i64 =
+        sqlx::query_scalar("SELECT id FROM facade_slot WHERE agent_id = $1 AND name = $2")
+            .bind(carrier)
+            .bind(&name)
             .fetch_optional(&ctx.db)
             .await
             .map_err(db)?
-            .ok_or(format!("No room {room:?}: keep a pose there first."))?
-        }
-    };
-
-    // A slot of what it sits on, else of the room; the pose is from its origin.
-    let slot_id: Option<i64> = match slot.as_deref() {
-        Some(name) => {
-            let found: Option<i64> = match on {
-                Some(carrier) => sqlx::query_scalar(
-                    "SELECT id FROM facade_slot WHERE agent_id = $1 AND name = $2",
-                )
-                .bind(carrier)
-                .bind(name)
-                .fetch_optional(&ctx.db)
-                .await
-                .map_err(db)?,
-                None => sqlx::query_scalar(
-                    "SELECT id FROM facade_slot WHERE space_id = $1 AND name = $2",
-                )
-                .bind(space)
-                .bind(name)
-                .fetch_optional(&ctx.db)
-                .await
-                .map_err(db)?,
-            };
-            Some(found.ok_or(match on {
-                Some(carrier) => format!("Agent {carrier} has no slot {name:?}."),
-                None => format!("No slot {name:?} in that room."),
-            })?)
-        }
-        None => None,
-    };
-    let pose = pose.unwrap_or_else(identity);
+            .ok_or(format!("Agent {carrier} has no slot {name:?}."))?;
+    // Its pose is the slot's origin.
+    let pose = identity();
+    let on = Some(carrier);
 
     let mut tx = ctx.db.begin().await.map_err(db)?;
     sqlx::query("DELETE FROM facade_placement WHERE agent_id = $1 AND space_id <> $2")
@@ -291,21 +235,16 @@ async fn depart(
     Ok(bound.trajectory(agent))
 }
 
-/// `place` arguments for slot `slot`: on its owner, or in its room.
+/// `place` arguments for slot `slot`: on its owner.
 async fn put_slot(args: &mut Map<String, Value>, slot: i64, ctx: &Context) -> Result<(), String> {
-    let (name, owner, room): (String, Option<i64>, Option<String>) = sqlx::query_as(
-        "SELECT s.name, s.agent_id, r.reference FROM facade_slot s
-           LEFT JOIN facade_space r ON r.id = s.space_id WHERE s.id = $1",
-    )
-    .bind(slot)
-    .fetch_one(&ctx.db)
-    .await
-    .map_err(|e| format!("The move could not be kept: {e}"))?;
+    let (name, owner): (String, i64) =
+        sqlx::query_as("SELECT name, agent_id FROM facade_slot WHERE id = $1")
+            .bind(slot)
+            .fetch_one(&ctx.db)
+            .await
+            .map_err(|e| format!("The move could not be kept: {e}"))?;
     args.insert("slot".into(), json!(name));
-    match (owner, room) {
-        (Some(owner), _) => args.insert("on".into(), json!(owner.to_string())),
-        (None, room) => args.insert("room".into(), json!(room)),
-    };
+    args.insert("on".into(), json!(owner.to_string()));
     Ok(())
 }
 

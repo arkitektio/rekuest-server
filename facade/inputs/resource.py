@@ -8,6 +8,9 @@ import strawberry
 from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 from strawberry.experimental import pydantic
 
+from rekuest_core.inputs.models import AgentSlotInputModel
+from rekuest_core.inputs.types import AgentSlotInput
+
 _CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$|^24:00$")
 
 
@@ -176,7 +179,10 @@ class CreateThingInputModel(BaseModel):
     footprint: list[float] | None = Field(default=None, min_length=3, max_length=3)
     from_design: bool = Field(
         default=False,
-        description="It is made from this design (label, description, model, source): remember the design",
+        description="It is made from this design (label, description, model, source, slots): remember the design",
+    )
+    slots: list[AgentSlotInputModel] | None = Field(
+        default=None, description="Its slots, posed in its frame: a design's"
     )
 
 
@@ -195,6 +201,10 @@ class CreateThingInput:
         description="[x, y, z] in meters: the box it takes. Left out, fit is unchecked",
     )
     from_design: bool | None = False
+    slots: list[AgentSlotInput] | None = strawberry.field(
+        default=None,
+        description="Its slots, posed in its frame: the design's, when made from one",
+    )
 
 
 class UpdateThingInputModel(BaseModel):
@@ -219,13 +229,8 @@ class UpdateThingInput:
 
 
 class CreateSlotInputModel(BaseModel):
-    room: str | None = Field(
-        default=None, description="The room's reference, for a bench position"
-    )
-    thing: str | None = Field(
-        default=None, description="The thing it belongs to (a rack)"
-    )
-    name: str = Field(min_length=1, description="'in', '3', 'bench-a'")
+    thing: str = Field(description="The thing it belongs to (a rack, a bench)")
+    name: str = Field(min_length=1, description="'in', '3', 'holder'")
     affine_matrix: list[list[float]] | None = None
     extent: list[float] | None = Field(default=None, min_length=3, max_length=3)
     seat_tolerance: float | None = Field(default=None, ge=0)
@@ -233,11 +238,10 @@ class CreateSlotInputModel(BaseModel):
 
 @pydantic.input(
     CreateSlotInputModel,
-    description="A slot of a room or of a thing: one place to put one thing. An app's agents declare their own.",
+    description="A slot of a thing: one place to put one thing. An app's agents declare their own; a room has none.",
 )
 class CreateSlotInput:
-    room: str | None = None
-    thing: strawberry.ID | None = None
+    thing: strawberry.ID
     name: str
     affine_matrix: list[list[float]] | None = strawberry.field(
         default=None,

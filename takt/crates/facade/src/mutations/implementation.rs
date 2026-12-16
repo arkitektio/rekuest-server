@@ -679,46 +679,20 @@ async fn resolve_test_targets(
     Ok(resolved)
 }
 
-/// What a place of an implementation may name (RFC-2): a dependency's slot (`opentrons.tips`),
-/// its own agent's (`self.tips`), or a slot param (`bench`). Never a room.
-fn checked_place(
-    input: &ImplementationInputModel,
-    owner: &str,
-    slot: Option<&str>,
-) -> Result<(), String> {
-    let params = input.slot_params.as_deref().unwrap_or_default();
-    match slot {
-        None if params.iter().any(|p| p.key == owner) => Ok(()),
-        None => Err(format!("{owner:?} is not a slot param of it (a `Slot` parameter)")),
-        Some("") => Err(format!("{owner:?} names no slot")),
-        Some(_) if owner == "self" => Ok(()),
-        Some(_) if input.dependencies.iter().any(|d| d.key == owner) => Ok(()),
-        Some(_) => Err(format!(
-            "{owner:?} is neither a dependency of it nor `self`; a room is never named, a slot param is picked"
+/// What a place of an implementation may name (RFC-2): its own agent's slot (`self.tips`), and
+/// a workflow also a dependency's (`opentrons.tips`, `bench.holder`). A room owns no slots.
+fn checked_place(input: &ImplementationInputModel, place: &str) -> Result<(), String> {
+    match crate::place_requires::split(place) {
+        Some((_, "")) | None => Err(format!("{place:?} names no slot ('<dependency>.<slot>')")),
+        Some(("self", _)) => Ok(()),
+        Some(_) if input.execution != Execution::WORKFLOW => Err(format!(
+            "{place:?}: a plain action names only its own slots ('self.<slot>')"
+        )),
+        Some((owner, _)) if input.dependencies.iter().any(|d| d.key == owner) => Ok(()),
+        Some((owner, _)) => Err(format!(
+            "{owner:?} is neither a dependency of it nor `self`: depend on a thing that has the slot"
         )),
     }
-}
-
-/// Its slot params (RFC-2): a workflow's, each a key of its own.
-fn checked_slot_params(input: &ImplementationInputModel) -> Result<Option<Value>, Refusal> {
-    let Some(params) = input.slot_params.as_ref().filter(|p| !p.is_empty()) else {
-        return Ok(None);
-    };
-    let refuse = |why: String| Refusal::Invalid(format!("{}: {why}", input.interface));
-    if input.execution != Execution::WORKFLOW {
-        return Err(refuse("only a workflow has slot params".into()));
-    }
-    for (index, param) in params.iter().enumerate() {
-        if param.key.is_empty() || param.key == "self" || param.key.contains('.') {
-            return Err(refuse(format!("{:?} is no slot param key", param.key)));
-        }
-        if params[..index].iter().any(|p| p.key == param.key)
-            || input.dependencies.iter().any(|d| d.key == param.key)
-        {
-            return Err(refuse(format!("{:?} names two things", param.key)));
-        }
-    }
-    Ok(Some(dump(params)))
 }
 
 /// Where its dependencies must be (RFC-2): see [`checked_place`]. `AT` names a thing it depends
@@ -748,7 +722,11 @@ fn checked_place_requires(input: &ImplementationInputModel) -> Result<Option<Val
                 )))
             }
         }
-        checked_place(input, &requirement.owner, requirement.slot.as_deref()).map_err(refuse)?;
+        checked_place(
+            input,
+            &format!("{}.{}", requirement.owner, requirement.slot),
+        )
+        .map_err(refuse)?;
     }
     Ok(Some(dump(requirements)))
 }
@@ -773,8 +751,7 @@ fn checked_routes(input: &ImplementationInputModel) -> Result<Option<Value>, Ref
             )));
         }
         for place in [&route.source, &route.target] {
-            let (owner, slot) = crate::place_requires::split(place);
-            checked_place(input, owner, slot).map_err(&refuse)?;
+            checked_place(input, place).map_err(&refuse)?;
         }
         if route.multi != (route.source.contains("[*]") || route.target.contains("[*]")) {
             return Err(refuse(
@@ -1135,17 +1112,12 @@ pub async fn create_implementation(
     sync_fits(conn, implementation, input).await?;
     let place_requires = checked_place_requires(input)?;
     let routes = checked_routes(input)?;
-    let slot_params = checked_slot_params(input)?;
-    sqlx::query(
-        "UPDATE facade_implementation SET place_requires = $2, routes = $3, slot_params = $4
-          WHERE id = $1",
-    )
-    .bind(implementation)
-    .bind(&place_requires)
-    .bind(&routes)
-    .bind(&slot_params)
-    .execute(&mut *conn)
-    .await?;
+    sqlx::query("UPDATE facade_implementation SET place_requires = $2, routes = $3 WHERE id = $1")
+        .bind(implementation)
+        .bind(&place_requires)
+        .bind(&routes)
+        .execute(&mut *conn)
+        .await?;
 
     // What a task may do beyond what it declared: refused at run time unless set here and
     // granted to the agent's token too.

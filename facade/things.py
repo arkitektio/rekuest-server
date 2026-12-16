@@ -31,16 +31,16 @@ BUILTINS = [
         definition=DefinitionInputModel(
             key="place",
             name="Place",
-            description="Say where it is now: in a slot of a room or of another agent, on an agent, or at a pose. Whoever moved it reports it.",
+            description="Say where it is now: in a slot of an agent or of another thing. Whoever moved it reports it.",
             kind=ActionKind.FUNCTION,
             args=[
                 ArgPortInputModel.model_validate(
                     {
-                        "key": "room",
-                        "kind": "STRING",
-                        "label": "Room",
-                        "description": "The space's reference (room:helsinki-lab). Not needed when it sits on another agent.",
-                        "nullable": True,
+                        "key": "on",
+                        "kind": "STRUCTURE",
+                        "identifier": "@rekuest/agent",
+                        "label": "On",
+                        "description": "The agent or thing whose slot it is in: it moves with it.",
                     }
                 ),
                 ArgPortInputModel.model_validate(
@@ -48,34 +48,7 @@ BUILTINS = [
                         "key": "slot",
                         "kind": "STRING",
                         "label": "Slot",
-                        "description": "The slot it is in: of what it sits on (`on`), else of the room.",
-                        "nullable": True,
-                    }
-                ),
-                ArgPortInputModel.model_validate(
-                    {
-                        "key": "on",
-                        "kind": "STRUCTURE",
-                        "identifier": "@rekuest/agent",
-                        "label": "On",
-                        "description": "The agent it sits on (a gripper, a rack): it moves with it.",
-                        "nullable": True,
-                    }
-                ),
-                ArgPortInputModel.model_validate(
-                    {
-                        "key": "pose",
-                        "kind": "LIST",
-                        "label": "Pose",
-                        "description": "4x4 affine matrix, row-major, meters, Y up; from the slot's origin when in one, else relative to what it sits on.",
-                        "nullable": True,
-                        "children": [
-                            {
-                                "key": "...",
-                                "kind": "LIST",
-                                "children": [{"key": "...", "kind": "FLOAT"}],
-                            }
-                        ],
+                        "description": "The slot of `on` it is in.",
                     }
                 ),
             ],
