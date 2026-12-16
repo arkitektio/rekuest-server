@@ -422,6 +422,8 @@
           "dependencies": [
             {
               "key": "testo",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "testo",
@@ -676,6 +678,8 @@
           "dependencies": [
             {
               "key": "testo",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "testo",
@@ -2614,6 +2618,8 @@
           "dependencies": [
             {
               "key": "reverse",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-reverse",
@@ -2973,6 +2979,8 @@
             },
             {
               "key": "upper",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-upper",
@@ -3439,6 +3447,8 @@
           "dependencies": [
             {
               "key": "reverse",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-reverse",
@@ -3798,6 +3808,8 @@
             },
             {
               "key": "upper",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-upper",
@@ -4204,6 +4216,8 @@
           "dependencies": [
             {
               "key": "reverse",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-reverse",
@@ -4563,6 +4577,8 @@
             },
             {
               "key": "upper",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-upper",
@@ -4939,6 +4955,8 @@
           "dependencies": [
             {
               "key": "reverse",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-reverse",
@@ -5298,6 +5316,8 @@
             },
             {
               "key": "upper",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "triple-upper",
@@ -8262,6 +8282,8 @@
           "dependencies": [
             {
               "key": "handler",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "liquid-handler",
@@ -8421,6 +8443,8 @@
             },
             {
               "key": "segmentation",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "segmentation",
@@ -9665,6 +9689,8 @@
           "dependencies": [
             {
               "key": "stage",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "stage-app",
@@ -10201,6 +10227,8 @@
           "dependencies": [
             {
               "key": "stage",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "stage-app",
@@ -10690,6 +10718,8 @@
           "dependencies": [
             {
               "key": "stage",
+              "slots": null,
+              "thing": null,
               "manual": true,
               "optional": false,
               "app_filter": "stage-app",
