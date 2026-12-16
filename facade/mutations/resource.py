@@ -12,7 +12,7 @@ import strawberry
 from django.db import transaction
 from kante.types import Info
 
-from facade import asset_store, enums, humans, inputs, models, things, types
+from facade import asset_store, enums, humans, inputs, models, thing_blok, things, types
 from facade.caller_context import CallerContext
 from facade.types.base import scoped_get
 
@@ -155,8 +155,10 @@ def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
         source=source,
         made_from=made_from,
     )
-    if data.footprint is not None:
-        models.Thing.objects.filter(agent=agent).update(footprint=_box(data.footprint))
+    extent = data.extent if data.extent is not None else data.footprint
+    if extent is not None:
+        agent.extent = _box(extent)
+        agent.save(update_fields=["extent"])
     if data.dynamic_slots:
         models.Thing.objects.filter(agent=agent).update(dynamic_slots=True)
     identity = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
@@ -171,6 +173,7 @@ def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
         )
     # Its model, declared as its asset: a coordinator uploads the bytes (a thing holds none).
     asset_store.declare_thing_model(agent, data.model)
+    thing_blok.draw_thing(agent)
     if space is not None:
         # The role the `place` builtin keeps a thing under (takt things.rs).
         models.Placement.objects.create(
@@ -191,13 +194,16 @@ def update_thing(info: Info, input: inputs.UpdateThingInput) -> types.Agent:
         value = getattr(data, name)
         if value is not None:
             setattr(thing, name, value or None)
-    if data.footprint is not None:
-        thing.footprint = _box(data.footprint) if any(data.footprint) else None
+    extent = data.extent if data.extent is not None else data.footprint
+    if extent is not None:
+        agent.extent = _box(extent) if any(extent) else None
+        agent.save(update_fields=["extent"])
     if data.dynamic_slots is not None:
         thing.dynamic_slots = data.dynamic_slots
     thing.save()
     if data.model is not None:
         asset_store.declare_thing_model(agent, data.model)
+        thing_blok.draw_thing(agent)
     if data.name:
         agent.name = data.name
         agent.save(update_fields=["name"])

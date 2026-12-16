@@ -53,8 +53,12 @@ class ThingDesign:
         description="One way to make it: a scene blok of the declaring agent, by name (its `Printable` parts are what to make)"
     )
     source: ThingSource | None = strawberry.field(description="Where to order one")
+    extent: list[float] | None = strawberry.field(
+        description="[x, y, z] in meters: the box it takes, its origin the base centre"
+    )
     footprint: list[float] | None = strawberry.field(
-        description="[x, y, z] in meters: the box it takes"
+        description="[x, y, z] in meters: the box it takes",
+        deprecation_reason="Read extent.",
     )
     slots: list[DesignSlot] = strawberry.field(
         description="Its slots: made with a thing made from it (pass them to createThing)"
@@ -125,6 +129,7 @@ class Dependency:
             )
             if isinstance(source, dict)
             else None,
+            extent=design.get("footprint"),
             footprint=design.get("footprint"),
             slots=[
                 DesignSlot(

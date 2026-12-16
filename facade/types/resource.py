@@ -11,7 +11,7 @@ from kante.types import Info
 
 from facade import filters, models
 from facade.models.booking import overlapping
-from facade.types.base import build_prescoped_queryset
+from facade.types.base import build_prescoped_queryset, row_of
 
 if TYPE_CHECKING:
     from facade.types.agent import Agent
@@ -148,9 +148,14 @@ class Thing:
     made_from: str | None = strawberry_django.field(
         description="The hash of the design it was made from, if any"
     )
-    footprint: list[float] | None = strawberry_django.field(
-        description="[x, y, z] in meters: the box it takes. Null: fit unchecked"
+
+    @strawberry_django.field(
+        description="[x, y, z] in meters: the box it takes. Null: fit unchecked",
+        deprecation_reason="Read its agent's extent.",
     )
+    def footprint(self) -> list[float] | None:
+        return row_of(self, models.Thing).agent.extent
+
     dynamic_slots: bool = strawberry_django.field(
         description="Things are put down anywhere on it (a bench top): each makes a slot where it lands"
     )

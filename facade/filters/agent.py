@@ -12,6 +12,7 @@ from strawberry.types import Info
 from strawberry_django.fields.filter_order import filter_field
 
 from facade import callers, enums, liveness, managers, models
+from facade.extent import placeable_q
 from rekuest_core import enums as rcenums
 from rekuest_core.inputs import types as ritypes
 
@@ -136,6 +137,15 @@ class AgentFilter:
         self, info: Info, queryset: QuerySet[models.Agent], value: str, prefix: str
     ) -> tuple[QuerySet[models.Agent], Q]:
         return queryset.filter(**{f"{prefix}supervisor": value}), Q()
+
+    @filter_field(
+        description="Agents that can be put in a room (true): they have an extent, a person always; or those that cannot (false)."
+    )
+    def placeable(
+        self, info: Info, queryset: QuerySet[models.Agent], value: bool, prefix: str
+    ) -> tuple[QuerySet[models.Agent], Q]:
+        rule = placeable_q(prefix)
+        return queryset, rule if value else ~rule
 
     @filter_field(
         description="Agents whose client an app provisioned (true), or nobody (false), as of their last registration."

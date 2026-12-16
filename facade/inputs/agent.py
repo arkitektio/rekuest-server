@@ -1,7 +1,7 @@
 """Inputs for agent lifecycle controls (pin, bounce, kick, block, update)."""
 
 import strawberry
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field, model_validator
 from strawberry.experimental import pydantic
 
 from rekuest_core import enums
@@ -163,11 +163,13 @@ class ImplementAgentInputModel(BaseModel):
         default=None,
         description="Its slots: places on it to put one thing each. Replaces the ones it declared before.",
     )
-    footprint: list[float] | None = Field(
+    extent: list[float] | None = Field(
         default=None,
         min_length=3,
         max_length=3,
-        description="[x, y, z] in meters: the box it takes in a room, its origin the base centre of its frame",
+        # Apps registered before the rename send it as `footprint`.
+        validation_alias=AliasChoices("extent", "footprint"),
+        description="[x, y, z] in meters: the box it takes in a room, its origin the base centre of its frame (Y up, +Z front)",
     )
     hash: str | None = Field(
         default=None,

@@ -756,11 +756,6 @@ type Agent {
   """Blok mappings associated with this agent."""
   agentMappings: [BlokAgentMapping!]!
 
-  """
-  [x, y, z] in meters: the box it takes in a room, as its app declared it.
-  """
-  footprint: [Float!]
-
   """Device associated with the agent, via its client (if any)."""
   device: Device
 
@@ -783,8 +778,14 @@ type Agent {
   defaultBlok(context: ComponentContext!): MaterializedBlok
 
   """
-  Whether it can be put in a room: it has a footprint or a default scene blok (a thing: a model or a footprint).
+  [x, y, z] in meters: the box it takes in a room, its origin the base centre of its frame (Y up, +Z front). As its app declared it, as it was given (a thing), or a person's. Its default scene blok is drawn fitted into it. Null: it cannot be placed.
   """
+  extent: [Float!]
+
+  """The box its app declared: its extent."""
+  footprint: [Float!] @deprecated(reason: "Read extent, which is also a thing's and a person's.")
+
+  """Whether it can be put in a room: it has an extent."""
   placeable: Boolean!
 
   """
@@ -987,6 +988,11 @@ input AgentFilter {
   Agents whose client this app provisioned (e.g. 'plugin_engine'), as lok signed it into their token.
   """
   supervisor: String
+
+  """
+  Agents that can be put in a room (true): they have an extent, a person always; or those that cannot (false).
+  """
+  placeable: Boolean
 
   """
   Agents whose client an app provisioned (true), or nobody (false), as of their last registration.
@@ -3315,7 +3321,8 @@ input CreateThingInput {
   """How it looks: an asset (a GLB)"""
   model: String = null
   source: ThingSourceInput = null
-  footprint: [Float!] = null
+  extent: [Float!] = null
+  footprint: [Float!] = null @deprecated(reason: "Give extent.")
 
   """The design it is made from: a dependency's thing designHash"""
   madeFrom: String = null
@@ -9885,15 +9892,15 @@ type Thing {
   """The hash of the design it was made from, if any"""
   madeFrom: String
 
-  """[x, y, z] in meters: the box it takes. Null: fit unchecked"""
-  footprint: [Float!]
-
   """
   Things are put down anywhere on it (a bench top): each makes a slot where it lands
   """
   dynamicSlots: Boolean!
   creator: User
   createdAt: DateTime!
+
+  """[x, y, z] in meters: the box it takes. Null: fit unchecked"""
+  footprint: [Float!] @deprecated(reason: "Read its agent's extent.")
 
   """How to get one."""
   source: ThingSource
@@ -9914,8 +9921,11 @@ type ThingDesign {
   """Where to order one"""
   source: ThingSource
 
+  """[x, y, z] in meters: the box it takes, its origin the base centre"""
+  extent: [Float!]
+
   """[x, y, z] in meters: the box it takes"""
-  footprint: [Float!]
+  footprint: [Float!] @deprecated(reason: "Read extent.")
 
   """Its slots: made with a thing made from it (pass them to createThing)"""
   slots: [DesignSlot!]!
@@ -10296,7 +10306,8 @@ input UpdateThingInput {
   label: String = null
   description: String = null
   model: String = null
-  footprint: [Float!] = null
+  extent: [Float!] = null
+  footprint: [Float!] = null @deprecated(reason: "Give extent.")
   dynamicSlots: Boolean = null
 }
 

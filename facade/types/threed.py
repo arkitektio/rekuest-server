@@ -11,6 +11,7 @@ from django.db.models import QuerySet
 from kante.types import Info
 
 from facade import filters, models, scalars
+from facade.extent import extent_of
 from facade.types.base import build_prescoped_queryset
 
 if TYPE_CHECKING:
@@ -101,11 +102,11 @@ def _box(value: object) -> tuple[float, float, float] | None:
     return None
 
 
-def misfit(footprint: object, slot: models.Slot) -> str | None:
-    """Why something of ``footprint`` does not fit ``slot`` (takt's ``fit::misfit``): its box,
+def misfit(extent: object, slot: models.Slot) -> str | None:
+    """Why something of ``extent`` does not fit ``slot`` (takt's ``fit::misfit``): its box,
     centred on its origin and rising from it, takes what fits inside; with a seat tolerance,
     what seats in it. Unknown sizes fit."""
-    thing, box = _box(footprint), _box(slot.extent)
+    thing, box = _box(extent), _box(slot.extent)
     if thing is None or box is None:
         return None
     slack = 1e-9
@@ -128,10 +129,8 @@ def misfits(placement: models.Placement) -> list[str]:
     found = []
     if occupants(slot) > 1:
         found.append("crowded")
-    thing = models.Thing.objects.filter(agent=placement.agent).first()
-    if thing is not None:
-        if (why := misfit(thing.footprint, slot)) is not None:
-            found.append(why)
+    if (why := misfit(extent_of(placement.agent), slot)) is not None:
+        found.append(why)
     return found
 
 

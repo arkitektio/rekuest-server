@@ -115,11 +115,6 @@ class Thing(models.Model):
         blank=True,
         help_text="How to get one: {print: asset} or {vendor, part}",
     )
-    footprint = models.JSONField(
-        null=True,
-        blank=True,
-        help_text="[x, y, z] in meters: the box it takes, its origin the base centre. Null: fit unchecked",
-    )
     made_from = models.CharField(
         max_length=200,
         null=True,

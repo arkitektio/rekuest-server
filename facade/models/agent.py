@@ -91,10 +91,10 @@ class Agent(models.Model):
     description = models.TextField(
         null=True, blank=True, help_text="A description for the Agent"
     )
-    footprint = models.JSONField(
+    extent = models.JSONField(
         null=True,
         blank=True,
-        help_text="[x, y, z] in meters: the box it takes in a room, as its app declared it. With a default scene blok, what makes it placeable.",
+        help_text="[x, y, z] in meters: the box it takes in a room, its origin the base centre (Y up, +Z front), as its app declared it or (a thing) as it was given. What makes it placeable; its default scene blok is drawn fitted into it.",
     )
     supervisor = models.CharField(
         max_length=1000,

@@ -769,7 +769,7 @@ pub async fn implement_agent(
     // registration writes.
     sqlx::query(
         "UPDATE facade_agent SET name = $2, app_id = $3, release_id = $4, hash = $5, description = coalesce($6, description),
-                                footprint = $7
+                                extent = $7
           WHERE id = $1",
     )
     .bind(agent)
@@ -778,7 +778,7 @@ pub async fn implement_agent(
     .bind(release)
     .bind(&hash)
     .bind(&payload.description)
-    .bind(payload.footprint.as_ref().map(|f| serde_json::json!(f)))
+    .bind(payload.extent.as_ref().map(|f| serde_json::json!(f)))
     .execute(&mut *conn)
     .await?;
     on_commit.push(Signal::AgentSaved {

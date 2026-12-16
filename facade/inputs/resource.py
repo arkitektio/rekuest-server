@@ -176,6 +176,7 @@ class CreateThingInputModel(BaseModel):
         default=None, description="How it looks: an asset (a GLB)"
     )
     source: ThingSourceInputModel | None = None
+    extent: list[float] | None = Field(default=None, min_length=3, max_length=3)
     footprint: list[float] | None = Field(default=None, min_length=3, max_length=3)
     made_from: str | None = Field(
         default=None,
@@ -204,9 +205,14 @@ class CreateThingInput:
     description: str | None = None
     model: str | None = None
     source: ThingSourceInput | None = None
+    extent: list[float] | None = strawberry.field(
+        default=None,
+        description="[x, y, z] in meters: the box it takes, its origin the base centre. Left out, it cannot be placed until it is given one",
+    )
     footprint: list[float] | None = strawberry.field(
         default=None,
-        description="[x, y, z] in meters: the box it takes. Left out, fit is unchecked",
+        description="[x, y, z] in meters: the box it takes",
+        deprecation_reason="Give extent.",
     )
     made_from: str | None = strawberry.field(
         default=None,
@@ -232,6 +238,7 @@ class UpdateThingInputModel(BaseModel):
     label: str | None = None
     description: str | None = None
     model: str | None = None
+    extent: list[float] | None = Field(default=None, min_length=3, max_length=3)
     footprint: list[float] | None = Field(default=None, min_length=3, max_length=3)
     dynamic_slots: bool | None = None
 
@@ -245,7 +252,13 @@ class UpdateThingInput:
     label: str | None = None
     description: str | None = None
     model: str | None = None
-    footprint: list[float] | None = None
+    extent: list[float] | None = strawberry.field(
+        default=None,
+        description="[x, y, z] in meters: its new box, its origin the base centre; all zero takes it away",
+    )
+    footprint: list[float] | None = strawberry.field(
+        default=None, deprecation_reason="Give extent."
+    )
     dynamic_slots: bool | None = strawberry.field(
         default=None,
         description="Whether things are put down anywhere on it, each making a slot",

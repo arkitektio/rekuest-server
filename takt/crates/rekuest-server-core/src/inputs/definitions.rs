@@ -2135,17 +2135,18 @@ pub struct ImplementAgentInputModel {
     /// Its slots: replaces the ones it declared before.
     #[serde(default)]
     pub slots: Option<Vec<AgentSlotInputModel>>,
-    /// `[x, y, z]` in meters: the box it takes in a room.
-    #[serde(default)]
-    pub footprint: Option<Vec<f64>>,
+    /// `[x, y, z]` in meters: the box it takes in a room, its origin the base centre of its
+    /// frame (Y up, +Z front). Apps registered before the rename send it as `footprint`.
+    #[serde(default, alias = "footprint")]
+    pub extent: Option<Vec<f64>>,
 }
 
 impl ImplementAgentInputModel {
     pub fn validate(&mut self) -> Result<(), ValidationError> {
-        if let Some(footprint) = &self.footprint {
-            if footprint.len() != 3 || footprint.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+        if let Some(extent) = &self.extent {
+            if extent.len() != 3 || extent.iter().any(|v| !v.is_finite() || *v <= 0.0) {
                 return Err(ValidationError(
-                    "Its footprint is [x, y, z] in meters, each above zero".into(),
+                    "Its extent is [x, y, z] in meters, each above zero".into(),
                 ));
             }
         }

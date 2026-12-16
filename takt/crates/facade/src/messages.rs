@@ -28,7 +28,8 @@ pub struct AgentHardware {
 }
 
 /// What a `REGISTER` declares besides the token: the agent's name and, when it declares at all,
-/// its implementations, states, locks, bloks and assets (validated by `facade::registration`).
+/// its implementations, states, locks, bloks, assets, slots and extent (validated by
+/// `facade::registration`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RegisterDeclaration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,6 +48,12 @@ pub struct RegisterDeclaration {
     pub bloks: Option<Vec<Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assets: Option<Vec<Value>>,
+    /// Where things go on it, in its frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Vec<Value>>,
+    /// The box it takes in a room: width, height, depth. Sent as `footprint` before the rename.
+    #[serde(default, alias = "footprint", skip_serializing_if = "Option::is_none")]
+    pub extent: Option<Vec<f64>>,
     /// What an older agent says controls its lifecycle. Accepted and never read: the
     /// supervisor is the app that provisioned the client, from the token's `act` claim.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,8 +79,35 @@ impl RegisterDeclaration {
             || self.locks.is_some()
             || self.bloks.is_some()
             || self.assets.is_some()
+            || self.slots.is_some()
+            || self.extent.is_some()
     }
 }
 
 /// A frame from an agent, as this server parses it.
 pub type AgentFrame = Envelope<RegisterDeclaration>;
+
+#[cfg(test)]
+mod tests {
+    use super::RegisterDeclaration;
+    use rekuest_core::inputs::ImplementAgentInputModel;
+    use serde_json::json;
+
+    /// A field this lacks is dropped without a word: the agent registers without it.
+    #[test]
+    fn register_keeps_slots_and_extent() {
+        let declaration: RegisterDeclaration = serde_json::from_value(json!({
+            "slots": [{"name": "insert", "affine_matrix": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.25], [0.0, 0.0, 1.0, 0.1], [0.0, 0.0, 0.0, 1.0]]}],
+            "footprint": [0.4, 0.45, 0.4],
+        }))
+        .unwrap();
+        let payload: ImplementAgentInputModel =
+            serde_json::from_value(serde_json::to_value(&declaration).unwrap()).unwrap();
+        assert_eq!(payload.slots.map(|s| s.len()), Some(1));
+        assert_eq!(payload.extent, Some(vec![0.4, 0.45, 0.4]));
+        // Sent under its new name too.
+        let renamed: RegisterDeclaration =
+            serde_json::from_value(json!({"extent": [0.5, 1.0, 0.5]})).unwrap();
+        assert_eq!(renamed.extent, Some(vec![0.5, 1.0, 0.5]));
+    }
+}

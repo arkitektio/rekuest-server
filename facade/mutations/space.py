@@ -14,8 +14,8 @@ from django.db import transaction
 from django.utils.text import slugify
 from kante.types import Info
 
-from facade import enums, inputs, models, types
-from facade.types.agent import is_placeable
+from facade import inputs, models, types
+from facade.extent import extent_of, is_placeable
 from facade.types.threed import misfit, occupants
 
 #: How many carriers deep a thing may sit (a plate on a holder on a rack on a robot), as takt counts.
@@ -126,8 +126,7 @@ def _seat(space: models.Space, agent: models.Agent, slot_id: str) -> models.Slot
     )
     if taken > 0:
         raise ValueError(f"The slot {slot.name} of {carrier.name} is taken.")
-    thing = models.Thing.objects.filter(agent=agent).first()
-    if thing is not None and (why := misfit(thing.footprint, slot)) is not None:
+    if (why := misfit(extent_of(agent), slot)) is not None:
         raise ValueError(
             f"{agent.name} does not fit {slot.name} of {carrier.name}: {why}."
         )
@@ -151,8 +150,7 @@ def _spot(
     if not models.Thing.objects.filter(agent=carrier, dynamic_slots=True).exists():
         raise ValueError(f"{carrier.name} has fixed slots: put it in one of them.")
     _check_carrier(space, agent, carrier)
-    thing = models.Thing.objects.filter(agent=agent).first()
-    extent = thing.footprint if thing is not None else None
+    extent = extent_of(agent)
     current = (
         models.Placement.objects.filter(
             space=space, agent=agent, slot__dynamic=True, slot__agent=carrier
@@ -186,9 +184,9 @@ def save_placement(info: Info, input: inputs.SavePlacementInput) -> types.Placem
 
     In a slot (``slot``) it sits on the slot's agent, its pose from the slot's origin; put down
     on a thing with dynamic slots (``on``), a slot is made where it lands (or its slot there
-    moved) and it sits in that; with neither it stands in the room itself. A thing is in one
-    place: placed here, it leaves every other room (an app's agent may stand in several, one
-    per action that draws it).
+    moved) and it sits in that; with neither it stands in the room itself. An agent is in one
+    room at a time (its frame is): placed here, it leaves every other room. Only an agent with
+    an extent is placed; one placed before it needed one is still moved where it is.
     """
     data = input.to_pydantic()
     organization = info.context.request.organization
@@ -197,11 +195,15 @@ def save_placement(info: Info, input: inputs.SavePlacementInput) -> types.Placem
         agent = models.Agent.objects.get(id=data.agent, organization=organization)
     except models.Agent.DoesNotExist:
         raise PermissionError(f"No agent {data.agent} in your organization.") from None
-    # A thing is placed by hand and needs a size or model to be drawn; an app's agent is
-    # placed by its action's 3D view, which draws it with whichever scene blok it names.
-    if agent.kind == enums.AgentKind.THING.value and not is_placeable(agent):
+    # Its extent is what is drawn and found again: without one it is not put in a room.
+    if (
+        not is_placeable(agent)
+        and not models.Placement.objects.filter(
+            agent=agent, space__organization=organization, space__reference=reference
+        ).exists()
+    ):
         raise ValueError(
-            f"{agent.name} has no size, model or 3D view yet: give it one before placing it."
+            f"{agent.name} has no size yet: give it one (a thing) or have its app declare its extent before placing it."
         )
     pose = _affine(data.affine_matrix)
     if data.slot is not None and data.on is not None:
@@ -220,8 +222,7 @@ def save_placement(info: Info, input: inputs.SavePlacementInput) -> types.Placem
         elif data.on is not None:
             slot = _spot(info, space, agent, data.on, pose)
             pose = IDENTITY  # at its slot's origin, which is where it landed
-        if agent.kind == enums.AgentKind.THING.value:
-            models.Placement.objects.filter(agent=agent).exclude(space=space).delete()
+        models.Placement.objects.filter(agent=agent).exclude(space=space).delete()
         placement, _ = models.Placement.objects.update_or_create(
             space=space,
             agent=agent,

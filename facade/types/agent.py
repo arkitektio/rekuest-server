@@ -12,6 +12,7 @@ from kante.types import Info
 
 from facade import enums, filters, liveness, models
 from facade.caller_context import CallerContext
+from facade.extent import extent_of, is_placeable
 from facade.types.base import build_prescoped_queryset, row_of
 from rekuest.contract import ADMIN
 from rekuest_core.enums import ComponentContext
@@ -82,19 +83,6 @@ class Lock:
         cls, queryset: QuerySet[models.Lock], info: Info, **kwargs: object
     ) -> QuerySet[models.Lock]:
         return build_prescoped_queryset(info, queryset, field="agent__organization")
-
-
-def is_placeable(row: models.Agent) -> bool:
-    """Whether ``row`` can be put in a room: it has a footprint or a default scene blok (a
-    thing: a model or a footprint). What is drawn as nothing could not be found again."""
-    if row.footprint is not None:
-        return True
-    thing = models.Thing.objects.filter(agent=row).values("model", "footprint").first()
-    if thing is not None:
-        return bool(thing["model"]) or thing["footprint"] is not None
-    return models.MaterializedBlok.objects.filter(
-        declared_by=row, is_default=True, blok__context=ComponentContext.SCENE.value
-    ).exists()
 
 
 @strawberry_django.type(
@@ -250,12 +238,21 @@ class Agent:
         ).first()
         return cast("MaterializedBlok | None", found)
 
-    footprint: list[float] | None = strawberry_django.field(
-        description="[x, y, z] in meters: the box it takes in a room, as its app declared it."
+    @strawberry_django.field(
+        description="[x, y, z] in meters: the box it takes in a room, its origin the base centre of its frame (Y up, +Z front). As its app declared it, as it was given (a thing), or a person's. Its default scene blok is drawn fitted into it. Null: it cannot be placed."
     )
+    def extent(self) -> list[float] | None:
+        return extent_of(row_of(self, models.Agent))
 
     @strawberry_django.field(
-        description="Whether it can be put in a room: it has a footprint or a default scene blok (a thing: a model or a footprint)."
+        description="The box its app declared: its extent.",
+        deprecation_reason="Read extent, which is also a thing's and a person's.",
+    )
+    def footprint(self) -> list[float] | None:
+        return extent_of(row_of(self, models.Agent))
+
+    @strawberry_django.field(
+        description="Whether it can be put in a room: it has an extent."
     )
     def placeable(self) -> bool:
         return is_placeable(row_of(self, models.Agent))

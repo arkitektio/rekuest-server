@@ -204,6 +204,8 @@ class Placement(models.Model):
             models.UniqueConstraint(
                 fields=["space", "agent"], name="placement_one_per_agent_and_space"
             ),
+            # A frame is in one room at a time: placed in another, it leaves this one.
+            models.UniqueConstraint(fields=["agent"], name="placement_one_per_agent"),
         ]
 
 
