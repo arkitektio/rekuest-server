@@ -163,6 +163,12 @@ class ImplementAgentInputModel(BaseModel):
         default=None,
         description="Its slots: places on it to put one thing each. Replaces the ones it declared before.",
     )
+    footprint: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in meters: the box it takes in a room, its origin the base centre of its frame",
+    )
     hash: str | None = Field(
         default=None,
         description="A unique hash of the agent definition. An agent can use this hash to check if its definition has changed and if it needs to update its implementations and states. This is used to optimize the update process by only updating the implementations and states that have changed.",

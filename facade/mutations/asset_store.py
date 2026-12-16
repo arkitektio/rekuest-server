@@ -117,6 +117,7 @@ def asset_policy(info: Info) -> types.AssetPolicy:
             max_texture_memory=asset_store.MAX_TEXTURE_MEMORY,
         ),
         image=types.ImagePolicy(**asdict(policy.image), formats=list(IMAGE_FORMATS)),
+        cad_max_size=policy.cad_max_size,
     )
 
 

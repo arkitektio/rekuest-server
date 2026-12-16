@@ -756,6 +756,11 @@ type Agent {
   """Blok mappings associated with this agent."""
   agentMappings: [BlokAgentMapping!]!
 
+  """
+  [x, y, z] in meters: the box it takes in a room, as its app declared it.
+  """
+  footprint: [Float!]
+
   """Device associated with the agent, via its client (if any)."""
   device: Device
 
@@ -776,6 +781,11 @@ type Agent {
   The blok this agent declared as its default for a context, if any: its panel, its scene or its logo.
   """
   defaultBlok(context: ComponentContext!): MaterializedBlok
+
+  """
+  Whether it can be put in a room: it has a footprint or a default scene blok (a thing: a model or a footprint).
+  """
+  placeable: Boolean!
 
   """
   Determine if the agent is currently active based on last seen timestamp.
@@ -1483,17 +1493,21 @@ input AssetInput {
 }
 
 """
-What a file an agent brings with it is: a 3D model (a binary glTF file) or an image (PNG, JPEG or WebP).
+What a file an agent brings with it is: a 3D model (a binary glTF file), an image (PNG, JPEG or WebP), or a CAD file to make a part from (STEP, STL or 3MF: downloaded, never drawn).
 """
 enum AssetKind {
   MODEL_3D
   IMAGE
+  CAD
 }
 
 """The limits each kind of asset is held to."""
 type AssetPolicy {
   model: ModelPolicy!
   image: ImagePolicy!
+
+  """The largest CAD file, in bytes."""
+  cadMaxSize: Int!
 }
 
 """
@@ -3291,10 +3305,8 @@ input CreateThingInput {
   source: ThingSourceInput = null
   footprint: [Float!] = null
 
-  """
-  It is made from this design (label, description, model, source, slots): remember the design
-  """
-  fromDesign: Boolean = false
+  """The design it is made from: a dependency's thing designHash"""
+  madeFrom: String = null
 
   """Its slots, posed in its frame: a design's"""
   slots: [AgentSlotInput!] = null
@@ -3622,7 +3634,7 @@ type Dependency {
   maxViableInstances: Int
 
   """
-  A thing (kind THING) is depended on: its design, shown when binding one; never matched.
+  A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded).
   """
   thing: ThingDesign
 
@@ -3697,6 +3709,20 @@ enum DescriptorOperator {
   NOT_EQUALS
   IN
   NOT_IN
+}
+
+"""A slot of a thing design, posed in the thing's frame."""
+type DesignSlot {
+  name: String!
+
+  """4x4, row-major, in meters with Y up"""
+  affineMatrix: [[Float!]!]
+
+  """[x, y, z] in meters: what goes in"""
+  extent: [Float!]
+
+  """Set: a thing seats in it; unset: within"""
+  seatTolerance: Float
 }
 
 """Represents a device assigned to users within an organization."""
@@ -9752,32 +9778,44 @@ type Thing {
   source: ThingSource
 }
 
-"""A depended-on thing's design: shown when binding one, never matched."""
+"""
+A depended-on thing's design: what must hold of it. Its slots are demanded of the bound thing; the rest is shown.
+"""
 type ThingDesign {
   """Filters pickers ('holder')"""
   label: String
 
-  """How it looks: an asset (a GLB)"""
-  model: String
+  """
+  One way to make it: a scene blok of the declaring agent, by name (its `Printable` parts are what to make)
+  """
+  reference: String
 
-  """How to get one"""
+  """Where to order one"""
   source: ThingSource
 
+  """[x, y, z] in meters: the box it takes"""
+  footprint: [Float!]
+
+  """Its slots: made with a thing made from it (pass them to createThing)"""
+  slots: [DesignSlot!]!
+
   """
-  What a thing made from it remembers (Thing.madeFrom; filter agents by madeFrom)
+  What a thing made from it remembers (createThing madeFrom; filter agents by madeFrom)
   """
   designHash: String!
 }
 
 """
-A thing's design: shown when binding one; its slots are also demanded of it.
+A thing's design: what must hold of it. Its slots are demanded of it; the rest is shown.
 """
 input ThingDesignInput {
   """Filters pickers ('holder')"""
   label: String = null
 
-  """How it looks: an asset (a GLB)"""
-  model: String = null
+  """
+  One way to make it: a scene blok of the declaring agent, by name. Shown, never matched
+  """
+  reference: String = null
 
   """How to get one"""
   source: ThingSourceDesignInput = null
@@ -9799,14 +9837,8 @@ type ThingSource {
   part: String
 }
 
-"""How to get a thing."""
+"""Where to order a thing."""
 input ThingSourceDesignInput {
-  """An asset to print it from (an STL)"""
-  print: String = null
-
-  """An asset to build it from (a STEP CAD file)"""
-  build: String = null
-
   """Who sells it"""
   vendor: String = null
 

@@ -185,28 +185,24 @@ pub struct StateDependencyInputModel {
     pub allow_inactive: bool,
 }
 
-/// How to get a thing (`ThingSourceDesignInputModel`).
+/// Where to order a thing (`ThingSourceDesignInputModel`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThingSourceDesignInputModel {
-    #[serde(default)]
-    pub print: Option<String>,
-    /// A CAD file (STEP) to build it from, as a `sha256:` ref.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub build: Option<String>,
     #[serde(default)]
     pub vendor: Option<String>,
     #[serde(default)]
     pub part: Option<String>,
 }
 
-/// A depended-on thing's design (`ThingDesignInputModel`): shown when binding; its slots are
-/// demanded of the bound thing (the dependency's `slots`) and made with one made from it.
+/// A depended-on thing's design (`ThingDesignInputModel`): what must hold of it. Its slots are
+/// demanded of the bound thing (the dependency's `slots`); the rest is shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThingDesignInputModel {
     #[serde(default)]
     pub label: Option<String>,
-    #[serde(default)]
-    pub model: Option<String>,
+    /// One way to make it: a blok of the declaring agent, by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
     #[serde(default)]
     pub source: Option<ThingSourceDesignInputModel>,
     /// `[x, y, z]` in meters: the box it takes.
@@ -2117,10 +2113,41 @@ pub struct ImplementAgentInputModel {
     /// Its slots: replaces the ones it declared before.
     #[serde(default)]
     pub slots: Option<Vec<AgentSlotInputModel>>,
+    /// `[x, y, z]` in meters: the box it takes in a room.
+    #[serde(default)]
+    pub footprint: Option<Vec<f64>>,
 }
 
 impl ImplementAgentInputModel {
     pub fn validate(&mut self) -> Result<(), ValidationError> {
+        if let Some(footprint) = &self.footprint {
+            if footprint.len() != 3 || footprint.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+                return Err(ValidationError(
+                    "Its footprint is [x, y, z] in meters, each above zero".into(),
+                ));
+            }
+        }
+        let blok_keys: std::collections::HashSet<&str> = self
+            .bloks
+            .iter()
+            .flatten()
+            .map(|b| b.key.as_str())
+            .collect();
+        for implementation in self.implementations.iter().flatten() {
+            for dependency in &implementation.dependencies {
+                let reference = dependency
+                    .thing
+                    .as_ref()
+                    .and_then(|t| t.reference.as_deref());
+                if let Some(name) = reference.filter(|n| !blok_keys.contains(n)) {
+                    return Err(ValidationError(format!(
+                        "Dependency {}: its reference {} is none of the agent's bloks",
+                        repr_str(&dependency.key),
+                        repr_str(name)
+                    )));
+                }
+            }
+        }
         let mut slot_names = std::collections::HashSet::new();
         for slot in self.slots.iter().flatten() {
             let refuse =

@@ -510,21 +510,21 @@ class StateDependencyInput:
     optional: bool = False
 
 
-@pydantic.input(models.ThingSourceDesignInputModel, description="How to get a thing.")
+@pydantic.input(
+    models.ThingSourceDesignInputModel, description="Where to order a thing."
+)
 class ThingSourceDesignInput:
-    print: str | None = None
-    build: str | None = None
     vendor: str | None = None
     part: str | None = None
 
 
 @pydantic.input(
     models.ThingDesignInputModel,
-    description="A thing's design: shown when binding one; its slots are also demanded of it.",
+    description="A thing's design: what must hold of it. Its slots are demanded of it; the rest is shown.",
 )
 class ThingDesignInput:
     label: str | None = None
-    model: str | None = None
+    reference: str | None = None
     source: ThingSourceDesignInput | None = None
     footprint: list[float] | None = None
     slots: list[AgentSlotInput] | None = None

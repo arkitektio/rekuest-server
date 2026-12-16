@@ -136,21 +136,10 @@ def unblock_resource(info: Info, id: strawberry.ID) -> strawberry.ID:
 
 
 def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
-    """A new thing; ``from_design`` remembers the design it was made from."""
+    """A new thing; ``made_from`` remembers the design it was made from."""
     data = input.to_pydantic()
     source = data.source.model_dump(exclude_none=True) if data.source else None
-    made_from = None
-    slots = [slot.model_dump(exclude_none=True) for slot in data.slots or []]
-    if data.from_design:
-        design: dict[str, object] = {
-            "label": data.label,
-            "description": data.description,
-            "model": data.model,
-            "source": source,
-        }
-        if slots:  # only then, so a design without keeps its hash
-            design["slots"] = slots
-        made_from = things.design_hash(design)
+    made_from = (data.made_from or "").strip() or None
     agent = things.create_thing(
         CallerContext.from_info(info),
         name=data.name,

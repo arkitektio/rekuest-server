@@ -768,7 +768,8 @@ pub async fn implement_agent(
     // client id when none is declared); a user's rename lives in `display_name`, which no
     // registration writes.
     sqlx::query(
-        "UPDATE facade_agent SET name = $2, app_id = $3, release_id = $4, hash = $5, description = coalesce($6, description)
+        "UPDATE facade_agent SET name = $2, app_id = $3, release_id = $4, hash = $5, description = coalesce($6, description),
+                                footprint = $7
           WHERE id = $1",
     )
     .bind(agent)
@@ -777,6 +778,7 @@ pub async fn implement_agent(
     .bind(release)
     .bind(&hash)
     .bind(&payload.description)
+    .bind(payload.footprint.as_ref().map(|f| serde_json::json!(f)))
     .execute(&mut *conn)
     .await?;
     on_commit.push(Signal::AgentSaved {
@@ -967,7 +969,7 @@ pub async fn implement_agent(
         sqlx::query(
             "INSERT INTO facade_slot (agent_id, name, affine_matrix, extent, seat_tolerance, declared, created_at)
              VALUES ($1, $2, $3, $4, $5, true, now())
-             ON CONFLICT (agent_id, name) WHERE agent_id IS NOT NULL
+             ON CONFLICT (agent_id, name)
              DO UPDATE SET affine_matrix = excluded.affine_matrix, extent = excluded.extent,
                            seat_tolerance = excluded.seat_tolerance, declared = true",
         )

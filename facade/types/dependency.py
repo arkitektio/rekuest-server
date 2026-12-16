@@ -30,15 +30,37 @@ if TYPE_CHECKING:
     from facade.types.implementation import Implementation
 
 
+@strawberry.type(description="A slot of a thing design, posed in the thing's frame.")
+class DesignSlot:
+    name: str
+    affine_matrix: list[list[float]] | None = strawberry.field(
+        description="4x4, row-major, in meters with Y up"
+    )
+    extent: list[float] | None = strawberry.field(
+        description="[x, y, z] in meters: what goes in"
+    )
+    seat_tolerance: float | None = strawberry.field(
+        description="Set: a thing seats in it; unset: within"
+    )
+
+
 @strawberry.type(
-    description="A depended-on thing's design: shown when binding one, never matched."
+    description="A depended-on thing's design: what must hold of it. Its slots are demanded of the bound thing; the rest is shown."
 )
 class ThingDesign:
     label: str | None = strawberry.field(description="Filters pickers ('holder')")
-    model: str | None = strawberry.field(description="How it looks: an asset (a GLB)")
-    source: ThingSource | None = strawberry.field(description="How to get one")
+    reference: str | None = strawberry.field(
+        description="One way to make it: a scene blok of the declaring agent, by name (its `Printable` parts are what to make)"
+    )
+    source: ThingSource | None = strawberry.field(description="Where to order one")
+    footprint: list[float] | None = strawberry.field(
+        description="[x, y, z] in meters: the box it takes"
+    )
+    slots: list[DesignSlot] = strawberry.field(
+        description="Its slots: made with a thing made from it (pass them to createThing)"
+    )
     design_hash: str = strawberry.field(
-        description="What a thing made from it remembers (Thing.madeFrom; filter agents by madeFrom)"
+        description="What a thing made from it remembers (createThing madeFrom; filter agents by madeFrom)"
     )
 
 
@@ -86,7 +108,7 @@ class Dependency:
     )
 
     @strawberry_django.field(
-        description="A thing (kind THING) is depended on: its design, shown when binding one; never matched."
+        description="A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded)."
     )
     def thing(self) -> ThingDesign | None:
         dependency = row_of(self, models.Dependency)
@@ -94,23 +116,30 @@ class Dependency:
         if not isinstance(design, dict):
             return None
         source = design.get("source")
+        slots = design.get("slots")
         return ThingDesign(
             label=design.get("label"),
-            model=design.get("model"),
+            reference=design.get("reference"),
             source=ThingSource(
-                print=source.get("print"),
-                vendor=source.get("vendor"),
-                part=source.get("part"),
+                print=None, vendor=source.get("vendor"), part=source.get("part")
             )
             if isinstance(source, dict)
             else None,
+            footprint=design.get("footprint"),
+            slots=[
+                DesignSlot(
+                    name=slot["name"],
+                    affine_matrix=slot.get("affine_matrix"),
+                    extent=slot.get("extent"),
+                    seat_tolerance=slot.get("seat_tolerance"),
+                )
+                for slot in slots
+                if isinstance(slot, dict)
+            ]
+            if isinstance(slots, list)
+            else [],
             design_hash=things.design_hash(
-                {
-                    "label": design.get("label"),
-                    "description": dependency.description,
-                    "model": design.get("model"),
-                    "source": source if isinstance(source, dict) else None,
-                }
+                {**design, "description": dependency.description}
             ),
         )
 

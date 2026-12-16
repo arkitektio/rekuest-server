@@ -177,9 +177,9 @@ class CreateThingInputModel(BaseModel):
     )
     source: ThingSourceInputModel | None = None
     footprint: list[float] | None = Field(default=None, min_length=3, max_length=3)
-    from_design: bool = Field(
-        default=False,
-        description="It is made from this design (label, description, model, source, slots): remember the design",
+    made_from: str | None = Field(
+        default=None,
+        description="The design it is made from: a dependency's thing designHash",
     )
     slots: list[AgentSlotInputModel] | None = Field(
         default=None, description="Its slots, posed in its frame: a design's"
@@ -200,7 +200,10 @@ class CreateThingInput:
         default=None,
         description="[x, y, z] in meters: the box it takes. Left out, fit is unchecked",
     )
-    from_design: bool | None = False
+    made_from: str | None = strawberry.field(
+        default=None,
+        description="The design it is made from: a dependency's thing designHash (pass its slots too)",
+    )
     slots: list[AgentSlotInput] | None = strawberry.field(
         default=None,
         description="Its slots, posed in its frame: the design's, when made from one",

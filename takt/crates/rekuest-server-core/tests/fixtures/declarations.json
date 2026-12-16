@@ -386,6 +386,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -1282,6 +1283,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -2189,6 +2191,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -3390,6 +3393,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -9528,6 +9532,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -9765,6 +9770,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -10115,6 +10121,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -10325,6 +10332,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -10938,6 +10946,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -11488,6 +11497,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -11805,6 +11815,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -12183,6 +12194,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -12816,6 +12828,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -13582,6 +13595,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -14145,6 +14159,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": "h"
   },
   "hashes": [
@@ -14584,6 +14599,7 @@
    "bloks": [],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": "h"
   },
   "hashes": [
@@ -14665,6 +14681,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -14771,6 +14788,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -15109,6 +15127,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -15250,6 +15269,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -15693,6 +15713,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -17302,6 +17323,7 @@
     }
    ],
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -17334,6 +17356,7 @@
     }
    ],
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -17367,6 +17390,7 @@
     }
    ],
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -17558,6 +17582,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -17712,6 +17737,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -17859,6 +17885,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -18339,6 +18366,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -18620,6 +18648,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -19202,6 +19231,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -19867,6 +19897,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -20744,6 +20775,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -21002,6 +21034,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -21158,6 +21191,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -21273,6 +21307,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -21393,6 +21428,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -21652,6 +21688,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []
@@ -22318,6 +22355,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -22938,6 +22976,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -23406,6 +23445,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -24589,6 +24629,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -24878,6 +24919,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -25286,6 +25328,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -25530,6 +25573,7 @@
    "bloks": null,
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": [
@@ -25751,6 +25795,7 @@
    ],
    "assets": null,
    "slots": null,
+   "footprint": null,
    "hash": null
   },
   "hashes": []

@@ -10,6 +10,7 @@ reader checks the GLB and hashes it) and reads an image back, and holds each to 
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, fields
 from typing import TypedDict, TypeVar
 
@@ -48,14 +49,16 @@ class AssetPolicy:
 
     model: KulissePolicy
     image: ImagePolicy
+    cad_max_size: int = 64 * 1024 * 1024
+    """The largest CAD file (``settings.CAD_MAX_SIZE``)."""
 
     def max_size(self, kind: str) -> int:
         """The largest file of ``kind``."""
-        return (
-            self.model.max_size
-            if kind == AssetKind.MODEL_3D.value
-            else self.image.max_size
-        )
+        if kind == AssetKind.MODEL_3D.value:
+            return self.model.max_size
+        if kind == AssetKind.CAD.value:
+            return self.cad_max_size
+        return self.image.max_size
 
 
 def _overlaid(policy: type[P], setting: str) -> P:  # noqa: D103
@@ -74,6 +77,7 @@ def asset_policy() -> AssetPolicy:
     return AssetPolicy(
         model=load_config().kulisse_policy.policy(),
         image=_overlaid(ImagePolicy, "IMAGE_POLICY"),
+        cad_max_size=int(getattr(settings, "CAD_MAX_SIZE", 64 * 1024 * 1024)),
     )
 
 
@@ -202,6 +206,22 @@ def _finish_model(
     }
 
 
+def _finish_cad(
+    datalayer: Datalayer, store: DatalayerStore, ref: str, policy: AssetPolicy
+) -> tuple[int, dict[str, object]]:
+    """Read a CAD file back and hold it to ``ref``: its contents are not checked, only downloaded."""
+    if not isinstance(store, MediaStore):
+        raise AssetRefused(
+            "wrong_store",
+            f"a CAD file is uploaded to a media store (requestAssetUpload issues one), not to store {store.pk}",
+        )
+    data = _read_object(datalayer, store, policy.cad_max_size)
+    if "sha256:" + hashlib.sha256(data).hexdigest() != ref:
+        raise AssetRefused("hash_mismatch", f"the stored bytes are not {ref}")
+    store.fill_info(datalayer)
+    return len(data), {}
+
+
 def _finish_image(
     datalayer: Datalayer, store: DatalayerStore, ref: str, policy: AssetPolicy
 ) -> tuple[int, ImageMeta]:
@@ -245,10 +265,12 @@ def create_asset(
             store.delete()
         return existing
 
-    meta: ModelMeta | ImageMeta
+    meta: ModelMeta | ImageMeta | dict[str, object]
     try:
         if declared.kind == AssetKind.MODEL_3D.value:
             size, meta = _finish_model(datalayer, store, declared.ref)
+        elif declared.kind == AssetKind.CAD.value:
+            size, meta = _finish_cad(datalayer, store, declared.ref, asset_policy())
         else:
             size, meta = _finish_image(datalayer, store, declared.ref, asset_policy())
     except AssetRefused:

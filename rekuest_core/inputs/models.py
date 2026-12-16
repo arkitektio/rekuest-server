@@ -1628,26 +1628,20 @@ class StateDependencyInputModel(BaseModel):
 
 
 class ThingSourceDesignInputModel(BaseModel):
-    """How to get a thing: print it, build it, or order it."""
+    """Where to order a thing. What to make one from is its reference blok's `Printable` parts."""
 
-    print: str | None = Field(
-        default=None, description="An asset to print it from (an STL)"
-    )
-    build: str | None = Field(
-        default=None, description="An asset to build it from (a STEP CAD file)"
-    )
     vendor: str | None = Field(default=None, description="Who sells it")
     part: str | None = Field(default=None, description="The vendor's part number")
 
 
 class ThingDesignInputModel(BaseModel):
-    """A dependency on a thing (kind THING): what it should look like, shown to whoever binds it;
-    its slots are also demanded of it (`slots` of the dependency). A thing made from it remembers
-    it and gets its slots."""
+    """A dependency on a thing (kind THING): what must hold of it. Its slots are demanded of it
+    (`slots` of the dependency); the rest is shown. A thing made from it remembers it."""
 
     label: str | None = Field(default=None, description="Filters pickers ('holder')")
-    model: str | None = Field(
-        default=None, description="How it looks: an asset (a GLB)"
+    reference: str | None = Field(
+        default=None,
+        description="One way to make it: a scene blok of the declaring agent, by name. Shown, never matched",
     )
     source: ThingSourceDesignInputModel | None = Field(
         default=None, description="How to get one"
