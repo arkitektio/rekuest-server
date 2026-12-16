@@ -42,7 +42,7 @@ from facade import enums, models, mutations, queries, subscriptions, types
 from facade.json_types import json_value
 from facade.scalars import scalar_map as fscalar_map
 from facade.types.base import scoped_get
-from rekuest.contract import ADMIN, ALL, AUTOMATOR, EDITOR
+from rekuest.contract import ADMIN, ALL, AUTOMATOR, COORDINATOR, EDITOR
 from rekuest.logs import QuietErrorsSchema
 from rekuest.service import service as rekuest_service
 from rekuest_core import scalars as rscalars
@@ -254,9 +254,13 @@ class Query:
         resolver=queries.my_human_agent,
         description="Your own agent as a person (kind HUMAN), if you have one: what is given to it waits in your inbox.",
     )
+    my_bookings = field(
+        resolver=queries.my_bookings,
+        description="Where the caller is needed: their bookings as a person from `after` (now) on, earliest first; openOnly: those still to answer.",
+    )
     bookings = field(
         resolver=queries.bookings,
-        description="When things are taken: the bookings that overlap [start, end), earliest first, of one thing (identifier and object) or of all. A booking is scheduling, not enforcement; its times are its task's.",
+        description="When things are taken: the bookings that overlap [start, end), earliest first, of one thing (identifier and object), of one resource, or of all. A booking is scheduling, not enforcement; its times are its task's.",
     )
     calendar = field(
         resolver=queries.calendar,
@@ -371,11 +375,21 @@ class Query:
     )
 
     spaces: list[types.Space] = field(description="List all spaces.")
+    slots: list[types.Slot] = field(
+        resolver=types.threed.slots,
+        description="The organization's slots (a room's or an agent's), optionally only those a thing or footprint fits: what a slot param is picked from.",
+    )
     space_by_reference = field(
         resolver=types.threed.space_by_reference,
         description="The space a blok's `room` names: where someone left each agent in it. Null until someone kept a pose there.",
     )
     space: types.Space = field(description="Fetch a specific space by ID.")
+    resources: list[types.Resource] = field(
+        description="Booking profiles: what can be booked (setups, things, robots, people), with when."
+    )
+    resource: types.Resource = field(
+        description="Fetch a specific booking profile by ID."
+    )
     placements: list[types.Placement] = field(description="List all placements.")
     placement: types.Placement = field(description="Fetch a specific placement by ID.")
     asset = field(
@@ -1110,6 +1124,93 @@ class Mutation:
         scope="rekuest_agent",
         resolver=mutations.create_asset,
         description="Verify an asset uploaded with a grant from `requestAssetUpload` (its hash and the rules of its kind) and record it. Returns the existing asset if the hash is stored already; a refusal carries its code in `extensions.code` and deletes the upload.",
+    )
+
+    # Resource
+
+    create_resource = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.create_resource,
+        description="Make an agent bookable: a booking profile (capacity, hours). Linked to what it is in another service (@mikro/setup), it takes that thing's bookings. People and things get one on their first booking. Coordinators only (rekuest_coordinator).",
+    )
+    update_resource = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.update_resource,
+        description="Change a booking profile: its capacity, hours or link. Coordinators only.",
+    )
+    delete_resource = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.delete_resource,
+        description="Make an agent unbookable again. Its bookings stay, of the thing they name. Coordinators only.",
+    )
+    block_resource = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.block_resource,
+        description="Close a booking profile for a span (repairs, holidays): bookings in it are flagged, and takt schedules around it. Coordinators only.",
+    )
+    unblock_resource = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.unblock_resource,
+        description="Reopen a span closed here. Coordinators only.",
+    )
+    create_thing = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.create_thing,
+        description="Make a thing: an agent of kind THING that never acts (a holder, a bench), booked and placed like any agent; its builtin `place` says where it is. fromDesign remembers the design it was made from. Coordinators only.",
+    )
+    update_thing = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.update_thing,
+        description="Rename a thing, or change its label, description or model. Coordinators only.",
+    )
+    create_slot = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.create_slot,
+        description="A slot of a room (a bench position) or of a thing (a rack's 3); replaces one of that name. An app's agents declare theirs. Coordinators only.",
+    )
+    delete_slot = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.delete_slot,
+        description="Forget a room's or a thing's slot. What was in it keeps its pose. Coordinators only.",
+    )
+    fill_slot = mutation(
+        scope="rekuest_write",
+        resolver=mutations.fill_slot,
+        description="Fill a slot with something nobody tells apart ('tips'): a label, not a thing. A second occupant is flagged, never refused.",
+    )
+    teach_route = mutation(
+        scope="rekuest_write",
+        resolver=mutations.teach_route,
+        description="Record what a mover was taught: it carries things from one slot to another. Its app calls it after teaching; teaching again replaces it.",
+    )
+    forget_route = mutation(
+        scope="rekuest_write",
+        resolver=mutations.forget_route,
+        description="Forget a taught route.",
+    )
+    empty_slot = mutation(
+        scope="rekuest_write",
+        resolver=mutations.empty_slot,
+        description="Empty a slot of its labels.",
+    )
+    answer_booking = mutation(
+        scope="rekuest_write",
+        resolver=mutations.answer_booking,
+        description="Accept or decline being booked, as the person booked. Advisory: the task runs at its time either way, unless the booking must be confirmed.",
+    )
+    set_busy = mutation(
+        scope="rekuest_write",
+        resolver=mutations.set_busy,
+        description="Replace the caller's busy spans from one feed inside [start, end): times they are busy in their own calendar, pushed by an app acting for them. Start and end only; others see busy.",
     )
 
     # Space

@@ -956,6 +956,49 @@ pub async fn implement_agent(
         .execute(&mut *conn)
         .await?;
 
+    // Its slots (RFC-2): what it declares replaces what it declared. A thing placed in a slot
+    // that went keeps its pose and loses the slot (flagged nowhere: it is simply not in one).
+    let mut declared_slots = vec![];
+    for slot in payload.slots.iter().flatten() {
+        let identity: Vec<Vec<f64>> = (0..4)
+            .map(|r| (0..4).map(|c| if r == c { 1.0 } else { 0.0 }).collect())
+            .collect();
+        let pose = slot.affine_matrix.clone().unwrap_or(identity);
+        sqlx::query(
+            "INSERT INTO facade_slot (agent_id, name, affine_matrix, extent, seat_tolerance, declared, created_at)
+             VALUES ($1, $2, $3, $4, $5, true, now())
+             ON CONFLICT (agent_id, name) WHERE agent_id IS NOT NULL
+             DO UPDATE SET affine_matrix = excluded.affine_matrix, extent = excluded.extent,
+                           seat_tolerance = excluded.seat_tolerance, declared = true",
+        )
+        .bind(agent)
+        .bind(&slot.name)
+        .bind(serde_json::json!(pose))
+        .bind(slot.extent.as_ref().map(|e| serde_json::json!(e)))
+        .bind(slot.seat_tolerance)
+        .execute(&mut *conn)
+        .await?;
+        declared_slots.push(slot.name.clone());
+    }
+    for statement in [
+        "DELETE FROM facade_taughtroute WHERE from_slot_id IN (SELECT id FROM dropped)
+            OR to_slot_id IN (SELECT id FROM dropped)",
+        "UPDATE facade_placement SET slot_id = NULL WHERE slot_id IN (SELECT id FROM dropped)",
+        "UPDATE facade_placement SET moving_to_id = NULL WHERE moving_to_id IN (SELECT id FROM dropped)",
+        "DELETE FROM facade_occupancy WHERE slot_id IN (SELECT id FROM dropped)",
+        "DELETE FROM facade_slot WHERE id IN (SELECT id FROM dropped)",
+    ] {
+        sqlx::query(&format!(
+            "WITH dropped AS (SELECT id FROM facade_slot
+                               WHERE agent_id = $1 AND declared AND NOT (name = ANY($2)))
+             {statement}"
+        ))
+        .bind(agent)
+        .bind(&declared_slots)
+        .execute(&mut *conn)
+        .await?;
+    }
+
     Ok(Implemented {
         hash,
         diagnostics,

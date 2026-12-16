@@ -376,5 +376,7 @@ pub fn self_dependency(
         max_viable_instances: None,
         prefered_instances: None,
         manual: None,
+        thing: None,
+        slots: None,
     }))
 }

@@ -172,6 +172,21 @@ def _occupied(task: models.Task) -> tuple[datetime.datetime, datetime.datetime]:
     return start, end
 
 
+def _rooms(task: models.Task) -> QuerySet[models.Space]:
+    """The spaces where the task's agent, bound dependencies and booked agents are placed."""
+    agents = {task.agent_id} if task.agent_id else set()
+    for bound in (task.dependencies or {}).values():
+        for each in bound if isinstance(bound, list) else []:
+            if isinstance(each, dict) and str(each.get("agent", "")).isdigit():
+                agents.add(int(each["agent"]))
+    agents |= set(
+        models.Booking.objects.filter(task=task, resource__isnull=False).values_list(
+            "resource__agent_id", flat=True
+        )
+    )
+    return models.Space.objects.filter(placements__agent_id__in=agents).distinct()
+
+
 @strawberry_django.type(
     models.Task,
     filters=filters.TaskFilter,
@@ -353,6 +368,32 @@ class Task:
     )
     def occupies_until(self) -> datetime.datetime:
         return _occupied(row_of(self, models.Task))[1]
+
+    @strawberry_django.field(
+        description="The rooms its agent, its bound dependencies and what it books are placed in."
+    )
+    def rooms(self) -> list[Space]:
+        return cast("list[Space]", list(_rooms(row_of(self, models.Task))))
+
+    @strawberry_django.field(
+        description="Whether what it binds and books is placed in more than one room: flagged, never refused."
+    )
+    def split_across_rooms(self) -> bool:
+        return _rooms(row_of(self, models.Task)).count() > 1
+
+    @strawberry_django.field(
+        description="A person's planned task past its time and not started: flagged, never failed; only a person ends it."
+    )
+    def overdue(self) -> bool:
+        task = row_of(self, models.Task)
+        return (
+            not task.is_done
+            and task.picked_up_at is None
+            and task.not_before is not None
+            and task.not_before < datetime.datetime.now(datetime.UTC)
+            and task.agent is not None
+            and task.agent.kind == enums.AgentKind.HUMAN.value
+        )
 
     @strawberry_django.field(description="Get a specific argument by key.")
     def arg(self, key: str) -> scalars.Args | None:

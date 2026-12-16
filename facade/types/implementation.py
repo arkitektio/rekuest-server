@@ -13,6 +13,7 @@ from facade import enums, filters, models
 from facade.types.base import build_prescoped_queryset, row_of
 from rekuest_core import enums as renums
 from rekuest_core import scalars as rscalars
+from rekuest_core.inputs.models import SlotParamInputModel
 from rekuest_core.objects import models as rmodels
 from rekuest_core.objects import types as rtypes
 
@@ -95,6 +96,19 @@ class ImplementationInteraction:
         return enums.TaskBlokRole(self.role)
 
 
+@strawberry.type(
+    description="A slot a person picks when assigning it (RFC-2): its `Slot` parameter. Never picked for them."
+)
+class SlotParam:
+    key: str
+    extent: list[float] | None = strawberry.field(
+        description="Takes something this big: [x, y, z] in meters, besides what goes there."
+    )
+    holds: list[str] = strawberry.field(
+        description="The thing dependencies its `At` puts there: a picked slot should fit them."
+    )
+
+
 @strawberry_django.type(
     models.Implementation,
     filters=filters.ImplementationFilter,
@@ -126,6 +140,29 @@ class Implementation:
     dependencies: list[Dependency] = strawberry_django.field(
         description="Dependencies required by this action."
     )
+
+    @strawberry_django.field(
+        description="Slots a person picks when assigning it: a workflow's `Slot` parameters. Requirements and routes name them by key."
+    )
+    def slot_params(self) -> list[SlotParam]:
+        row = cast("models.Implementation", self)
+        return [
+            SlotParam(
+                key=p.key,
+                extent=p.extent,
+                holds=[
+                    r.get("thing")
+                    for r in row.place_requires or []
+                    if r.get("kind") == "AT"
+                    and r.get("owner") == p.key
+                    and not r.get("slot")
+                ],
+            )
+            for p in (
+                SlotParamInputModel.model_validate(raw) for raw in row.slot_params or []
+            )
+        ]
+
     manipulates: list[State] = strawberry.field(
         description="States that this implementation manipulates."
     )

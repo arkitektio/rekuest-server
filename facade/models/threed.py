@@ -48,6 +48,110 @@ class Space(models.Model):
         ]
 
 
+class Slot(models.Model):
+    """A named place to put one thing (RFC-2): an area of an agent, a thing or a room.
+
+    Its pose is its origin relative to its owner, its extent a box from there. An agent's
+    app declares its slots (``declared``, replaced at each registration); a thing's and a
+    room's are made by hand.
+    """
+
+    agent = models.ForeignKey(
+        "Agent",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="slots",
+        help_text="The agent or thing it belongs to: it moves with it",
+    )
+    space = models.ForeignKey(
+        Space,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="slots",
+        help_text="The room it belongs to (a bench position)",
+    )
+    name = models.CharField(max_length=200)
+    affine_matrix = models.JSONField(
+        help_text="Where a thing's base centre goes, fixed in its owner's frame (a contract: never moved by its owner): a 4x4 affine matrix, row-major, in meters with Y up"
+    )
+    extent = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="[x, y, z] in meters: its box, centred on its origin and rising from it. Null: a point",
+    )
+    seat_tolerance = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Set: a thing seats in it, its width and depth matching the box's within this many meters, no taller. Null: whatever fits in the box",
+    )
+    declared = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Declared by its agent's app: replaced when it registers",
+    )
+    creator = models.ForeignKey(
+        get_user_model(), on_delete=models.SET_NULL, null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(agent__isnull=False, space__isnull=True)
+                | Q(agent__isnull=True, space__isnull=False),
+                name="slot_one_owner",
+            ),
+            models.UniqueConstraint(
+                fields=["agent", "name"],
+                condition=Q(agent__isnull=False),
+                name="slot_unique_name_per_agent",
+            ),
+            models.UniqueConstraint(
+                fields=["space", "name"],
+                condition=Q(space__isnull=False),
+                name="slot_unique_name_per_space",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Occupancy(models.Model):
+    """A slot filled with something nobody tells apart (tips, buffer): a label, not a thing.
+
+    Kept as history: the open one (``emptied_at`` null) is what fills it now.
+    """
+
+    slot = models.ForeignKey(Slot, on_delete=models.CASCADE, related_name="fills")
+    label = models.CharField(max_length=200, help_text="What fills it: 'tips'")
+    note = models.TextField(null=True, blank=True)
+    filled_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    emptied_at = models.DateTimeField(null=True, blank=True)
+    task = models.ForeignKey(
+        "Task",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The task that filled it, if one did",
+    )
+    creator = models.ForeignKey(
+        get_user_model(), on_delete=models.SET_NULL, null=True, blank=True
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["slot"],
+                condition=Q(emptied_at__isnull=True),
+                name="occupancy_open_idx",
+            )
+        ]
+
+
 class Placement(models.Model):
     """Where someone left an agent in a space: its pose, the same for every viewer."""
 
@@ -68,10 +172,83 @@ class Placement(models.Model):
         null=True,
         blank=True,
     )
+    slot = models.ForeignKey(
+        Slot,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="placements",
+        help_text="The slot it was put in: its pose is relative to the slot's origin",
+    )
+    on = models.ForeignKey(
+        "Agent",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="carrying",
+        help_text="The agent it sits on (a gripper, a rack): it moves with it; its pose is relative to it",
+    )
+    state = models.CharField(
+        max_length=10,
+        choices=[("PLACED", "Placed"), ("MOVING", "Moving"), ("UNSURE", "Unsure")],
+        default="PLACED",
+        db_default="PLACED",
+        help_text="PLACED: last known here; MOVING: being carried to `moving_to`; UNSURE: a move into or out of here failed",
+    )
+    moving_to = models.ForeignKey(
+        Slot,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="While MOVING: the slot it is being carried to",
+    )
+    state_task = models.ForeignKey(
+        "Task",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The task that moved it last, or is moving it",
+    )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
                 fields=["space", "agent"], name="placement_one_per_agent_and_space"
+            ),
+        ]
+
+
+class TaughtRoute(models.Model):
+    """How a mover carries a thing from one slot to another, as its app was taught (RFC-2).
+
+    Counts while it is newer than the placements of the mover and of both slots' owners.
+    """
+
+    mover_id: int
+    mover = models.ForeignKey(
+        "Agent", on_delete=models.CASCADE, related_name="taught_routes"
+    )
+    from_slot = models.ForeignKey(Slot, on_delete=models.CASCADE, related_name="+")
+    to_slot = models.ForeignKey(Slot, on_delete=models.CASCADE, related_name="+")
+    handle = models.CharField(
+        max_length=1000,
+        help_text="The app's own name for it (a trajectory): handed back when the route is used",
+    )
+    conditions = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="What must hold to use it: {empty: [slot ids]}",
+    )
+    taught_at = models.DateTimeField(auto_now=True, db_default=Now())
+    taught_by = models.ForeignKey(
+        get_user_model(), on_delete=models.SET_NULL, null=True, blank=True
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mover", "from_slot", "to_slot"], name="taught_route_unique"
             ),
         ]

@@ -6,6 +6,7 @@ from strawberry.experimental import pydantic
 
 from rekuest_core import enums
 from rekuest_core.inputs.models import (
+    AgentSlotInputModel,
     AssetInputModel,
     BlokImplementationInputModel,
     ImplementationInputModel,
@@ -157,6 +158,10 @@ class ImplementAgentInputModel(BaseModel):
     assets: list[AssetInputModel] | None = Field(
         default=None,
         description="The files the agent brings with it, by name. The agent uploads the ones the server does not hold yet.",
+    )
+    slots: list[AgentSlotInputModel] | None = Field(
+        default=None,
+        description="Its slots: places on it to put one thing each. Replaces the ones it declared before.",
     )
     hash: str | None = Field(
         default=None,

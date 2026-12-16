@@ -105,6 +105,18 @@ pub async fn delete_tasks(conn: &mut PgConnection, tasks: &[i64]) -> Result<(), 
         &all,
     )
     .await?;
+    exec(
+        conn,
+        "UPDATE facade_occupancy SET task_id = NULL WHERE task_id = ANY($1)",
+        &all,
+    )
+    .await?;
+    exec(
+        conn,
+        "UPDATE facade_placement SET state_task_id = NULL WHERE state_task_id = ANY($1)",
+        &all,
+    )
+    .await?;
     delete_task_bloks(conn, &all).await?;
     exec(conn, "DELETE FROM facade_task WHERE id = ANY($1)", &all).await
 }
@@ -636,6 +648,23 @@ pub async fn delete_agent(
           WHERE trigger_id IN (SELECT id FROM facade_trigger WHERE agent_id = ANY($1))",
         "DELETE FROM facade_trigger WHERE agent_id = ANY($1)",
         "DELETE FROM facade_placement WHERE agent_id = ANY($1)",
+        "UPDATE facade_placement SET on_id = NULL WHERE on_id = ANY($1)",
+        "DELETE FROM facade_taughtroute WHERE mover_id = ANY($1)
+            OR from_slot_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))
+            OR to_slot_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))",
+        "UPDATE facade_placement SET slot_id = NULL
+          WHERE slot_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))",
+        "UPDATE facade_placement SET moving_to_id = NULL
+          WHERE moving_to_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))",
+        "DELETE FROM facade_occupancy
+          WHERE slot_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))",
+        "DELETE FROM facade_slot WHERE agent_id = ANY($1)",
+        "UPDATE facade_booking SET resource_id = NULL
+          WHERE resource_id IN (SELECT id FROM facade_resource WHERE agent_id = ANY($1))",
+        "DELETE FROM facade_resourceblock
+          WHERE resource_id IN (SELECT id FROM facade_resource WHERE agent_id = ANY($1))",
+        "DELETE FROM facade_resource WHERE agent_id = ANY($1)",
+        "DELETE FROM facade_thing WHERE agent_id = ANY($1)",
         "DELETE FROM facade_blokagentmapping WHERE agent_id = ANY($1)
             OR materialized_blok_id IN (SELECT id FROM facade_materializedblok WHERE declared_by_id = ANY($1))",
         "DELETE FROM facade_materializedblok WHERE declared_by_id = ANY($1)",

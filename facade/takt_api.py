@@ -215,8 +215,28 @@ class ResolveRequest(Request):
     input: DependencyTreeInputModel
 
 
+class RouteForecast(Answer):
+    """One declared route under the dry run's bindings: usable now, or why its move will hold."""
+
+    key: str
+    mover: str
+    source: str
+    target: str
+    multi: bool = False
+    total: int = 0
+    usable: int = 0
+    unmet: list[str] = []
+
+
+class SlotIssue(Answer):
+    key: str
+    unmet: str
+
+
 class ResolveAnswer(DependencyLevel):
     satisfied: bool = False
+    routes: list[RouteForecast] = []
+    slots: list[SlotIssue] = []
 
 
 # --- agents ----------------------------------------------------------------------------------

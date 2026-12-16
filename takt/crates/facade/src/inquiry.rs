@@ -147,6 +147,13 @@ pub async fn inquire(ctx: &Context, task: &str) -> BackendResult<Inquiry> {
             "a person has it in their inbox and cannot be asked",
         ));
     }
+    if agent_kind.as_deref() == Some("THING") {
+        return Ok(Inquiry::known(
+            task,
+            None,
+            "a thing's builtins are run by the server at once",
+        ));
+    }
     if live != Some(true) {
         let detail = match acknowledged {
             true => "its agent is not connected; it had acknowledged the assign",

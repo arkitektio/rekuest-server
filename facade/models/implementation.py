@@ -77,6 +77,16 @@ class Dependency(models.Model):
     description = models.TextField(
         null=True, blank=True, help_text="A description for this dependency"
     )
+    thing = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="A thing (kind THING) is depended on: its design {label, model, source}, shown when binding; never matched",
+    )
+    slots = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Slots the bound agent must have (RFC-2): [{name, extent?, family}]; a family is named 'rack' and matches 'rack[0]', 'rack[1]', …",
+    )
     created_at = models.DateTimeField(
         auto_created=True, auto_now_add=True, db_default=Now()
     )
@@ -271,6 +281,21 @@ class Implementation(models.Model):
         null=True,
         blank=True,
         help_text="A hash of the implementation's code. A workflow is only resumed by an implementation with the same hash.",
+    )
+    place_requires = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Where its dependencies must be before it runs (RFC-2): [{kind: AT|FILLED, thing?, owner, slot, label?}], owner a dependency key or 'room:<ref>'. Unmet holds it",
+    )
+    routes = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="The routes it moves things along (RFC-2): [{key, mover, source, target, multi}], over its dependency keys ('opentrons.sample', 'opentrons.rack[*]') and slot params ('bench'). Bound when used; shown as a forecast",
+    )
+    slot_params = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Slots a person picks when assigning it (RFC-2): [{key, accepts?, extent?}]. A workflow's `Slot` parameters",
     )
     estimated_runtime = models.JSONField(
         null=True,

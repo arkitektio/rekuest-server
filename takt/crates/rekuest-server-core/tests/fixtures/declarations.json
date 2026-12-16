@@ -280,7 +280,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -375,12 +378,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -1016,6 +1023,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -1041,7 +1050,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -1237,6 +1249,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -1262,12 +1276,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -1778,7 +1796,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -1873,7 +1894,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -1950,7 +1974,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -2045,7 +2072,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -2158,12 +2188,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -2817,7 +2851,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -2930,7 +2967,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -3025,7 +3065,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -3138,7 +3181,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -3251,7 +3297,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -3346,12 +3395,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -6779,6 +6832,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -7140,6 +7195,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -7165,7 +7222,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -7567,6 +7627,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -7928,6 +7990,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -7955,7 +8019,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -8303,6 +8370,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -8664,6 +8733,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -8689,7 +8760,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -9073,6 +9147,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -9434,6 +9510,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -9459,12 +9537,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -9693,12 +9775,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -10040,12 +10126,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -10247,12 +10337,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -10602,7 +10696,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -10679,7 +10776,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -10774,7 +10874,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -10851,12 +10954,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -11398,12 +11505,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -11633,7 +11744,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -11710,12 +11824,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -11989,7 +12107,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -12083,12 +12204,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -12535,7 +12660,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -12632,7 +12760,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     },
     {
      "definition": {
@@ -12709,12 +12840,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -13282,6 +13417,8 @@
        ],
        "state_dependencies": [],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -13443,6 +13580,8 @@
         }
        ],
        "auto_resolvable": true,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -13468,12 +13607,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -13868,7 +14011,10 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
@@ -13973,6 +14119,8 @@
        ],
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -14032,6 +14180,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": "h"
   },
   "hashes": [
@@ -14462,12 +14611,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": [],
    "bloks": [],
    "assets": null,
+   "slots": null,
    "hash": "h"
   },
   "hashes": [
@@ -14540,12 +14693,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -14643,12 +14800,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -14978,12 +15139,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -15116,12 +15281,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -15556,12 +15725,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -17170,6 +17343,7 @@
      "source": null
     }
    ],
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -17201,6 +17375,7 @@
      "source": "https://vendor.example/scope.glb?v=2"
     }
    ],
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -17233,6 +17408,7 @@
      "source": "https://vendor.example/scope.glb"
     }
    ],
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -17423,6 +17599,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -17576,6 +17753,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -17722,6 +17900,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -18201,6 +18380,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -18481,6 +18661,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -19062,6 +19243,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -19726,6 +19908,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -20533,6 +20716,8 @@
         }
        ],
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -20600,6 +20785,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -20766,6 +20952,8 @@
         }
        ],
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -20855,6 +21043,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -21010,6 +21199,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -21124,6 +21314,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -21243,6 +21434,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -21501,6 +21693,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []
@@ -22113,6 +22306,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -22129,6 +22324,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -22154,12 +22351,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -22726,6 +22927,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -22742,6 +22945,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -22767,12 +22972,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -23187,6 +23396,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -23203,6 +23414,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -23228,12 +23441,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -24363,6 +24580,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -24379,6 +24598,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -24404,12 +24625,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -24645,6 +24870,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -24661,6 +24888,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -24686,12 +24915,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -25046,6 +25279,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25062,6 +25297,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25087,12 +25324,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -25283,6 +25524,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25299,6 +25542,8 @@
        "action_dependencies": null,
        "state_dependencies": null,
        "auto_resolvable": false,
+       "thing": null,
+       "slots": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25324,12 +25569,16 @@
      "dynamic_calls": null,
      "dynamic_informs": null,
      "estimated_runtime": null,
-     "fits": null
+     "fits": null,
+     "place_requires": null,
+     "slot_params": null,
+     "routes": null
     }
    ],
    "locks": null,
    "bloks": null,
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": [
@@ -25550,6 +25799,7 @@
     }
    ],
    "assets": null,
+   "slots": null,
    "hash": null
   },
   "hashes": []

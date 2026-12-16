@@ -340,7 +340,8 @@ pub async fn reassign_if_possible(
     let candidates: Vec<i64> = sqlx::query_scalar(
         "SELECT i.id FROM facade_implementation i JOIN facade_agent a ON a.id = i.agent_id
           WHERE i.action_id = $1 AND i.higher_order_for_id IS NULL AND a.organization_id = $2
-            AND a.id <> $3 AND NOT a.blocked AND (a.kind <> 'HUMAN' OR a.user_id = $4)
+            AND a.id <> $3 AND NOT a.blocked AND a.kind <> 'THING'
+            AND (a.kind <> 'HUMAN' OR a.user_id = $4)
           ORDER BY i.id",
     )
     .bind(action.id)

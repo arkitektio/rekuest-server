@@ -277,6 +277,29 @@ class EstimatedRuntimeInput:
 
 
 @pydantic.input(
+    models.AgentSlotInputModel,
+    description="A slot an agent's app declares: one place on it to put one thing.",
+)
+class AgentSlotInput:
+    name: str
+    affine_matrix: list[list[float]] | None = None
+    extent: list[float] | None = None
+    seat_tolerance: float | None = None
+
+
+@pydantic.input(
+    models.PlaceRequirementInputModel,
+    description="Where something must be before an implementation runs: a thing in a slot (AT), a slot filled (FILLED). Unmet holds the task.",
+)
+class PlaceRequirementInput:
+    kind: str
+    thing: str | None = None
+    owner: str
+    slot: str | None = None
+    label: str | None = None
+
+
+@pydantic.input(
     models.FitsInputModel,
     description="What an implementation can handle of one structure argument.",
 )
@@ -487,6 +510,64 @@ class StateDependencyInput:
     optional: bool = False
 
 
+@pydantic.input(models.ThingSourceDesignInputModel, description="How to get a thing.")
+class ThingSourceDesignInput:
+    print: str | None = None
+    vendor: str | None = None
+    part: str | None = None
+
+
+@pydantic.input(
+    models.ThingDesignInputModel,
+    description="A thing's design: shown when binding one, never matched.",
+)
+class ThingDesignInput:
+    label: str | None = None
+    model: str | None = None
+    source: ThingSourceDesignInput | None = None
+    footprint: list[float] | None = None
+
+
+@pydantic.input(
+    models.SlotDemandInputModel,
+    description="A slot the agent bound to a dependency must have.",
+)
+class SlotDemandInput:
+    name: str
+    extent: list[float] | None = None
+    family: bool = False
+
+
+@pydantic.input(
+    models.SlotParamInputModel,
+    description="A slot a person picks when assigning a workflow.",
+)
+class SlotParamInput:
+    key: str
+    extent: list[float] | None = None
+
+
+@pydantic.input(
+    models.SlotBindingInputModel,
+    description="The slot picked for a slot param.",
+)
+class SlotBindingInput:
+    key: str
+    slot: strawberry.ID
+
+
+@pydantic.input(
+    models.RouteDeclarationInputModel,
+    description="A route an implementation moves things along, over its dependency keys.",
+)
+class RouteDeclarationInput:
+    key: str
+    mover: str
+    source: str
+    target: str
+    multi: bool = False
+
+
 @pydantic.input(
     models.AgentDependencyInputModel,
     description="""A dependency for a implementation. By defining dependencies, you can
@@ -507,6 +588,8 @@ class AgentDependencyInput:
     mutually_exclusive_keys: list[str] | None = None
     prefered_instances: int | None = None
     manual: bool | None = None
+    thing: ThingDesignInput | None = None
+    slots: list[SlotDemandInput] | None = None
 
 
 @pydantic.input(
@@ -632,6 +715,9 @@ class ImplementationInput:
     dynamic_informs: bool | None = None
     estimated_runtime: EstimatedRuntimeInput | None = None
     fits: list[FitsInput] | None = None
+    place_requires: list[PlaceRequirementInput] | None = None
+    slot_params: list[SlotParamInput] | None = None
+    routes: list[RouteDeclarationInput] | None = None
 
 
 @pydantic.input(

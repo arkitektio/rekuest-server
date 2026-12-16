@@ -390,6 +390,51 @@ class EstimatedRuntimeInputModel(BaseModel):
     )
 
 
+class AgentSlotInputModel(BaseModel):
+    """A slot an agent's app declares (RFC-2): one place on it to put one thing."""
+
+    name: str = Field(min_length=1, description="'in', 'out', 'tips'")
+    affine_matrix: list[list[float]] | None = Field(
+        default=None,
+        description="Where a thing's base centre goes, fixed in the agent's frame (a contract: the agent never moves it): a 4x4 affine matrix, row-major, in meters with Y up. Left out, the agent's origin",
+    )
+    extent: list[float] | None = Field(
+        default=None,
+        description="[x, y, z] in meters: its box, centred on its origin and rising from it. Null: a point",
+    )
+    seat_tolerance: float | None = Field(
+        default=None,
+        ge=0,
+        description="Set: a thing seats in it, its width and depth matching the box's within this many meters, no taller. Null: whatever fits in the box",
+    )
+
+
+class PlaceRequirementInputModel(BaseModel):
+    """Where something must be before an implementation runs (RFC-2). Unmet holds the task."""
+
+    kind: Literal["AT", "FILLED"] = Field(
+        description="AT: the thing `thing` is in the slot; FILLED: the slot is filled with `label`"
+    )
+    thing: str | None = Field(
+        default=None, description="AT: the dependency key of the thing"
+    )
+    owner: str = Field(
+        description="Whose slot: a dependency key, `self` (the agent that runs it), or a slot param (then no `slot`)"
+    )
+    slot: str | None = Field(
+        default=None, description="The slot's name; none when `owner` is a slot param"
+    )
+    label: str | None = Field(default=None, description="FILLED: what fills it")
+
+    @model_validator(mode="after")
+    def check_kind(self) -> "PlaceRequirementInputModel":
+        if self.kind == "AT" and not self.thing:
+            raise ValueError("An AT requirement names the thing (`thing`)")
+        if self.kind == "FILLED" and not self.label:
+            raise ValueError("A FILLED requirement names what fills it (`label`)")
+        return self
+
+
 class FitsInputModel(BaseModel):
     port: str = Field(description="The key of the structure argument it is about.")
     call: "UtilCallInputModel" = Field(
@@ -1584,6 +1629,82 @@ class StateDependencyInputModel(BaseModel):
     )
 
 
+class ThingSourceDesignInputModel(BaseModel):
+    """How to get a thing: print it, or order it."""
+
+    print: str | None = Field(
+        default=None, description="An asset to print it from (an STL)"
+    )
+    vendor: str | None = Field(default=None, description="Who sells it")
+    part: str | None = Field(default=None, description="The vendor's part number")
+
+
+class ThingDesignInputModel(BaseModel):
+    """A dependency on a thing (kind THING): what it should look like, shown to whoever binds it,
+    never matched. A thing made from it remembers it."""
+
+    label: str | None = Field(default=None, description="Filters pickers ('holder')")
+    model: str | None = Field(
+        default=None, description="How it looks: an asset (a GLB)"
+    )
+    source: ThingSourceDesignInputModel | None = Field(
+        default=None, description="How to get one"
+    )
+    footprint: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in meters: the box it takes",
+    )
+
+
+class SlotDemandInputModel(BaseModel):
+    """A slot the agent bound to a dependency must have (a protocol's `Slot` attribute)."""
+
+    name: str = Field(
+        min_length=1, description="'sample'; a family's 'rack' matches 'rack[0]', …"
+    )
+    extent: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="At least this big: [x, y, z] in meters",
+    )
+    family: bool = Field(default=False, description="A family of slots")
+
+
+class SlotParamInputModel(BaseModel):
+    """A slot a person picks when assigning a workflow (its `Slot` parameter); never picked for them."""
+
+    key: str = Field(
+        min_length=1,
+        description="The parameter: what requirements and routes name ('bench')",
+    )
+    extent: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="Takes something this big: [x, y, z] in meters, besides what the workflow puts there",
+    )
+
+
+class SlotBindingInputModel(BaseModel):
+    """The slot picked for a slot param."""
+
+    key: str = Field(description="The slot param")
+    slot: str = Field(description="The slot's id")
+
+
+class RouteDeclarationInputModel(BaseModel):
+    """A route an implementation moves things along, over its dependency keys; bound when used."""
+
+    key: str = Field(description="The route parameter")
+    mover: str = Field(description="The dependency that carries")
+    source: str = Field(description="'<dependency>.<slot>', or a slot param ('bench')")
+    target: str = Field(description="The same; a family member as 'rack[*]'")
+    multi: bool = Field(default=False, description="A family of routes")
+
+
 class AgentDependencyInputModel(BaseModel):
     key: str = Field(
         description="The key of this dependency, when assigning you can reference this key to specify which agent_dependency you are assigning to."
@@ -1622,6 +1743,14 @@ class AgentDependencyInputModel(BaseModel):
     auto_resolvable: bool = Field(
         default=False,
         description="Whether this dependency is auto resolvable or not. If so we will try to automatically resolve it based on the demands specified in the dependency and the capabilities of the available agents in the system. This is used to identify the demand in the system. Attention if any of the dependencies of this agent dependency is not auto resolvable, this dependency will also not be auto resolvable",
+    )
+
+    thing: ThingDesignInputModel | None = Field(
+        default=None,
+        description="A thing (kind THING) is depended on: its design, shown when binding one; never matched.",
+    )
+    slots: list[SlotDemandInputModel] | None = Field(
+        default=None, description="Slots the bound agent must have"
     )
 
     mutually_exclusive_keys: list[str] | None = Field(
@@ -1995,6 +2124,19 @@ class ImplementationInputModel(BaseModel):
     fits: list[FitsInputModel] | None = Field(
         default=None,
         description="What this implementation can handle, per argument. An action is not offered for an object no live implementation fits.",
+    )
+
+    place_requires: list[PlaceRequirementInputModel] | None = Field(
+        default=None,
+        description="Where its dependencies must be before it runs: a thing in a slot, a slot filled. Unmet holds the task until a person sees to it.",
+    )
+    slot_params: list[SlotParamInputModel] | None = Field(
+        default=None,
+        description="Slots a person picks when assigning it (a workflow's `Slot` parameters).",
+    )
+    routes: list[RouteDeclarationInputModel] | None = Field(
+        default=None,
+        description="The routes it moves things along: bound when used (a thing's `depart`), shown as a forecast.",
     )
 
     @model_validator(mode="after")

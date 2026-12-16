@@ -89,6 +89,36 @@ class AgentFilter:
         live = liveness.agent_live_q(prefix)
         return queryset, live if value else ~live
 
+    @filter_field(description="Leave out agents of these kinds (THING: things)")
+    def exclude_kinds(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Agent],
+        value: list[enums.AgentKind],
+        prefix: str,
+    ) -> tuple[QuerySet[models.Agent], Q]:
+        return queryset.exclude(**{f"{prefix}kind__in": [v.value for v in value]}), Q()
+
+    @filter_field(description="Things whose label contains this (case-insensitive)")
+    def label(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Agent],
+        value: str,
+        prefix: str,
+    ) -> tuple[QuerySet[models.Agent], Q]:
+        return queryset.filter(**{f"{prefix}thing__label__icontains": value}), Q()
+
+    @filter_field(description="Things made from the design with this hash")
+    def made_from(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Agent],
+        value: str,
+        prefix: str,
+    ) -> tuple[QuerySet[models.Agent], Q]:
+        return queryset.filter(**{f"{prefix}thing__made_from": value}), Q()
+
     @filter_field(description="Filter by the kind of agent (websocket, webhook, ...)")
     def kind(
         self,

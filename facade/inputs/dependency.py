@@ -6,6 +6,9 @@ import strawberry
 from pydantic import BaseModel, Field
 from strawberry.experimental import pydantic
 
+from rekuest_core.inputs.models import SlotBindingInputModel
+from rekuest_core.inputs.types import SlotBindingInput
+
 
 class MappedAgentInputModel(BaseModel):
     key: str = Field(
@@ -71,6 +74,9 @@ class DependencyTreeInputModel(BaseModel):
     dependencies: list[ResolvedDependencyInputModel] | None = Field(
         default=None, description="The overwrites the assign would carry."
     )
+    slot_bindings: list[SlotBindingInputModel] | None = Field(
+        default=None, description="The slots it would carry for its slot params."
+    )
 
 
 @pydantic.input(
@@ -80,6 +86,7 @@ class DependencyTreeInputModel(BaseModel):
 class DependencyTreeInput:
     implementation: strawberry.ID
     dependencies: list[ResolvedDependencyInput] | None = None
+    slot_bindings: list[SlotBindingInput] | None = None
 
 
 @strawberry.input

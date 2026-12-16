@@ -29,6 +29,7 @@ class Booking(models.Model):
 
     task_id: int
     organization_id: int
+    resource_id: int | None
 
     task = models.ForeignKey(
         "Task",
@@ -47,6 +48,32 @@ class Booking(models.Model):
     )
     object = models.CharField(
         max_length=1000, help_text="The thing's id within its structure"
+    )
+    resource = models.ForeignKey(
+        "Resource",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="bookings",
+        help_text="The resource booked, when one is it (by id, or linking identifier and object)",
+    )
+    answer = models.CharField(
+        max_length=20,
+        null=True,
+        blank=True,
+        choices=[
+            ("REQUESTED", "Requested"),
+            ("ACCEPTED", "Accepted"),
+            ("DECLINED", "Declined"),
+        ],
+        help_text="A person's answer to being booked; null for things. Advisory, never a gate",
+    )
+    answer_reason = models.TextField(null=True, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+    must_confirm = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Hold the task at its time unless this person accepted",
     )
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
 

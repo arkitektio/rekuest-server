@@ -92,6 +92,8 @@ pub fn assign_input(message: &FromAgent<impl Sized>) -> Option<BackendResult<Ass
         call_key: call_key.clone(),
         capture: *capture,
         dependencies: None,
+        // A person picks slots; an agent's call never carries them.
+        slot_bindings: None,
         step: *step,
         not_before: None,
         // An agent never sets its children's policy: they take their parent's.

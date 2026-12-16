@@ -44,12 +44,13 @@ if TYPE_CHECKING:
     from facade.types.auth import App, Client, Device, Organization, Release, User
     from facade.types.blok import BlokAgentMapping, MaterializedBlok
     from facade.types.implementation import Implementation
+    from facade.types.resource import Resource, Thing
     from facade.types.schedule import Schedule
     from facade.types.session import Session
     from facade.types.shelve import MemoryShelve
     from facade.types.state import State
     from facade.types.task import Task
-    from facade.types.threed import Placement
+    from facade.types.threed import Placement, Slot, TaughtRoute
     from facade.types.trigger import Trigger
 
 
@@ -196,6 +197,18 @@ class Agent:
     )
     placements: list[Placement] = strawberry_django.field(
         description="Placements associated with this agent."
+    )
+    resource: Resource | None = strawberry_django.field(
+        description="Its booking profile, if it can be booked (capacity, hours, closures)."
+    )
+    thing: Thing | None = strawberry_django.field(
+        description="What makes it a thing (kind THING): label, design."
+    )
+    slots: list[Slot] = strawberry_django.field(
+        description="Its slots: places to put one thing each, moving with it."
+    )
+    taught_routes: list[TaughtRoute] = strawberry_django.field(
+        description="The routes it was taught to carry things along, if it moves things."
     )
     sessions: list[Session] = strawberry_django.field(
         description="Sessions associated with this agent."

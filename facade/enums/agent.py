@@ -15,3 +15,5 @@ class AgentKind(str, Enum):
     WEBHOOK = "WEBHOOK"
     #: A person: no socket, no heartbeat; work waits in their inbox.
     HUMAN = "HUMAN"
+    #: A physical thing that never acts (a holder, a bench): the server serves its builtins.
+    THING = "THING"

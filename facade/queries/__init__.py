@@ -1,7 +1,7 @@
 from .action import action, similar_actions
 from .agent import agent
 from .allowance import my_allowances
-from .booking import bookings
+from .booking import bookings, my_bookings
 from .calendar import calendar
 from .event import event
 from .human import inbox_count, my_human_agent
@@ -27,6 +27,7 @@ from .task import my_tasks, reusable_task_for
 
 __all__ = [
     "bookings",
+    "my_bookings",
     "calendar",
     "inbox_count",
     "my_human_agent",

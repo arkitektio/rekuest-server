@@ -10,6 +10,7 @@ from facade.caller_context import CallerContext
 from facade.takt_api import Principal
 from facade.types.base import scoped_get
 from rekuest_core.inputs.types import (
+    AgentSlotInput,
     AssetInput,
     BlokImplementationInput,
     ImplementationInput,
@@ -93,6 +94,7 @@ class ImplementAgentInput:
     states: list[StateImplementationInput] | None = None
     bloks: list[BlokImplementationInput] | None = None
     assets: list[AssetInput] | None = None
+    slots: list[AgentSlotInput] | None = None
     implementations: list[ImplementationInput] | None = None
     hash: str | None = None
 

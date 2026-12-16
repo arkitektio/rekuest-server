@@ -61,6 +61,7 @@ from .implementation import (
     ImplementationFilter,
     ImplementationOrder,
 )
+from .resource import ResourceFilter, ResourceOrder
 from .session import SessionFilter, SessionOrder
 from .shelve import (
     MemoryDrawerFilter,
@@ -133,6 +134,8 @@ __all__ = [
     "ImplementationOrder",
     "ImplementationActionFilter",
     "ImplementationFilter",
+    "ResourceFilter",
+    "ResourceOrder",
     "SpaceOrder",
     "SpaceFilter",
     "PlacementOrder",

@@ -51,6 +51,7 @@ from .implementation import (
     Resolution,
     ResolvedDependency,
 )
+from .resource import Resource, ResourceBlock, Thing
 from .schedule import Schedule
 from .session import CallerSession, SweepBeat
 from .signal import Firing, ObjectDescriptors, Signal, SignalDeclaration, Trigger
@@ -70,12 +71,18 @@ from .task import (
 )
 from .task_trigger import TaskTrigger
 from .testcase import TestCase, TestResult
-from .threed import Placement, Space
+from .threed import Occupancy, Placement, Slot, Space, TaughtRoute
 from .wiregram import Wiregram
 
 __all__ = [
     # booking
     "Booking",
+    "Resource",
+    "ResourceBlock",
+    "Thing",
+    "Slot",
+    "Occupancy",
+    "TaughtRoute",
     "TaskTrigger",
     # caller
     "Caller",

@@ -1,6 +1,6 @@
 """A person's agent (kind HUMAN): one per user and organization, under the server's own
 client ``rekuest:human``. Nothing is delivered to it; the person reads their inbox and reports
-here. It comes with ``review``, ``todo`` and ``perform`` (a mikro protocol), which anyone in the
+here. It comes with ``review``, ``todo``, ``perform`` (a mikro protocol) and ``meet``, which anyone in the
 organization may send them, and
 implements a dependency only when the person takes it on themselves ("Do it myself")."""
 
@@ -179,6 +179,38 @@ BUILTINS = [
                         "kind": "STRUCTURE",
                         "identifier": "@mikro/event",
                         "label": "Recorded event",
+                    }
+                ),
+            ],
+        ),
+    ),
+    ImplementationInputModel(
+        interface="meet",
+        definition=DefinitionInputModel(
+            key="meet",
+            name="Meet",
+            description="A meeting this person organizes: attendees and the room are its bookings.",
+            kind=ActionKind.FUNCTION,
+            args=[
+                ArgPortInputModel.model_validate(
+                    {"key": "title", "kind": "STRING", "label": "Title"}
+                ),
+                ArgPortInputModel.model_validate(
+                    {
+                        "key": "agenda",
+                        "kind": "STRING",
+                        "label": "Agenda",
+                        "nullable": True,
+                    }
+                ),
+            ],
+            returns=[
+                ReturnPortInputModel.model_validate(
+                    {
+                        "key": "notes",
+                        "kind": "STRING",
+                        "label": "Notes",
+                        "nullable": True,
                     }
                 ),
             ],

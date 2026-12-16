@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use rekuest_core::enums::Effects;
+use rekuest_core::enums::{Effects, Execution};
 use rekuest_core::inputs::{
     AgentDependencyInputModel, ArgPortInputModel, DefinitionInputModel, DescriptorConstraint,
     ImplementationInputModel, ReturnPortInputModel,
@@ -679,6 +679,112 @@ async fn resolve_test_targets(
     Ok(resolved)
 }
 
+/// What a place of an implementation may name (RFC-2): a dependency's slot (`opentrons.tips`),
+/// its own agent's (`self.tips`), or a slot param (`bench`). Never a room.
+fn checked_place(
+    input: &ImplementationInputModel,
+    owner: &str,
+    slot: Option<&str>,
+) -> Result<(), String> {
+    let params = input.slot_params.as_deref().unwrap_or_default();
+    match slot {
+        None if params.iter().any(|p| p.key == owner) => Ok(()),
+        None => Err(format!("{owner:?} is not a slot param of it (a `Slot` parameter)")),
+        Some("") => Err(format!("{owner:?} names no slot")),
+        Some(_) if owner == "self" => Ok(()),
+        Some(_) if input.dependencies.iter().any(|d| d.key == owner) => Ok(()),
+        Some(_) => Err(format!(
+            "{owner:?} is neither a dependency of it nor `self`; a room is never named, a slot param is picked"
+        )),
+    }
+}
+
+/// Its slot params (RFC-2): a workflow's, each a key of its own.
+fn checked_slot_params(input: &ImplementationInputModel) -> Result<Option<Value>, Refusal> {
+    let Some(params) = input.slot_params.as_ref().filter(|p| !p.is_empty()) else {
+        return Ok(None);
+    };
+    let refuse = |why: String| Refusal::Invalid(format!("{}: {why}", input.interface));
+    if input.execution != Execution::WORKFLOW {
+        return Err(refuse("only a workflow has slot params".into()));
+    }
+    for (index, param) in params.iter().enumerate() {
+        if param.key.is_empty() || param.key == "self" || param.key.contains('.') {
+            return Err(refuse(format!("{:?} is no slot param key", param.key)));
+        }
+        if params[..index].iter().any(|p| p.key == param.key)
+            || input.dependencies.iter().any(|d| d.key == param.key)
+        {
+            return Err(refuse(format!("{:?} names two things", param.key)));
+        }
+    }
+    Ok(Some(dump(params)))
+}
+
+/// Where its dependencies must be (RFC-2): see [`checked_place`]. `AT` names a thing it depends
+/// on, so only a workflow has one; a plain action may only ask its own slots filled.
+fn checked_place_requires(input: &ImplementationInputModel) -> Result<Option<Value>, Refusal> {
+    let Some(requirements) = input.place_requires.as_ref().filter(|r| !r.is_empty()) else {
+        return Ok(None);
+    };
+    let keys: Vec<&str> = input.dependencies.iter().map(|d| d.key.as_str()).collect();
+    for requirement in requirements {
+        let refuse = |why: String| Refusal::Invalid(format!("{}: {why}", input.interface));
+        match requirement.kind.as_str() {
+            "AT" => match requirement.thing.as_deref() {
+                Some(thing) if keys.contains(&thing) => {}
+                Some(thing) => {
+                    return Err(refuse(format!(
+                        "`At` marks {thing:?}, not a dependency of it"
+                    )))
+                }
+                None => return Err(refuse("`At` names the thing".into())),
+            },
+            "FILLED" if requirement.label.as_deref().is_some_and(|l| !l.is_empty()) => {}
+            "FILLED" => return Err(refuse("`filled` names what fills the slot".into())),
+            other => {
+                return Err(refuse(format!(
+                    "a place requirement is AT or FILLED, not {other:?}"
+                )))
+            }
+        }
+        checked_place(input, &requirement.owner, requirement.slot.as_deref()).map_err(refuse)?;
+    }
+    Ok(Some(dump(requirements)))
+}
+
+/// The routes it moves things along (RFC-2): each carried by one of its dependencies, between
+/// places [`checked_place`] allows; only a multi route names a family member (`rack[*]`).
+fn checked_routes(input: &ImplementationInputModel) -> Result<Option<Value>, Refusal> {
+    let Some(routes) = input.routes.as_ref().filter(|r| !r.is_empty()) else {
+        return Ok(None);
+    };
+    for route in routes {
+        let refuse = |why: String| {
+            Refusal::Invalid(format!("{}: route {:?} {why}", input.interface, route.key))
+        };
+        if input.execution != Execution::WORKFLOW {
+            return Err(refuse("moves things, which only a workflow does".into()));
+        }
+        if !input.dependencies.iter().any(|d| d.key == route.mover) {
+            return Err(refuse(format!(
+                "is carried by {:?}, not a dependency",
+                route.mover
+            )));
+        }
+        for place in [&route.source, &route.target] {
+            let (owner, slot) = crate::place_requires::split(place);
+            checked_place(input, owner, slot).map_err(&refuse)?;
+        }
+        if route.multi != (route.source.contains("[*]") || route.target.contains("[*]")) {
+            return Err(refuse(
+                "names a family ('[*]') if, and only if, it is multi".into(),
+            ));
+        }
+    }
+    Ok(Some(dump(routes)))
+}
+
 /// Upsert the implementation's declared dependencies by `(implementation, key)` (`_sync_dependencies`),
 /// and delete the keys it no longer declares: an assign resolves every row it finds.
 /// Every field the declaration carries is written, except `assign_policy`: nothing picks agents by
@@ -691,10 +797,19 @@ async fn sync_dependencies(
     for dependency in dependencies {
         let action_demands = dump(&dependency.action_dependencies.clone().unwrap_or_default());
         let state_demands = dump(&dependency.state_dependencies.clone().unwrap_or_default());
+        let thing: Option<serde_json::Value> = dependency
+            .thing
+            .as_ref()
+            .map(|design| serde_json::to_value(design).expect("a design serializes"));
+        let slots: Option<serde_json::Value> = dependency
+            .slots
+            .as_ref()
+            .filter(|s| !s.is_empty())
+            .map(dump);
         let updated = sqlx::query(
             "UPDATE facade_dependency SET action_demands = $3, state_demands = $4, app_filter = $5, version_filter = $6,
                     min_viable_instances = $7, max_viable_instances = $8, prefered_instances = $9, auto_resolvable = $10,
-                    optional = $11, description = $12, manual = $13
+                    optional = $11, description = $12, manual = $13, thing = $14, slots = $15
               WHERE id = (SELECT id FROM facade_dependency WHERE implementation_id = $1 AND key = $2 ORDER BY id LIMIT 1)",
         )
         .bind(implementation)
@@ -710,6 +825,8 @@ async fn sync_dependencies(
         .bind(dependency.optional)
         .bind(&dependency.description)
         .bind(dependency.manual.unwrap_or(true))
+        .bind(&thing)
+        .bind(&slots)
         .execute(&mut *conn)
         .await?;
         if updated.rows_affected() == 0 {
@@ -717,8 +834,8 @@ async fn sync_dependencies(
                 "INSERT INTO facade_dependency
                      (key, action_demands, state_demands, auto_resolvable, app_filter,
                       version_filter, optional, description, min_viable_instances,
-                      max_viable_instances, prefered_instances, implementation_id, manual)
-                 VALUES ($2, $3, $4, $10, $5, $6, $11, $12, $7, $8, $9, $1, $13)",
+                      max_viable_instances, prefered_instances, implementation_id, manual, thing, slots)
+                 VALUES ($2, $3, $4, $10, $5, $6, $11, $12, $7, $8, $9, $1, $13, $14, $15)",
             )
             .bind(implementation)
             .bind(&dependency.key)
@@ -733,6 +850,8 @@ async fn sync_dependencies(
             .bind(dependency.optional)
             .bind(&dependency.description)
             .bind(dependency.manual.unwrap_or(true))
+            .bind(&thing)
+            .bind(&slots)
             .execute(&mut *conn)
             .await?;
         }
@@ -1014,6 +1133,19 @@ pub async fn create_implementation(
 
     sync_dependencies(conn, implementation, &input.dependencies).await?;
     sync_fits(conn, implementation, input).await?;
+    let place_requires = checked_place_requires(input)?;
+    let routes = checked_routes(input)?;
+    let slot_params = checked_slot_params(input)?;
+    sqlx::query(
+        "UPDATE facade_implementation SET place_requires = $2, routes = $3, slot_params = $4
+          WHERE id = $1",
+    )
+    .bind(implementation)
+    .bind(&place_requires)
+    .bind(&routes)
+    .bind(&slot_params)
+    .execute(&mut *conn)
+    .await?;
 
     // What a task may do beyond what it declared: refused at run time unless set here and
     // granted to the agent's token too.

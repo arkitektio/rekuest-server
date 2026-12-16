@@ -185,6 +185,52 @@ pub struct StateDependencyInputModel {
     pub allow_inactive: bool,
 }
 
+/// How to get a thing (`ThingSourceDesignInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThingSourceDesignInputModel {
+    #[serde(default)]
+    pub print: Option<String>,
+    #[serde(default)]
+    pub vendor: Option<String>,
+    #[serde(default)]
+    pub part: Option<String>,
+}
+
+/// A depended-on thing's design (`ThingDesignInputModel`): shown when binding, never matched.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThingDesignInputModel {
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub source: Option<ThingSourceDesignInputModel>,
+    /// `[x, y, z]` in meters: the box it takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footprint: Option<Vec<f64>>,
+}
+
+/// A slot the agent bound to a dependency must have (`SlotDemandInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SlotDemandInputModel {
+    pub name: String,
+    #[serde(default)]
+    pub extent: Option<Vec<f64>>,
+    #[serde(default)]
+    pub family: bool,
+}
+
+/// A route an implementation moves things along (`RouteDeclarationInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RouteDeclarationInputModel {
+    pub key: String,
+    pub mover: String,
+    pub source: String,
+    pub target: String,
+    #[serde(default)]
+    pub multi: bool,
+}
+
 /// An agent an implementation or blok depends on (`AgentDependencyInputModel`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentDependencyInputModel {
@@ -216,6 +262,12 @@ pub struct AgentDependencyInputModel {
     /// `false`: never done by a person. None (the default) allows it.
     #[serde(default)]
     pub manual: Option<bool>,
+    /// A thing is depended on: its design. Not part of the action's hash.
+    #[serde(default)]
+    pub thing: Option<ThingDesignInputModel>,
+    /// Slots the bound agent must have.
+    #[serde(default)]
+    pub slots: Option<Vec<SlotDemandInputModel>>,
 }
 
 impl AgentDependencyInputModel {
@@ -728,6 +780,15 @@ pub struct ImplementationInputModel {
     /// What it can handle, per structure argument.
     #[serde(default)]
     pub fits: Option<Vec<FitsInputModel>>,
+    /// Where its dependencies must be before it runs (RFC-2); unmet holds the task.
+    #[serde(default)]
+    pub place_requires: Option<Vec<PlaceRequirementInputModel>>,
+    /// The routes it moves things along, over its dependency keys; bound when used.
+    #[serde(default)]
+    pub routes: Option<Vec<RouteDeclarationInputModel>>,
+    /// Slots a person picks when assigning it.
+    #[serde(default)]
+    pub slot_params: Option<Vec<SlotParamInputModel>>,
 }
 
 impl ImplementationInputModel {
@@ -2002,6 +2063,43 @@ impl CatalogOperationInputModel {
     }
 }
 
+/// A slot an agent's app declares (`AgentSlotInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentSlotInputModel {
+    pub name: String,
+    #[serde(default)]
+    pub affine_matrix: Option<Vec<Vec<f64>>>,
+    /// Centred on its origin, rising from it; in meters.
+    #[serde(default)]
+    pub extent: Option<Vec<f64>>,
+    /// Set: a thing seats in it (width and depth within this, no taller); unset: within.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat_tolerance: Option<f64>,
+}
+
+/// Where something must be before an implementation runs (`PlaceRequirementInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaceRequirementInputModel {
+    /// `AT` or `FILLED`.
+    pub kind: String,
+    #[serde(default)]
+    pub thing: Option<String>,
+    pub owner: String,
+    /// None when `owner` is a slot param.
+    #[serde(default)]
+    pub slot: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// A slot a person picks when assigning a workflow (`SlotParamInputModel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SlotParamInputModel {
+    pub key: String,
+    #[serde(default)]
+    pub extent: Option<Vec<f64>>,
+}
+
 /// The implement-agent payload a REGISTER carries (`ImplementAgentInputModel`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ImplementAgentInputModel {
@@ -2022,10 +2120,38 @@ pub struct ImplementAgentInputModel {
     /// The files the agent brings, by name. It uploads the ones the server does not hold.
     #[serde(default)]
     pub assets: Option<Vec<AssetInputModel>>,
+    /// Its slots: replaces the ones it declared before.
+    #[serde(default)]
+    pub slots: Option<Vec<AgentSlotInputModel>>,
 }
 
 impl ImplementAgentInputModel {
     pub fn validate(&mut self) -> Result<(), ValidationError> {
+        let mut slot_names = std::collections::HashSet::new();
+        for slot in self.slots.iter().flatten() {
+            let refuse =
+                |why: &str| ValidationError(format!("Slot {}: {why}", repr_str(&slot.name)));
+            if slot.name.trim().is_empty() {
+                return Err(ValidationError("A slot has a name".into()));
+            }
+            if !slot_names.insert(slot.name.as_str()) {
+                return Err(refuse("declared twice"));
+            }
+            if let Some(pose) = &slot.affine_matrix {
+                if pose.len() != 4
+                    || pose
+                        .iter()
+                        .any(|r| r.len() != 4 || r.iter().any(|v| !v.is_finite()))
+                {
+                    return Err(refuse("its pose is 4 rows of 4 finite numbers"));
+                }
+            }
+            if let Some(extent) = &slot.extent {
+                if extent.len() != 3 || extent.iter().any(|v| !v.is_finite() || *v < 0.0) {
+                    return Err(refuse("its extent is [x, y, z] in meters, none negative"));
+                }
+            }
+        }
         for implementation in self.implementations.iter_mut().flatten() {
             implementation.validate()?;
         }

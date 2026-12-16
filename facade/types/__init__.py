@@ -77,6 +77,7 @@ from .dependency import (
 from .implementation import Implementation, ImplementationInteraction
 from .module import BaseCatalog, Module
 from .probe import Probe, ProbeEvent, ProbeStats, TaskInquiry
+from .resource import Opening, Resource, ResourceBlock, Thing, ThingSource
 from .schedule import Schedule
 from .session import Session, SessionBoundary, TaskBoundary
 from .shelve import MemoryDrawer, MemoryShelve
@@ -113,7 +114,7 @@ from .task import (
 )
 from .task_trigger import TaskTrigger
 from .testcase import TestCase, TestResult
-from .threed import Placement, Space
+from .threed import Occupancy, Placement, Slot, Space, TaughtRoute
 from .toolbox import Collection, Protocol, Shortcut, ShortcutBinding, Toolbox
 from .trigger import Firing, Signal, SignalDeclaration, Trigger
 from .wiregram import Wiregram
@@ -209,6 +210,14 @@ __all__ = [
     "ImagePolicy",
     "ModelPolicy",
     "ModelStats",
+    "Opening",
+    "Resource",
+    "ResourceBlock",
+    "Thing",
+    "ThingSource",
+    "Slot",
+    "Occupancy",
+    "TaughtRoute",
     "Space",
     "ActionBlok",
     "Placement",

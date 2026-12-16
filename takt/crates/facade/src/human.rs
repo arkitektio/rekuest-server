@@ -147,9 +147,13 @@ pub fn manual_refusal(
     manual: bool,
     action_demands: &Value,
     state_demands: &Value,
+    slots: &Value,
 ) -> Option<String> {
     if !manual {
         return Some("It must not be done by hand".into());
+    }
+    if slots.as_array().is_some_and(|s| !s.is_empty()) {
+        return Some("It needs slots on the agent that does it, and a person has none".into());
     }
     let reads_state = state_demands.as_array().into_iter().flatten().any(|slot| {
         !slot
@@ -215,6 +219,7 @@ struct DependencyRow {
     manual: bool,
     action_demands: Value,
     state_demands: Value,
+    slots: Option<Value>,
 }
 
 /// What `dependency` asks for, as implementations a person in `organization` can take on.
@@ -224,7 +229,7 @@ pub async fn dependency_implementations(
     dependency: i64,
 ) -> BackendResult<Vec<ImplementationInputModel>> {
     let row: Option<DependencyRow> = sqlx::query_as(
-        "SELECT d.manual, d.action_demands, d.state_demands
+        "SELECT d.manual, d.action_demands, d.state_demands, d.slots
            FROM facade_dependency d
            JOIN facade_implementation i ON i.id = d.implementation_id
            JOIN facade_agent a ON a.id = i.agent_id
@@ -239,7 +244,10 @@ pub async fn dependency_implementations(
             "Unknown dependency {dependency}"
         )));
     };
-    if let Some(reason) = manual_refusal(row.manual, &row.action_demands, &row.state_demands) {
+    let slots = row.slots.unwrap_or(Value::Null);
+    if let Some(reason) =
+        manual_refusal(row.manual, &row.action_demands, &row.state_demands, &slots)
+    {
         return Err(BackendError::Refused(format!(
             "This cannot be done by hand: {reason}"
         )));
@@ -260,7 +268,10 @@ mod tests {
         let described = slot(Some(
             json!({"key": "other", "name": "Move", "kind": "FUNCTION"}),
         ));
-        assert_eq!(manual_refusal(true, &described, &json!([])), None);
+        assert_eq!(
+            manual_refusal(true, &described, &json!([]), &Value::Null),
+            None
+        );
         let implementations = implementations_for(&described).unwrap();
         // The action keeps the key the slot is looked up by, in a version of its own.
         assert_eq!(implementations[0].definition.key, "move");
@@ -273,10 +284,10 @@ mod tests {
         let described = slot(Some(
             json!({"key": "move", "name": "Move", "kind": "FUNCTION"}),
         ));
-        assert!(manual_refusal(false, &described, &json!([])).is_some());
+        assert!(manual_refusal(false, &described, &json!([]), &Value::Null).is_some());
         let state = json!([{"key": "pose", "optional": false}]);
-        assert!(manual_refusal(true, &described, &state).is_some());
-        assert!(manual_refusal(true, &slot(None), &json!([])).is_some());
-        assert!(manual_refusal(true, &json!([]), &json!([])).is_some());
+        assert!(manual_refusal(true, &described, &state, &Value::Null).is_some());
+        assert!(manual_refusal(true, &slot(None), &json!([]), &Value::Null).is_some());
+        assert!(manual_refusal(true, &json!([]), &json!([]), &Value::Null).is_some());
     }
 }

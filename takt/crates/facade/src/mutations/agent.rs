@@ -43,6 +43,8 @@ pub struct EnsureAgentInput {
 
 /// The server's own client for people's agents (`facade.humans.CLIENT_ID`).
 pub const HUMAN_CLIENT: &str = "rekuest:human";
+/// The prefix of the server's own client for each thing (`facade.things.CLIENT_PREFIX`).
+pub const THING_CLIENT_PREFIX: &str = "rekuest:thing:";
 
 /// The agent of `(client, user, organization)`, created if missing, then configured
 /// (`ensure_agent`). An agent turning WEBHOOK abandons its socket queue: no connection will
@@ -57,7 +59,7 @@ pub async fn ensure(
 ) -> Result<i64, Refusal> {
     if let Some(kind) = input.kind.as_deref() {
         // HUMAN only through the server's own ensureHumanAgent: a person's agent, no socket.
-        if !matches!(kind, "WEBSOCKET" | "WEBHOOK" | "HUMAN") {
+        if !matches!(kind, "WEBSOCKET" | "WEBHOOK" | "HUMAN" | "THING") {
             return Err(Refusal::Invalid(format!("Unknown agent kind {kind:?}")));
         }
     }
@@ -70,6 +72,18 @@ pub async fn ensure(
         if client_id != HUMAN_CLIENT {
             return Err(Refusal::Invalid(
                 "Only a person's own agent is HUMAN (ensureHumanAgent)".into(),
+            ));
+        }
+    }
+    if input.kind.as_deref() == Some("THING") {
+        let client_id: String =
+            sqlx::query_scalar("SELECT client_id FROM authentikate_client WHERE id = $1")
+                .bind(client)
+                .fetch_one(&ctx.db)
+                .await?;
+        if !client_id.starts_with(THING_CLIENT_PREFIX) {
+            return Err(Refusal::Invalid(
+                "Only a thing's own agent is THING (createThing)".into(),
             ));
         }
     }
@@ -130,7 +144,7 @@ pub async fn ensure(
         });
     }
     // No socket will drain this agent's queue again.
-    if matches!(input.kind.as_deref(), Some("WEBHOOK" | "HUMAN"))
+    if matches!(input.kind.as_deref(), Some("WEBHOOK" | "HUMAN" | "THING"))
         && input.kind.as_deref() != Some(before.as_str())
     {
         abandon_socket_queue(ctx, agent).await?;

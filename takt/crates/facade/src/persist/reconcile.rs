@@ -501,7 +501,7 @@ pub async fn escalate_due_controls(ctx: &Context, limit: i64) -> Result<usize, s
         "SELECT t.id, t.interrupt_at, t.latest_instruct_kind
            FROM facade_task t LEFT JOIN facade_agent a ON a.id = t.agent_id
           WHERE t.is_done = false AND t.interrupt_at < $1
-            AND (a.id IS NULL OR a.kind IN ('WEBHOOK', 'HUMAN') OR {live})
+            AND (a.id IS NULL OR a.kind IN ('WEBHOOK', 'HUMAN', 'THING') OR {live})
           ORDER BY t.interrupt_at LIMIT $2",
         live = live_agent("$3"),
     ))
@@ -903,6 +903,10 @@ pub async fn dispatch_due_tasks(ctx: &Context, limit: i64) -> Result<usize, sqlx
     .await?;
     let mut acted = 0;
     for task in due {
+        if hold_waiting(ctx, task).await? {
+            acted += 1;
+            continue;
+        }
         match claim_due(ctx, task).await? {
             None => continue,
             Some(None) => {}
@@ -913,6 +917,78 @@ pub async fn dispatch_due_tasks(ctx: &Context, limit: i64) -> Result<usize, sqlx
         acted += 1;
     }
     Ok(acted)
+}
+
+/// Hold a due task that waits on something (RFC-2), once: people of `mustConfirm` bookings who
+/// have not accepted, places its implementation requires that are unmet. It is released when
+/// nothing is missing any more ([`release_met`]), or by approving it anyway. Whether it was held.
+async fn hold_waiting(ctx: &Context, task: i64) -> Result<bool, sqlx::Error> {
+    let held_before: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM facade_taskevent e
+                         WHERE e.task_id = $1 AND e.kind = 'HELD'
+                           AND e.value -> 'cause' ->> 'kind' = 'waiting')",
+    )
+    .bind(task)
+    .fetch_one(&ctx.db)
+    .await?;
+    if held_before {
+        return Ok(false);
+    }
+    let people = crate::place_requires::unconfirmed(&ctx.db, task).await?;
+    let places = crate::place_requires::unmet_for_task(&ctx.db, task).await?;
+    if people.is_empty() && places.is_empty() {
+        return Ok(false);
+    }
+    let mut message = places.join(" ");
+    if !people.is_empty() {
+        message = format!("Waiting for {} to confirm. {message}", people.join(", "));
+    }
+    match crate::scheduling::hold(
+        ctx,
+        task,
+        serde_json::json!({"kind": "waiting", "people": people, "places": places}),
+        message.trim().to_owned(),
+    )
+    .await
+    {
+        Ok(held) => Ok(held),
+        Err(e) => {
+            tracing::warn!(task, "could not hold a waiting task: {e}");
+            Ok(false)
+        }
+    }
+}
+
+/// Release tasks held for what was missing (`hold_waiting`) once nothing is: the person who put
+/// the holder in place, or accepted, lets it run without anyone deciding. Returns the count.
+pub async fn release_met(ctx: &Context, limit: i64) -> Result<usize, sqlx::Error> {
+    let waiting: Vec<i64> = sqlx::query_scalar(
+        "SELECT t.id FROM facade_task t
+          WHERE t.is_done = false AND t.latest_event_kind = 'HELD'
+            AND (SELECT e.value -> 'cause' ->> 'kind' FROM facade_taskevent e
+                  WHERE e.task_id = t.id AND e.kind = 'HELD' ORDER BY e.id DESC LIMIT 1) = 'waiting'
+          ORDER BY t.id LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(&ctx.db)
+    .await?;
+    let mut released = 0;
+    for task in waiting {
+        if !crate::place_requires::unconfirmed(&ctx.db, task)
+            .await?
+            .is_empty()
+            || !crate::place_requires::unmet_for_task(&ctx.db, task)
+                .await?
+                .is_empty()
+        {
+            continue;
+        }
+        match crate::holds::release_met(ctx, task).await {
+            Ok(()) => released += 1,
+            Err(e) => tracing::warn!(task, "could not release a task whose wait is over: {e}"),
+        }
+    }
+    Ok(released)
 }
 
 /// End work that waited past the disconnected expiry on an agent that never came back

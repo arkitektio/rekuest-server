@@ -1,0 +1,297 @@
+//! A workflow's routes (RFC-2): `with route.moving(thing)` departs the thing along a route named
+//! over the workflow's bindings (`mover`, `opentrons.sample` → `bench`). It is bound here, when it
+//! is used: the mover's taught route between the two slots, fresh, its conditions met. Unmet holds
+//! that move until a person sees to it.
+
+use serde_json::{json, Map, Value};
+use sqlx::PgPool;
+
+use crate::place_requires::{bindings_of, resolve, split, Bindings, Found};
+
+/// A route bound to agents and slots, and the mover's handle for it.
+#[derive(Debug)]
+pub struct Bound {
+    pub mover: i64,
+    pub source: Found,
+    pub target: Found,
+    pub handle: String,
+}
+
+impl Bound {
+    /// What `depart` returns: everything the mover's action needs.
+    pub fn trajectory(&self, thing: i64) -> Value {
+        json!({
+            "handle": self.handle,
+            "mover": self.mover.to_string(),
+            "source": self.source.id.to_string(),
+            "target": self.target.id.to_string(),
+            "thing": thing.to_string(),
+        })
+    }
+}
+
+/// Why a route cannot be used yet, as what a person should do.
+pub type Unmet = String;
+
+async fn slot(
+    db: &PgPool,
+    bindings: &Bindings,
+    place: &str,
+) -> Result<Result<Found, Unmet>, sqlx::Error> {
+    let (owner, name) = split(place);
+    Ok(match resolve(db, bindings, owner, name).await? {
+        Ok(Some(found)) => Ok(found),
+        Ok(None) => Err(format!("{owner} is not bound in this run.")),
+        Err(unmet) => Err(unmet),
+    })
+}
+
+/// Bind the route `mover`, `source` → `target` of the workflow task `parent`.
+pub async fn bind(
+    db: &PgPool,
+    parent: i64,
+    mover: &str,
+    source: &str,
+    target: &str,
+) -> Result<Result<Bound, Unmet>, sqlx::Error> {
+    let Some(bindings) = bindings_of(db, parent).await? else {
+        return Ok(Err(
+            "A route is used from within the workflow that declares it.".into(),
+        ));
+    };
+    bind_in(db, &bindings, mover, source, target).await
+}
+
+/// Bind a route under these bindings.
+pub async fn bind_in(
+    db: &PgPool,
+    bindings: &Bindings,
+    mover: &str,
+    source: &str,
+    target: &str,
+) -> Result<Result<Bound, Unmet>, sqlx::Error> {
+    let Some(&mover_id) = bindings.agents.get(mover) else {
+        return Ok(Err(format!(
+            "The mover {mover:?} is not bound in this run."
+        )));
+    };
+    let source = match slot(db, bindings, source).await? {
+        Ok(found) => found,
+        Err(unmet) => return Ok(Err(unmet)),
+    };
+    let target = match slot(db, bindings, target).await? {
+        Ok(found) => found,
+        Err(unmet) => return Ok(Err(unmet)),
+    };
+    let mover_row: Option<(String, String)> =
+        sqlx::query_as("SELECT name, kind FROM facade_agent WHERE id = $1")
+            .bind(mover_id)
+            .fetch_optional(db)
+            .await?;
+    let Some((mover_name, kind)) = mover_row else {
+        return Ok(Err(format!("The mover {mover:?} is gone.")));
+    };
+    let route = format!("{} → {}", source.name, target.name);
+    // A person carries along any route, untaught.
+    if kind == "HUMAN" {
+        return Ok(Ok(Bound {
+            mover: mover_id,
+            source,
+            target,
+            handle: "by hand".into(),
+        }));
+    }
+    let taught: Option<(String, Option<Value>, bool)> = sqlx::query_as(
+        "SELECT r.handle, r.conditions,
+                EXISTS (SELECT 1 FROM facade_placement p
+                         WHERE p.agent_id IN (r.mover_id, $4, $5) AND p.updated_at > r.taught_at)
+           FROM facade_taughtroute r
+          WHERE r.mover_id = $1 AND r.from_slot_id = $2 AND r.to_slot_id = $3",
+    )
+    .bind(mover_id)
+    .bind(source.id)
+    .bind(target.id)
+    .bind(source.owner)
+    .bind(target.owner)
+    .fetch_optional(db)
+    .await?;
+    let (handle, conditions) = match taught {
+        None => return Ok(Err(format!("Teach {mover_name} {route}."))),
+        Some((_, _, true)) => {
+            return Ok(Err(format!(
+                "{mover_name}'s route {route} is stale (something was moved since): teach it again."
+            )))
+        }
+        Some((handle, conditions, false)) => (handle, conditions),
+    };
+    let in_the_way: Vec<i64> = conditions
+        .as_ref()
+        .and_then(|c| c.get("empty"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            v.as_str()
+                .and_then(|s| s.parse().ok())
+                .or_else(|| v.as_i64())
+        })
+        .collect();
+    if !in_the_way.is_empty() {
+        let occupied: Vec<String> = sqlx::query_scalar(
+            "SELECT s.name FROM facade_slot s
+              WHERE s.id = ANY($1)
+                AND (EXISTS (SELECT 1 FROM facade_placement p WHERE p.slot_id = s.id)
+                  OR EXISTS (SELECT 1 FROM facade_occupancy o
+                              WHERE o.slot_id = s.id AND o.emptied_at IS NULL))",
+        )
+        .bind(&in_the_way)
+        .fetch_all(db)
+        .await?;
+        if !occupied.is_empty() {
+            return Ok(Err(format!(
+                "Clear {} (in the way of {mover_name}'s route {route}).",
+                occupied.join(", ")
+            )));
+        }
+    }
+    Ok(Ok(Bound {
+        mover: mover_id,
+        source,
+        target,
+        handle,
+    }))
+}
+
+fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+/// The `depart` of a task, if it is one: its thing, the route's three names, its workflow.
+pub struct Depart<'a> {
+    pub parent: i64,
+    pub mover: &'a str,
+    pub source: &'a str,
+    pub target: &'a str,
+}
+
+impl<'a> Depart<'a> {
+    pub fn of(parent: Option<i64>, args: &'a Map<String, Value>) -> Option<Self> {
+        Some(Self {
+            parent: parent?,
+            mover: text(args, "mover")?,
+            source: text(args, "source")?,
+            target: text(args, "target")?,
+        })
+    }
+}
+
+/// What keeps a task from running, if it is a thing's `depart` whose route is not usable yet.
+pub async fn unmet_for_task(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error> {
+    let row: Option<(Option<i64>, Value)> = sqlx::query_as(
+        "SELECT t.parent_id, t.args FROM facade_task t
+           JOIN facade_implementation i ON i.id = t.implementation_id
+           JOIN facade_agent a ON a.id = t.agent_id
+          WHERE t.id = $1 AND a.kind = 'THING' AND i.interface = 'depart'",
+    )
+    .bind(task)
+    .fetch_optional(db)
+    .await?;
+    let Some((parent, Value::Object(args))) = row else {
+        return Ok(None);
+    };
+    let Some(depart) = Depart::of(parent, &args) else {
+        return Ok(None);
+    };
+    Ok(bind(
+        db,
+        depart.parent,
+        depart.mover,
+        depart.source,
+        depart.target,
+    )
+    .await?
+    .err())
+}
+
+/// The members of a family place (`opentrons.rack[*]`): `opentrons.rack[0]`, … as its owner has them.
+async fn members(
+    db: &PgPool,
+    bindings: &Bindings,
+    place: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    let (owner, name) = split(place);
+    let Some(family) = name.and_then(|n| n.strip_suffix("[*]")) else {
+        return Ok(vec![place.to_owned()]);
+    };
+    let agent = match owner {
+        "self" => bindings.own,
+        key => bindings.agents.get(key).copied(),
+    };
+    let Some(agent) = agent else {
+        return Ok(vec![]);
+    };
+    let pattern = format!("{}[%", family.replace('%', "\\%").replace('_', "\\_"));
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM facade_slot WHERE agent_id = $1 AND name LIKE $2 ORDER BY name",
+    )
+    .bind(agent)
+    .bind(&pattern)
+    .fetch_all(db)
+    .await?;
+    Ok(names
+        .into_iter()
+        .map(|name| format!("{owner}.{name}"))
+        .collect())
+}
+
+/// What the routes `implementation` declares would do under these bindings (`dependencyTree`):
+/// per route, whether it is usable now, or why its move will hold; a multi route per member.
+pub async fn forecast(
+    db: &PgPool,
+    implementation: i64,
+    bindings: &Bindings,
+) -> Result<Vec<Value>, sqlx::Error> {
+    let routes: Option<Value> =
+        sqlx::query_scalar("SELECT routes FROM facade_implementation WHERE id = $1")
+            .bind(implementation)
+            .fetch_optional(db)
+            .await?
+            .flatten();
+    let mut found = vec![];
+    for route in routes
+        .as_ref()
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let field = |key: &str| route.get(key).and_then(Value::as_str).unwrap_or_default();
+        let (mover, source, target) = (field("mover"), field("source"), field("target"));
+        // A family's members, at either end; the other end is one place.
+        let sources = members(db, bindings, source).await?;
+        let targets = members(db, bindings, target).await?;
+        let pairs: Vec<(&String, &String)> = sources
+            .iter()
+            .flat_map(|s| targets.iter().map(move |t| (s, t)))
+            .collect();
+        let mut unmet = vec![];
+        for (source, target) in &pairs {
+            if let Err(reason) = bind_in(db, bindings, mover, source, target).await? {
+                unmet.push(reason);
+            }
+        }
+        if pairs.is_empty() {
+            unmet.push(format!("No slots match {source} → {target}."));
+        }
+        found.push(json!({
+            "key": field("key"),
+            "mover": mover,
+            "source": source,
+            "target": target,
+            "multi": route.get("multi").and_then(Value::as_bool).unwrap_or(false),
+            "total": pairs.len(),
+            "usable": pairs.len() - unmet.len().min(pairs.len()),
+            "unmet": unmet,
+        }));
+    }
+    Ok(found)
+}

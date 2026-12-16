@@ -693,6 +693,29 @@ async fn runner_of(conn: &mut PgConnection, task: i64) -> Result<i64, sqlx::Erro
 /// `DENIED`, never having run. Its parent and root get the `DECIDED` too. `remember` writes the
 /// allowance in the same transaction as the approval.
 #[allow(clippy::too_many_arguments)]
+/// Let a task held for what was missing run, now nothing is (RFC-2): an automatic approval.
+pub async fn release_met(ctx: &Context, task: i64) -> BackendResult<()> {
+    let (parent, root): (Option<i64>, Option<i64>) =
+        sqlx::query_as("SELECT parent_id, root_id FROM facade_task WHERE id = $1")
+            .bind(task)
+            .fetch_one(&ctx.db)
+            .await?;
+    let watchers = parent
+        .map(|parent| watchers(parent, root.unwrap_or(parent)))
+        .unwrap_or_default();
+    let why = "Nothing is missing any more.";
+    decide_child(
+        ctx,
+        task,
+        &watchers,
+        true,
+        Some(why.into()),
+        decision(true, Some(why), true, None),
+        None,
+    )
+    .await
+}
+
 async fn decide_child(
     ctx: &Context,
     task: i64,

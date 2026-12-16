@@ -14,6 +14,8 @@ from facade.inputs.dependency import (
 from facade.json_types import JSON
 from rekuest_core import enums as rcenums
 from rekuest_core import scalars as rscalars
+from rekuest_core.inputs.models import SlotBindingInputModel
+from rekuest_core.inputs.types import SlotBindingInput
 
 
 class HookInputModel(BaseModel):
@@ -106,23 +108,53 @@ class StateRequirementInput:
 
 
 class ResourceInputModel(BaseModel):
-    """A thing a task occupies: a structure object, e.g. ``@mikro/setup`` ``1``."""
+    """What a task occupies: a booking profile by id, an agent (a person, a thing), or a structure
+    object (``@mikro/setup`` ``1``)."""
 
-    identifier: str = Field(
+    resource: str | None = Field(default=None, description="A booking profile by id")
+    agent: str | None = Field(
+        default=None, description="An agent by id: a person, a thing, an instrument"
+    )
+    identifier: str | None = Field(
+        default=None,
         pattern=r"^@[^/\s]+/[^/\s]+$",
         description="The structure identifier, e.g. @mikro/setup",
     )
-    object: str = Field(
-        min_length=1, description="The object's id within its structure"
+    object: str | None = Field(
+        default=None, min_length=1, description="The object's id within its structure"
     )
+    must_confirm: bool = Field(
+        default=False,
+        description="A person: hold the task at its time unless they accepted",
+    )
+    accepted: bool = Field(
+        default=False,
+        description="A person: book them as accepted (coordinators only: a roster)",
+    )
+
+    @model_validator(mode="after")
+    def _one(self) -> "ResourceInputModel":
+        if (self.identifier is None) != (self.object is None):
+            raise ValueError("An identifier goes with an object")
+        named = [self.resource, self.agent, self.identifier]
+        if sum(n is not None for n in named) != 1:
+            raise ValueError(
+                "Give a resource, an agent, or an identifier and an object"
+            )
+        return self
 
 
 @pydantic.input(
-    ResourceInputModel, description="A thing a task occupies while it runs."
+    ResourceInputModel,
+    description="What a task occupies while it runs: a booking profile, an agent (a person: asked; a thing), or a structure object (the profile linking it, if one does).",
 )
 class ResourceInput:
-    identifier: str
-    object: strawberry.ID
+    resource: strawberry.ID | None = None
+    agent: strawberry.ID | None = None
+    identifier: str | None = None
+    object: strawberry.ID | None = None
+    must_confirm: bool | None = False
+    accepted: bool | None = False
 
 
 class TaskTriggerInputModel(BaseModel):
@@ -233,6 +265,10 @@ class AssignInputModel(BaseModel):
         default=None,
         description="The dependencies of the task. This maps dependency keys to implementation IDs.",
     )
+    slot_bindings: list[SlotBindingInputModel] | None = Field(
+        default=None,
+        description="The slot picked for each slot param of the implementation; every one must be.",
+    )
     step: bool | None = Field(
         default=None,
         description="Whether the task should step. Ie. go to the next breakpoint",
@@ -303,6 +339,7 @@ class AssignInput:
     reference: str | None = None
     step: bool | None = False
     dependencies: list[ResolvedDependencyInput] | None = None
+    slot_bindings: list[SlotBindingInput] | None = None
     not_before: datetime.datetime | None = None
     policy: enums.TaskPolicy | None = None
     state_requires: list[StateRequirementInput] | None = None

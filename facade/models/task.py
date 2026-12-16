@@ -153,6 +153,11 @@ class Task(models.Model):
         db_index=True,
         help_text="Canonical sha256 of the assign args (provenance canonicalization v1) — the replay-discovery key",
     )
+    slot_bindings = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="The slots picked for its implementation's slot params (RFC-2): {key: slot id}",
+    )
     dependencies = models.JSONField(
         blank=True, null=True, help_text="The Args", default=dict, db_default={}
     )

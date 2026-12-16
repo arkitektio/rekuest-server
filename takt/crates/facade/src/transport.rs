@@ -24,6 +24,8 @@ use crate::messages::{ToAgent, ToAgentFrame};
 pub const WEBHOOK: &str = "WEBHOOK";
 /// A person's agent: nothing is delivered, its work waits in their inbox.
 pub const HUMAN: &str = "HUMAN";
+/// A thing: its builtins run here, at once (`things`).
+pub const THING: &str = "THING";
 
 #[derive(Debug, thiserror::Error)]
 pub enum DeliveryError {
@@ -67,6 +69,13 @@ pub async fn deliver_to_agent(
         .await?;
     if kind == HUMAN {
         // Nobody to send to: the person reads their inbox and reports over GraphQL.
+        return Ok(true);
+    }
+    if kind == THING {
+        // Nobody to send to: the server runs a thing's builtins, after this delivery returns.
+        if let ToAgent::Assign(assign) = message {
+            tokio::spawn(crate::things::run(ctx.clone(), agent, *assign));
+        }
         return Ok(true);
     }
     if kind == WEBHOOK {

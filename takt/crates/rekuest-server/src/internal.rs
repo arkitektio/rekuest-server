@@ -308,6 +308,8 @@ struct ResolveInput {
     implementation: Id,
     #[serde(default)]
     dependencies: Vec<backend::ResolvedDependencyInput>,
+    #[serde(default)]
+    slot_bindings: Option<Vec<backend::SlotBindingInput>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -323,6 +325,7 @@ internal!(resolve, ResolveRequest, |state, request| {
         &principal,
         &request.input.implementation.text(),
         &request.input.dependencies,
+        request.input.slot_bindings.as_deref().unwrap_or_default(),
     )
     .await?;
     Ok(Json(tree))
