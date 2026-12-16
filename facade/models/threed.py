@@ -81,6 +81,11 @@ class Slot(models.Model):
         db_default=False,
         help_text="Declared by its agent's app: replaced when it registers",
     )
+    dynamic = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Made where a thing was put down on a thing with dynamic slots; gone when nothing is in it any more (a database trigger)",
+    )
     creator = models.ForeignKey(
         get_user_model(), on_delete=models.SET_NULL, null=True, blank=True
     )

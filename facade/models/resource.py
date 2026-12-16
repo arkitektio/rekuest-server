@@ -127,6 +127,11 @@ class Thing(models.Model):
         db_index=True,
         help_text="The hash of the design it was made from, if any",
     )
+    dynamic_slots = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Things are put down anywhere on it (a bench top, a box): each makes a slot where it lands",
+    )
     creator = models.ForeignKey(
         get_user_model(),
         on_delete=models.SET_NULL,

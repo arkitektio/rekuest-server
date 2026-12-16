@@ -1,13 +1,38 @@
 import datetime
+import json
 from typing import cast
 
 import strawberry
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import BooleanField, Exists, OuterRef, Q
+from django.db.models.expressions import RawSQL
 from kante.types import Info
 
 from facade import enums, models, types
 from facade.models.booking import overlapping
 from facade.types.base import build_prescoped_queryset
+
+AGENT_IDENTIFIER = "@rekuest/agent"
+
+
+def involves(agent: str) -> Q:
+    """A task involves an agent when it runs on it, books it (as ``@rekuest/agent:<id>``, or a
+    booking profile of it; the task or any task under it), takes it as an arg (``acted_on``),
+    or got it for one of its dependencies (the top level of ``Task.dependencies``)."""
+    booked = models.Booking.objects.filter(
+        Q(task=OuterRef("pk")) | Q(task__root=OuterRef("pk"))
+    ).filter(Q(identifier=AGENT_IDENTIFIER, object=agent) | Q(resource__agent_id=agent))
+    depends = RawSQL(
+        "jsonb_path_exists(COALESCE(facade_task.dependencies, '{}'::jsonb), "
+        "'$.*[*] ? (@.agent == $id)', %s::jsonb)",
+        (json.dumps({"id": agent}),),
+        output_field=BooleanField(),
+    )
+    return (
+        Q(agent_id=agent)
+        | Exists(booked)
+        | Q(acted_on__overlap=[f"{AGENT_IDENTIFIER}:{agent}"])
+        | Q(depends)
+    )
 
 
 def calendar(
@@ -18,9 +43,11 @@ def calendar(
     agent_kinds: list[enums.AgentKind] | None = None,
     identifier: str | None = None,
     object: strawberry.ID | None = None,
+    involving: list[strawberry.ID] | None = None,
 ) -> list[types.Task]:
     """The planned work that takes any of ``[start, end)``, earliest first: root tasks scheduled
-    for a time or booking something. Runs started at once, booking nothing, are left out."""
+    for a time or booking something. Runs started at once, booking nothing, are left out.
+    With ``involving``, only tasks that involve every one of those agents (``involves``)."""
     if end <= start:
         raise ValueError("end must be after start")
     if end - start > datetime.timedelta(days=62):
@@ -44,6 +71,8 @@ def calendar(
         if object is not None:
             booked = booked.filter(object=str(object))
         tasks = tasks.filter(Exists(booked))
+    for agent in involving or []:
+        tasks = tasks.filter(involves(str(agent)))
     return cast(
         "list[types.Task]",
         list(

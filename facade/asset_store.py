@@ -20,7 +20,7 @@ from arkitekt_datalayer.models import DatalayerStore, KulisseStore, MediaStore
 from django.conf import settings
 from django.db import IntegrityError, transaction
 
-from facade import models
+from facade import enums, models
 from facade.image_validation import ImagePolicy, ImageRefused, validate_image
 from facade.json_types import JSONObject
 from rekuest_core.enums import AssetKind
@@ -112,6 +112,47 @@ def declared_asset(
             f"your agent declares no asset {ref}: an app uploads the files it registered, after it registered",
         )
     return declared
+
+
+def thing_asset(*, organization_id: int, ref: str) -> models.AgentAsset:
+    """What a thing of the organization declares for ``ref`` (its model): a thing holds no bytes, so a coordinator uploads them."""
+    _check_ref(ref)
+    declared = (
+        models.AgentAsset.objects.filter(
+            agent__organization_id=organization_id,
+            agent__kind=enums.AgentKind.THING.value,
+            ref=ref,
+        )
+        .order_by("id")
+        .first()
+    )
+    if declared is None:
+        raise AssetRefused(
+            "not_declared",
+            f"no thing of your organization has the model {ref}: give the thing its model first",
+        )
+    return declared
+
+
+def declare_thing_model(agent: models.Agent, model: str | None) -> None:
+    """A thing's model, declared as the thing's asset ``model`` when it is a reference, so it can be uploaded."""
+    if model is None:
+        return
+    reference = model.strip()
+    if not reference:
+        models.AgentAsset.objects.filter(agent=agent, name="model").delete()
+        return
+    try:
+        _check_ref(reference)
+    except AssetRefused:
+        return  # not a stored file (a URL, say): nothing to upload
+    models.AgentAsset.objects.update_or_create(
+        agent=agent,
+        name="model",
+        defaults=dict(
+            kind=AssetKind.MODEL_3D.value, ref=reference, size=None, source=None
+        ),
+    )
 
 
 def sourced_asset(*, organization_id: int, ref: str) -> models.AgentAsset:

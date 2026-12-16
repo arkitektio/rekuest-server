@@ -184,6 +184,14 @@ class CreateThingInputModel(BaseModel):
     slots: list[AgentSlotInputModel] | None = Field(
         default=None, description="Its slots, posed in its frame: a design's"
     )
+    space: str | None = Field(
+        default=None,
+        description="The room it is in: placed there, where in it not known yet",
+    )
+    dynamic_slots: bool = Field(
+        default=False,
+        description="Things are put down anywhere on it (a bench top): each makes a slot where it lands",
+    )
 
 
 @pydantic.input(
@@ -208,6 +216,14 @@ class CreateThingInput:
         default=None,
         description="Its slots, posed in its frame: the design's, when made from one",
     )
+    space: strawberry.ID | None = strawberry.field(
+        default=None,
+        description="The room it is in: placed there, where in it not known yet (no pose until someone says)",
+    )
+    dynamic_slots: bool | None = strawberry.field(
+        default=False,
+        description="Things are put down anywhere on it (a bench top, a box): each makes a slot where it lands",
+    )
 
 
 class UpdateThingInputModel(BaseModel):
@@ -217,6 +233,7 @@ class UpdateThingInputModel(BaseModel):
     description: str | None = None
     model: str | None = None
     footprint: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    dynamic_slots: bool | None = None
 
 
 @pydantic.input(
@@ -229,6 +246,10 @@ class UpdateThingInput:
     description: str | None = None
     model: str | None = None
     footprint: list[float] | None = None
+    dynamic_slots: bool | None = strawberry.field(
+        default=None,
+        description="Whether things are put down anywhere on it, each making a slot",
+    )
 
 
 class CreateSlotInputModel(BaseModel):

@@ -151,6 +151,9 @@ class Thing:
     footprint: list[float] | None = strawberry_django.field(
         description="[x, y, z] in meters: the box it takes. Null: fit unchecked"
     )
+    dynamic_slots: bool = strawberry_django.field(
+        description="Things are put down anywhere on it (a bench top): each makes a slot where it lands"
+    )
     creator: Annotated["User", strawberry.lazy("facade.types.auth")] | None
     created_at: datetime.datetime
 

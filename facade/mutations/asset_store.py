@@ -15,7 +15,7 @@ from facade import asset_store, inputs, models, types
 from facade.asset_store import AssetRefused
 from facade.caller_context import CallerContext
 from facade.image_validation import IMAGE_FORMATS
-from rekuest.contract import ADMIN
+from rekuest.contract import ADMIN, COORDINATOR
 from rekuest_core.enums import AssetKind
 
 
@@ -27,8 +27,9 @@ def _refusal(error: AssetRefused) -> GraphQLError:
 def _declared(info: Info, ref: str) -> models.AgentAsset:
     """The declaration the caller may upload ``ref`` for.
 
-    The caller's own agent's, as ever. Rekuest's admin in the organization may also upload a
-    file that any of its agents names a source for: that agent holds no bytes to upload.
+    The caller's own agent's, as ever. A coordinator may also upload a thing's model (a thing
+    holds no bytes), and rekuest's admin in the organization a file that any of its agents
+    names a source for: that agent holds no bytes to upload either.
     """
     caller = CallerContext.from_info(info)
     organization_id = info.context.request.organization.id
@@ -40,7 +41,14 @@ def _declared(info: Info, ref: str) -> models.AgentAsset:
             ref=ref,
         )
     except AssetRefused as refusal:
-        if refusal.code != "not_declared" or not has_org_role(info, ADMIN):
+        if refusal.code != "not_declared":
+            raise
+        if has_org_role(info, COORDINATOR) or has_org_role(info, ADMIN):
+            try:
+                return asset_store.thing_asset(organization_id=organization_id, ref=ref)
+            except AssetRefused:
+                pass
+        if not has_org_role(info, ADMIN):
             raise
         return asset_store.sourced_asset(organization_id=organization_id, ref=ref)
 

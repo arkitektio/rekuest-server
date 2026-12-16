@@ -84,7 +84,7 @@ from .schedule import (
     update_schedule,
 )
 from .shortcut import bind_shortcut, create_shortcut, delete_shortcut, unbind_shortcut
-from .space import reset_placement, save_placement
+from .space import create_space, reset_placement, save_placement
 from .test import create_test_case, create_test_result
 from .trigger import create_trigger, delete_trigger, fire_trigger, update_trigger
 from .wiregram import delete_wiregram, export_wiregram, import_wiregram
@@ -98,6 +98,7 @@ __all__ = [
     "human_task_token",
     "start_human_task",
     "save_placement",
+    "create_space",
     "create_resource",
     "update_resource",
     "delete_resource",

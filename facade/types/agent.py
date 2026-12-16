@@ -84,6 +84,19 @@ class Lock:
         return build_prescoped_queryset(info, queryset, field="agent__organization")
 
 
+def is_placeable(row: models.Agent) -> bool:
+    """Whether ``row`` can be put in a room: it has a footprint or a default scene blok (a
+    thing: a model or a footprint). What is drawn as nothing could not be found again."""
+    if row.footprint is not None:
+        return True
+    thing = models.Thing.objects.filter(agent=row).values("model", "footprint").first()
+    if thing is not None:
+        return bool(thing["model"]) or thing["footprint"] is not None
+    return models.MaterializedBlok.objects.filter(
+        declared_by=row, is_default=True, blok__context=ComponentContext.SCENE.value
+    ).exists()
+
+
 @strawberry_django.type(
     models.Agent,
     filters=filters.AgentFilter,
@@ -245,17 +258,7 @@ class Agent:
         description="Whether it can be put in a room: it has a footprint or a default scene blok (a thing: a model or a footprint)."
     )
     def placeable(self) -> bool:
-        row = row_of(self, models.Agent)
-        if row.footprint is not None:
-            return True
-        thing = (
-            models.Thing.objects.filter(agent=row).values("model", "footprint").first()
-        )
-        if thing is not None:
-            return bool(thing["model"]) or thing["footprint"] is not None
-        return models.MaterializedBlok.objects.filter(
-            declared_by=row, is_default=True, blok__context=ComponentContext.SCENE.value
-        ).exists()
+        return is_placeable(row_of(self, models.Agent))
 
     @strawberry_django.field(
         description="Determine if the agent is currently active based on last seen timestamp."

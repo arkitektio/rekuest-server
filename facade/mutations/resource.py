@@ -12,7 +12,7 @@ import strawberry
 from django.db import transaction
 from kante.types import Info
 
-from facade import enums, humans, inputs, models, things, types
+from facade import asset_store, enums, humans, inputs, models, things, types
 from facade.caller_context import CallerContext
 from facade.types.base import scoped_get
 
@@ -136,8 +136,14 @@ def unblock_resource(info: Info, id: strawberry.ID) -> strawberry.ID:
 
 
 def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
-    """A new thing; ``made_from`` remembers the design it was made from."""
+    """A new thing; ``made_from`` remembers the design it was made from, ``space`` places it.
+
+    Placed in a room, it has no pose yet: where in the room is said later (``place``, or a 3D view).
+    """
     data = input.to_pydantic()
+    space = (
+        scoped_get(models.Space, info, data.space) if data.space is not None else None
+    )
     source = data.source.model_dump(exclude_none=True) if data.source else None
     made_from = (data.made_from or "").strip() or None
     agent = things.create_thing(
@@ -151,6 +157,8 @@ def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
     )
     if data.footprint is not None:
         models.Thing.objects.filter(agent=agent).update(footprint=_box(data.footprint))
+    if data.dynamic_slots:
+        models.Thing.objects.filter(agent=agent).update(dynamic_slots=True)
     identity = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
     for slot in data.slots or []:
         models.Slot.objects.create(
@@ -161,6 +169,14 @@ def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
             seat_tolerance=slot.seat_tolerance,
             creator=info.context.request.user,
         )
+    # Its model, declared as its asset: a coordinator uploads the bytes (a thing holds none).
+    asset_store.declare_thing_model(agent, data.model)
+    if space is not None:
+        # The role the `place` builtin keeps a thing under (takt things.rs).
+        models.Placement.objects.create(
+            space=space, agent=agent, role="place", affine_matrix=None
+        )
+        space.save(update_fields=["updated_at"])
     return cast("types.Agent", agent)
 
 
@@ -177,7 +193,11 @@ def update_thing(info: Info, input: inputs.UpdateThingInput) -> types.Agent:
             setattr(thing, name, value or None)
     if data.footprint is not None:
         thing.footprint = _box(data.footprint) if any(data.footprint) else None
+    if data.dynamic_slots is not None:
+        thing.dynamic_slots = data.dynamic_slots
     thing.save()
+    if data.model is not None:
+        asset_store.declare_thing_model(agent, data.model)
     if data.name:
         agent.name = data.name
         agent.save(update_fields=["name"])

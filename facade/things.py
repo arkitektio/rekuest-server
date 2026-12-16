@@ -31,7 +31,7 @@ BUILTINS = [
         definition=DefinitionInputModel(
             key="place",
             name="Place",
-            description="Say where it is now: in a slot of an agent or of another thing. Whoever moved it reports it.",
+            description="Say where it is now: in a slot of an agent or of another thing (`on` and `slot`), or standing in a room itself (`room` and `pose`). Whoever moved it reports it; a person's move on a room's stage is recorded so.",
             kind=ActionKind.FUNCTION,
             args=[
                 ArgPortInputModel.model_validate(
@@ -40,6 +40,7 @@ BUILTINS = [
                         "kind": "STRUCTURE",
                         "identifier": "@rekuest/agent",
                         "label": "On",
+                        "nullable": True,
                         "description": "The agent or thing whose slot it is in: it moves with it.",
                     }
                 ),
@@ -48,7 +49,33 @@ BUILTINS = [
                         "key": "slot",
                         "kind": "STRING",
                         "label": "Slot",
+                        "nullable": True,
                         "description": "The slot of `on` it is in.",
+                    }
+                ),
+                ArgPortInputModel.model_validate(
+                    {
+                        "key": "room",
+                        "kind": "STRING",
+                        "label": "Room",
+                        "nullable": True,
+                        "description": "The room it stands in itself, out of any slot (`room:lab-214`): with a pose.",
+                    }
+                ),
+                ArgPortInputModel.model_validate(
+                    {
+                        "key": "pose",
+                        "kind": "LIST",
+                        "label": "Pose",
+                        "nullable": True,
+                        "description": "Where it stands: a 4x4 affine matrix, row-major, in meters with Y up; in the room, or from its slot's origin (left out, the origin).",
+                        "children": [
+                            {
+                                "key": "...",
+                                "kind": "LIST",
+                                "children": [{"key": "...", "kind": "FLOAT"}],
+                            }
+                        ],
                     }
                 ),
             ],
@@ -132,6 +159,19 @@ def _client(name: str) -> Client:
         release=release,
         iss="rekuest",
         name=name,
+    )
+
+
+def refresh_builtins(agent: models.Agent) -> None:
+    """Give a thing made before its builtins changed the ones it has now (upserted)."""
+    principal = takt_api.Principal(
+        user=agent.user_id, client=agent.client_id, organization=agent.organization_id
+    )
+    takt.call(
+        takt_api.ADD_IMPLEMENTATIONS,
+        takt_api.AddImplementationsRequest(
+            principal=principal, implementations=BUILTINS
+        ),
     )
 
 

@@ -52,6 +52,9 @@ class Slot:
     declared: bool = strawberry_django.field(
         description="Declared by its agent's app, which replaces it when it registers."
     )
+    dynamic: bool = strawberry_django.field(
+        description="Made where a thing was put down on a thing with dynamic slots; gone once nothing is in it."
+    )
     agent: Agent = strawberry_django.field(
         description="The agent or thing it belongs to."
     )

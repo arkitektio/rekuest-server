@@ -2,9 +2,10 @@
 //! run here, as soon as a task is delivered, and finish it the way a person's report does
 //! ([`message_router::route`]).
 //!
-//! `place(room?, slot?, on?, pose?)` says where the thing is now: in a slot of a room, in a slot
-//! of another agent (`on` and `slot`: a stainer's `in`, a rack's `3`; it moves with it), on an
-//! agent without one (a gripper), or at a pose. In a slot, the pose is from the slot's origin.
+//! `place(on?, slot?, room?, pose?)` says where the thing is now: in a slot of another agent
+//! (`on` and `slot`: a stainer's `in`, a rack's `3`; it moves with it), its pose from the slot's
+//! origin; or standing in a room itself (`room` and `pose`: a bench, or what a person put down
+//! there; the room's stage records each hand move so, with the pose it was left at).
 //! A report, not a command: whoever moved it says so. A thing is in one place: its placements
 //! in other rooms are dropped.
 
@@ -87,6 +88,25 @@ async fn run_inner(ctx: Context, agent: i64, assign: Assign) {
     }
 }
 
+/// `pose` when it is one: four rows of four finite numbers.
+fn pose_of(args: &Map<String, Value>) -> Result<Option<Matrix>, String> {
+    match args.get("pose") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => serde_json::from_value::<Matrix>(value.clone())
+            .ok()
+            .filter(|rows| {
+                rows.len() == 4
+                    && rows
+                        .iter()
+                        .all(|row| row.len() == 4 && row.iter().all(|v| v.is_finite()))
+            })
+            .map(Some)
+            .ok_or_else(|| {
+                "A pose is 4 rows of 4 finite numbers, row-major, in meters with Y up.".into()
+            }),
+    }
+}
+
 async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(), String> {
     let db = |e: sqlx::Error| format!("The place could not be kept: {e}");
     let organization: i64 =
@@ -95,62 +115,86 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
             .fetch_one(&ctx.db)
             .await
             .map_err(db)?;
-    // A thing sits only in a slot of an agent or of another thing; a room holds only frames,
-    // placed by a person (savePlacement).
-    let carrier: i64 = args
-        .get("on")
-        .and_then(|value| {
-            value
-                .as_str()
-                .and_then(|s| s.parse().ok())
-                .or_else(|| value.as_i64())
-        })
-        .ok_or("`on` is the agent or thing whose slot it is in.")?;
-    let name = text(args, "slot").ok_or("`slot` is the slot of `on` it is in.")?;
-    if carrier == agent {
-        return Err("A thing cannot sit on itself.".into());
-    }
-    let mut at = carrier;
-    for _ in 0..MAX_DEPTH {
-        let next: Option<Option<i64>> =
-            sqlx::query_scalar("SELECT on_id FROM facade_placement WHERE agent_id = $1 LIMIT 1")
+    let pose = pose_of(args)?;
+    let carrier: Option<i64> = args.get("on").and_then(|value| {
+        value
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .or_else(|| value.as_i64())
+    });
+    // In a slot of an agent or of another thing (its pose from the slot's origin, the origin
+    // itself when none is given); or standing in a room itself, at a pose: a bench, a frame,
+    // what a person put down there (the room's stage records it so).
+    let (space, slot_id, on, pose): (i64, Option<i64>, Option<i64>, Matrix) = match carrier {
+        Some(carrier) => {
+            let name = text(args, "slot").ok_or("`slot` is the slot of `on` it is in.")?;
+            if carrier == agent {
+                return Err("A thing cannot sit on itself.".into());
+            }
+            let mut at = carrier;
+            for _ in 0..MAX_DEPTH {
+                let next: Option<Option<i64>> = sqlx::query_scalar(
+                    "SELECT on_id FROM facade_placement WHERE agent_id = $1 LIMIT 1",
+                )
                 .bind(at)
                 .fetch_optional(&ctx.db)
                 .await
                 .map_err(db)?;
-        match next.flatten() {
-            Some(n) if n == agent => {
-                return Err("That would put the thing on itself, through what it carries.".into())
+                match next.flatten() {
+                    Some(n) if n == agent => {
+                        return Err(
+                            "That would put the thing on itself, through what it carries.".into(),
+                        )
+                    }
+                    Some(n) => at = n,
+                    None => break,
+                }
             }
-            Some(n) => at = n,
-            None => break,
-        }
-    }
-    // The room: the carrier's.
-    let space: i64 = sqlx::query_scalar(
-        "SELECT p.space_id FROM facade_placement p JOIN facade_agent a ON a.id = p.agent_id
-          WHERE p.agent_id = $1 AND a.organization_id = $2
-          ORDER BY p.updated_at DESC LIMIT 1",
-    )
-    .bind(carrier)
-    .bind(organization)
-    .fetch_optional(&ctx.db)
-    .await
-    .map_err(db)?
-    .ok_or(format!(
-        "Agent {carrier} is in no room yet: place it first."
-    ))?;
-    let slot_id: i64 =
-        sqlx::query_scalar("SELECT id FROM facade_slot WHERE agent_id = $1 AND name = $2")
+            // The room: the carrier's.
+            let space: i64 = sqlx::query_scalar(
+                "SELECT p.space_id FROM facade_placement p JOIN facade_agent a ON a.id = p.agent_id
+                  WHERE p.agent_id = $1 AND a.organization_id = $2
+                  ORDER BY p.updated_at DESC LIMIT 1",
+            )
             .bind(carrier)
-            .bind(&name)
+            .bind(organization)
             .fetch_optional(&ctx.db)
             .await
             .map_err(db)?
-            .ok_or(format!("Agent {carrier} has no slot {name:?}."))?;
-    // Its pose is the slot's origin.
-    let pose = identity();
-    let on = Some(carrier);
+            .ok_or(format!(
+                "Agent {carrier} is in no room yet: place it first."
+            ))?;
+            let slot_id: i64 =
+                sqlx::query_scalar("SELECT id FROM facade_slot WHERE agent_id = $1 AND name = $2")
+                    .bind(carrier)
+                    .bind(&name)
+                    .fetch_optional(&ctx.db)
+                    .await
+                    .map_err(db)?
+                    .ok_or(format!("Agent {carrier} has no slot {name:?}."))?;
+            (
+                space,
+                Some(slot_id),
+                Some(carrier),
+                pose.unwrap_or_else(identity),
+            )
+        }
+        None => {
+            let room = text(args, "room")
+                .ok_or("Say where it is: `on` and `slot`, or a `room` and a `pose`.")?;
+            let pose = pose.ok_or("Standing in a room itself, it needs a `pose` there.")?;
+            let space: i64 = sqlx::query_scalar(
+                "SELECT id FROM facade_space WHERE organization_id = $1 AND reference = $2",
+            )
+            .bind(organization)
+            .bind(&room)
+            .fetch_optional(&ctx.db)
+            .await
+            .map_err(db)?
+            .ok_or(format!("There is no room {room:?}."))?;
+            (space, None, None, pose)
+        }
+    };
 
     let mut tx = ctx.db.begin().await.map_err(db)?;
     sqlx::query("DELETE FROM facade_placement WHERE agent_id = $1 AND space_id <> $2")

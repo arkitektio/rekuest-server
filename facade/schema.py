@@ -264,7 +264,7 @@ class Query:
     )
     calendar = field(
         resolver=queries.calendar,
-        description="The lab calendar: planned work that overlaps [start, end), earliest first. Root tasks scheduled for a time (notBefore) or booking something; runs started at once, booking nothing, are left out. Narrowed to agents, to kinds of agent (people HUMAN, apps WEBSOCKET, server agents WEBHOOK), or to tasks booking one thing (identifier, object). At most 62 days.",
+        description="The lab calendar: planned work that overlaps [start, end), earliest first. Root tasks scheduled for a time (notBefore) or booking something; runs started at once, booking nothing, are left out. Narrowed to agents, to kinds of agent (people HUMAN, apps WEBSOCKET, server agents WEBHOOK), to tasks booking one thing (identifier, object), or to tasks that involve every one of `involving` (agents: a task runs on it, books it, names it in an arg, or depends on it). At most 62 days.",
     )
     inbox_count = field(
         resolver=queries.inbox_count,
@@ -1211,6 +1211,12 @@ class Mutation:
 
     # Space
 
+    create_space = mutation(
+        scope="rekuest_write",
+        roles=[COORDINATOR],
+        resolver=mutations.create_space,
+        description="Make a room: a name, and the reference a blok's `room` finds it by (made from the name when left out). Empty until something is placed in it. Coordinators only.",
+    )
     save_placement = mutation(
         scope="rekuest_write",
         resolver=mutations.save_placement,

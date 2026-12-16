@@ -137,6 +137,8 @@ from .task import (
     TaskTriggerInputModel,
 )
 from .threed import (
+    CreateSpaceInput,
+    CreateSpaceInputModel,
     ResetPlacementInput,
     ResetPlacementInputModel,
     SavePlacementInput,
@@ -175,6 +177,8 @@ from .wiregram import (
 __all__ = [
     "SavePlacementInput",
     "SavePlacementInputModel",
+    "CreateSpaceInput",
+    "CreateSpaceInputModel",
     "ResetPlacementInput",
     "ResetPlacementInputModel",
     "CreateTriggerInput",
