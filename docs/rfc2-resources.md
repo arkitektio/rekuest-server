@@ -80,14 +80,14 @@ wherever that is.
 
 - **Geometry.** Y up (glTF, three.js), meters on the wire. A placed thing's origin is its base
   centre. Code writes lengths with units (`"127.76 mm"`, pint or kanne quantities), never bare
-  numbers. Agents' scene bloks are authored base-centred; a model's footprint is read from its
-  bounds.
-- **Slots.** A place for one occupant, owned by an agent, a thing or a room: a name, where it is,
+  numbers. An agent is placeable by its footprint (`app.footprint(...)`) or default scene blok,
+  authored base-centred; a thing by its model or footprint. Slots need it.
+- **Slots.** A place for one occupant, owned by an agent or a thing, never a room: a name, where it is,
   and a fit: `Within(extent)` takes what fits in its box (centred on
   its origin, rising from it), `Seat(extent, tolerance)` what seats in it (width and depth
   within the tolerance, no taller). Agents that run code declare theirs with their app
-  (`app.slot("in", pose=Pose(...), fit=...)`); things get theirs at `createThing`; rooms have
-  bench positions (`createSlot(room=...)`). Standards (SBS) are fits in plugins
+  (`app.slot("in", pose=Pose(...), fit=...)`), things theirs from their design at `createThing`:
+  a bench is a thing. Standards (SBS) are fits in plugins
   (`arkitekt-labware`), never in the spec.
 - **Where a slot is: a pose, an anchor, or both.**
   - `pose` is a contract: fixed in its owner's frame, never moved by its owner. Only a slot with
@@ -101,12 +101,11 @@ wherever that is.
     `depart` checks them with the route; unmet holds the move ("fake-openuc: stage.position must
     be load"). Holding them through the move is a lock (Part 7).
   - Occupancy is not position: a thing stays in its slot wherever the slot is.
-- **Things live in slots.** On an agent without one, or at a free pose in a room, is the
-  exception. A thing's room pose is its owner's placement composed with the slot's: moving the
-  owner moves what sits in it.
-- **Fit is geometry, never names.** A thing's design has a footprint, read from its GLB (none:
-  unchecked). Not fitting or more than one occupant is flagged (`misfit`, `crowded`), never
-  refused; a slot param's picker offers only slots the bound thing fits.
+- **Things live in slots** of agents or things (`place(on, slot)`); a room holds only frames a
+  person placed. A thing's room pose is its owner's placement composed with the slot's: moving
+  the owner moves what sits in it.
+- **Fit is geometry, never names.** A thing's footprint (none: unchecked). Not fitting or more
+  than one occupant is flagged (`misfit`, `crowded`), never refused.
 - **Anonymous occupancy.** Interchangeable items (a tip box, wash buffer) are a label filling a
   slot (`fill`, `empty`), not things. One occupant per slot, no counts. If a workflow binds it
   or samples sit in it, it is a thing.
@@ -143,20 +142,24 @@ class Microscope(Protocol):
 class Arm(Protocol):
     def move_sample(self, thing: Thing, route: Trajectory) -> None: ...
 
-@thing(label="holder", model="holder")  # footprint read from the registered GLB
+@thing(label="holder", source=Vendor("Thorlabs", "SBS-H1"), footprint=SBS_PLATE)
 class Holder(Thing):
     """SBS holder for four slides"""
+
+@thing(label="bench", reference="bench_reference")  # a scene blok: <Printable file=...> parts
+class Bench(Thing):
+    holder: Annotated[Slot, Pose(y="90 cm"), sbs_seat()]   # its frame; demanded at binding
 
 @app.workflow
 def image(
     opentrons: Opentrons,
     microscope: Microscope,
     arm: Arm,
-    bench: Slot,                                            # picked: a slot the holder fits
-    holder: Annotated[Holder, At("bench")],
-    to_deck: Annotated[Trajectory, Route("arm", "bench", "opentrons.sample")],
+    bench: Bench,
+    holder: Annotated[Holder, At("bench.holder")],
+    to_deck: Annotated[Trajectory, Route("arm", "bench.holder", "opentrons.sample")],
     to_stage: Annotated[Trajectory, Route("arm", "opentrons.sample", "microscope.stage")],
-    back: Annotated[Trajectory, Route("arm", "microscope.stage", "bench")],
+    back: Annotated[Trajectory, Route("arm", "microscope.stage", "bench.holder")],
 ) -> None:
     with to_deck.moving(holder):
         arm.move_sample(holder, to_deck)
@@ -177,20 +180,15 @@ On the liquid handler's own app, its action asks for its own slots:
 def run_protocol(protocol: str) -> None: ...
 ```
 
-- **A thing is a design, not a type.** Shown to whoever binds it, never matched. `model` names a
-  registered GLB (sent as its `sha256:` ref), `source` is `Print(...)` or `Vendor(...)`. Bound by
-  name at assign and booked with the rest; without one, "create from this design" makes one that
-  remembers it (`made_from`). `declare_thing(...)` is the same without a class.
-- **Slots in protocols.** A `Slot` attribute demands a slot of that name on the bound agent, at
-  least that big; `Slots` a family. Checked at binding with the rest of the protocol; a person
-  never binds one.
-- **Slot parameters.** A workflow's `Slot` parameter is a slot it needs somewhere, never a room
-  it names: whoever assigns it picks one of their slots (a room's or an agent's) that fits,
-  always by hand. Refused unpicked, so such a workflow is never another's dependency.
-- **Places** are `'<dependency>.<slot>'`, a slot parameter (`'bench'`), or `'self.<slot>'`: a
-  plain action names only its own. **`At`** says where a thing must be, `place_requires=
+- **A thing design is what must hold**, not how it looks (the real one's look is its own): its
+  slots, demanded at binding; its footprint; `Vendor(...)`; a `reference` scene blok of the app,
+  one way to make it, its parts `<Printable file=...>` (CAD assets). Bound by name at assign;
+  without one, createThing (`madeFrom`, its slots) makes one. `declare_thing(...)` without a class.
+- **Slots in protocols and things.** A `Slot` attribute demands a slot of that name, at least
+  that big; `Slots` a family. A thing's carries its pose in the thing's frame. Checked at binding.
+- **Places** are `'<dependency>.<slot>'` or `'self.<slot>'`: a plain action names only its own. **`At`** says where a thing must be, `place_requires=
   [filled(...)]` what must fill a slot. Unmet holds the task with what to do ("Put holder 3 in
-  helsinki.bench.", "Fill ot2.tips with tips."), with any `mustConfirm` person who has not accepted. It
+  bench 1.holder.", "Fill ot2.tips with tips."), with any `mustConfirm` person who has not accepted. It
   runs once nothing is missing, or when its caller approves it anyway.
 - **Routes are promises, bound late.** A `Route` parameter is never a form field. At assign it is
   a forecast only: "arm is not taught microscope.stage → opentrons.sample: this run will hold
@@ -308,15 +306,14 @@ Neither a booking nor an attendee ends a task.
 
 - Booking things and requesting people: any member. Booking people as accepted, or planning work
   on someone else's agent: `rekuest_coordinator`.
-- Things, profiles, hours, blocks, room slots: `rekuest_coordinator`. An agent's slots come
+- Things, profiles, hours, blocks, rooms: `rekuest_coordinator`. An agent's slots come
   with its app.
 
 ## Versioning
 
 Additive: `THING`, profiles, `place`, thing dependencies, booking answers, slots, occupancy,
-`At`, `filled`, routes, slot parameters; the room's `Spot` became its slot (none were made).
-Phase 7's `@requires(...)`, `room:` places and reporting moves with `place` from workflows are
-replaced by `At`, `place_requires`, slot parameters and `route.moving` before release. Breaking: removing
+`At`, `filled`, routes. Removed before any release used them: room slots, slot parameters, a
+design's `model`/`print`, Phase 7's `@requires(...)` and `room:` places. Breaking: removing
 mikro's `SetupHours`/`SetupBlock` and `category`, and the booking's own pair once nothing books by
 pair. When, and whether as majors, is the maintainer's decision.
 
@@ -325,13 +322,11 @@ pair. When, and whether as majors, is the maintainer's decision.
 - Does an organizer see why an attendee declined, or only that they did?
 - Which calendar connector first (ICS is simplest)?
 - Set-up/tear-down time around a booking (20 min between confocal users)?
-- Who may make a room's slots: whoever edits the room, or coordinators only?
 - Teaching per route (n² for n slots) or per slot, routes composed from two (n)?
 - A person's implementation of a mover's action: declared per lab, or one generic human move?
 - Containment: does `At(holder, "opentrons.sample")` hold when the holder sits in an adapter in
   that slot?
 - Out of scope, as the robot's or mikro's state: volumes, counts of consumables, wells.
-- Areas that hold many (a bench, a fridge shelf): rooms or zones with capacity, not slots.
 - Partial capacity (2 of an incubator's 6 places) for one task?
 
 ## Phases
@@ -347,10 +342,10 @@ pair. When, and whether as majors, is the maintainer's decision.
    the connector.
 6. mikro: protocol thing slots, `Setup.thing`, the migration job, hours and blocks moved. Slots
    and `Setup.thing` **built**; the job and the move are not.
-7. Slots with extents on agents, things and rooms (`app.slot`, `Spot` becomes a room's slot),
+7. Slots with extents on agents and things (`app.slot`, thing designs),
    `place(on, slot)`, footprints and fit, anonymous occupancy (`fill`, `empty`), `at` and
    `filled` with their holds. **Built** (uncommitted).
-8. Slots in protocols and families, slot parameters, `At` on parameters, `place_requires`,
+8. Slots in protocols and families, `At` on parameters, `place_requires`,
    taught routes and their staleness, `Route`/`MultiRoute` bound late through `moving`, the
    forecast, taking over a held move. **Built** (uncommitted) but taking over.
 9. Part 7, as workflows need it.
