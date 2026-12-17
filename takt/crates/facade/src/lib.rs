@@ -22,6 +22,7 @@ pub mod descriptors;
 pub mod embeddings;
 pub mod fit;
 pub mod guards;
+pub mod halfway;
 pub mod higher_order;
 pub mod holds;
 pub mod hooks;

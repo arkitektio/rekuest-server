@@ -1536,11 +1536,11 @@ pub async fn stopped(ctx: &Context, task: i64) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-/// Free what tasks that are over still have, once nothing runs under it any more.
+/// Free what tasks that are over still have (or a move that failed halfway: [`crate::halfway`]), once nothing runs under it any more.
 pub async fn settle(ctx: &Context) -> Result<usize, sqlx::Error> {
     let over: Vec<i64> = sqlx::query_scalar(
         "SELECT DISTINCT r.task_id FROM facade_lockrequest r JOIN facade_task t ON t.id = r.task_id
-          WHERE t.is_done",
+          WHERE t.is_done OR (t.latest_event_kind = 'HELD' AND t.dispatch_attempts = 0)",
     )
     .fetch_all(&ctx.db)
     .await?;

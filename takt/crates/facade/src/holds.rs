@@ -304,7 +304,7 @@ async fn record_allowed_child(
 }
 
 /// Who is told about a held child besides itself: its parent, and its root when that is another.
-fn watchers(parent: i64, root: i64) -> Vec<i64> {
+pub(crate) fn watchers(parent: i64, root: i64) -> Vec<i64> {
     if root == parent {
         vec![parent]
     } else {
@@ -511,6 +511,11 @@ pub async fn decide_remembering(
             "Only the user this run is for may decide what it holds.".into(),
         ));
     }
+    if row.held_kind.as_deref() == Some(crate::halfway::KIND) {
+        return Err(BackendError::Refused(
+            "Its move failed halfway: say where the thing is now (`settleMove`).".into(),
+        ));
+    }
     let asking_client = match row.held_kind.as_deref() {
         Some("self") => Some(row.agent_client),
         // A task trigger held it: no client asked, its caller decides from anywhere.
@@ -598,10 +603,11 @@ pub async fn decide_remembering(
 /// decision, a rule answers the calls that were already asking too.
 async fn release_allowed(ctx: &Context, root: i64) -> BackendResult<()> {
     let waiting: Vec<(i64, i64, i64)> = sqlx::query_as(
-        "SELECT id, action_id, parent_id FROM facade_task
+        "SELECT id, action_id, parent_id FROM facade_task t
           WHERE root_id = $1 AND latest_event_kind = 'HELD' AND is_done = false
             AND dispatch_attempts = 0 AND picked_up_at IS NULL
             AND parent_id IS NOT NULL AND is_higher_order_child = false
+            AND NOT EXISTS (SELECT 1 FROM facade_taskevent e WHERE e.task_id = t.id AND e.kind = 'STARTED')
           ORDER BY id",
     )
     .bind(root)
@@ -681,7 +687,7 @@ async fn decide_self(
 /// wrapper (which is never sent anywhere), the lower child that runs it.
 async fn runner_of(conn: &mut PgConnection, task: i64) -> Result<i64, sqlx::Error> {
     let lower: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM facade_task WHERE parent_id = $1 AND is_higher_order_child ORDER BY id LIMIT 1",
+        "SELECT id FROM facade_task WHERE parent_id = $1 AND is_higher_order_child AND NOT is_done ORDER BY id LIMIT 1",
     )
     .bind(task)
     .fetch_optional(conn)
@@ -931,9 +937,8 @@ pub async fn settle_held_children(ctx: &Context, parent: i64) -> Result<(), sqlx
                 &mut *tx,
                 task,
                 "CANCELLED",
-                &NewEvent::default().with_message(Some(
-                    "Its parent ended while it was held — never dispatched.".into(),
-                )),
+                &NewEvent::default()
+                    .with_message(Some("Its parent ended while it was held.".into())),
             )
             .await?,
         );

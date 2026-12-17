@@ -34,6 +34,7 @@
 //! | `task/reassign` | `{"principal", "task", "agent"?, "implementation"?}` (likewise, to another agent, checked as an assign) | `{"task"}` |
 //! | `lock/break` | `{"principal", "lock", "confirmed"?}` (stop the task that has a lock, so it goes; `confirmed`: nothing moves any more; see `facade::locks`) | `{"task"}` |
 //! | `task/take-over` | `{"principal", "task", "rest"?}` (a person does a held move themselves, or the dependency for the rest of the run; see `facade::takeover`) | `{"task"}` |
+//! | `task/settle-move` | `{"principal", "task", "outcome"}` (where the thing of a move that failed halfway is: `THERE`, `AGAIN`, `GIVE_UP`; see `facade::halfway`) | `{"task"}` |
 //! | `bounce`, `unblock` | `{"principal", "agent"}` | `{"agent"}` |
 //! | `kick`, `block` | `{"principal", "agent", "reason"?}` (the reason goes to the agent in its Kick frame) | `{"agent"}` |
 //! | `human/report` | `{"principal", "task", "report": {"kind": "START"} or {"kind": "COMPLETE", "returns"} or {"kind": "DECLINE", "reason"?}}` (a person on a task in their inbox; see `facade::human`) | `{"task"}` |
@@ -101,6 +102,7 @@ pub fn routes() -> Router<Shared> {
         .route("/internal/task/reschedule", post(reschedule))
         .route("/internal/task/reassign", post(reassign))
         .route("/internal/task/take-over", post(take_over))
+        .route("/internal/task/settle-move", post(settle_move))
         .route("/internal/lock/break", post(break_lock))
         .route("/internal/human/report", post(human_report))
         .route("/internal/human/token", post(human_token))
@@ -511,6 +513,21 @@ internal!(take_over, TakeOverRequest, |state, request| {
     let task =
         facade::takeover::take_over(&state.facade, &principal, request.task.get()?, request.rest)
             .await?;
+    Ok(Json(json!({"task": task.to_string()})))
+});
+
+#[derive(Debug, Deserialize)]
+struct SettleMoveRequest {
+    principal: Principal,
+    task: Id,
+    outcome: String,
+}
+
+internal!(settle_move, SettleMoveRequest, |state, request| {
+    let principal = request.principal.context(&state).await?;
+    let outcome = facade::halfway::Outcome::parse(&request.outcome)?;
+    let task =
+        facade::halfway::settle(&state.facade, &principal, request.task.get()?, outcome).await?;
     Ok(Json(json!({"task": task.to_string()})))
 });
 

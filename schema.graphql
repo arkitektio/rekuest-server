@@ -5604,6 +5604,15 @@ type Module {
   widgetDefaults: [WidgetDefault!]!
 }
 
+"""
+Where the thing of a move that failed halfway is now, and so how the move goes on. THERE: you put it in the target, the move is done and the run goes on. AGAIN: you put it back where it came from, its robot tries once more. GIVE_UP: neither, the move fails as its robot reported it.
+"""
+enum MoveOutcome {
+  THERE
+  AGAIN
+  GIVE_UP
+}
+
 """Root mutation type for executing write operations on the API."""
 type Mutation {
   """
@@ -5718,6 +5727,11 @@ type Mutation {
   Do a held move of your run yourself instead of the robot it waits for: it goes to your inbox, and the workflow carries on when you complete it. With `restOfRun`, you are that dependency until the run ends. Refused as `doItMyself` is.
   """
   takeOver(input: TakeOverInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Say where the thing of a move that failed halfway is now (a HELD event of kind `move`): in the target, back where it came from (its robot tries again), or neither (the move fails). For the user whose run it is, and coordinators.
+  """
+  settleMove(input: SettleMoveInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
   """
   Stop the task that has a lock it asked for (of a thing, a slot, an agent), so that the lock goes once it ended. Where its agent never said that it stopped, only with `confirmed`. For the user whose run it is, and coordinators. Returns the task.
@@ -8046,6 +8060,12 @@ input SetRangeInput {
   affineMatrix: [[Float!]!] = null
 }
 
+"""Say how a move that failed halfway goes on."""
+input SettleMoveInput {
+  task: ID!
+  outcome: MoveOutcome!
+}
+
 """Put what a workflow created in a collaboration, as it is now"""
 input ShareWorkflowInput {
   """The collaboration's key (lok's)"""
@@ -9394,7 +9414,7 @@ type Task @identified(by: "@rekuest/task") {
   waitingFor: [AwaitedLock!]!
 
   """
-  What is in its way while it runs, and what to do about it ('Clear scope.stage: holder 2 is in it.'): it goes on by itself once that is seen to.
+  What is in its way, or in that of a task under it, and what to do about it ('Clear scope.stage: holder 2 is in it.'): it goes on by itself once that is seen to.
   """
   waitsUntil: String
 

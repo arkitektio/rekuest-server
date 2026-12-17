@@ -2839,6 +2839,24 @@ pub async fn request_control(
         }
     }
 
+    // A move done once more is its repeat's to wind down: that ends for it.
+    let repeats: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT p.id, t.id FROM facade_task t JOIN facade_task p ON p.id = t.parent_id
+          WHERE p.id = ANY($1) AND t.is_higher_order_child AND NOT t.is_done
+            AND t.implementation_id = p.implementation_id",
+    )
+    .bind(targets.iter().map(|(id, _)| *id).collect::<Vec<_>>())
+    .fetch_all(&ctx.db)
+    .await?;
+    for (of, repeat) in repeats {
+        let named = targets.iter().any(|(id, _)| *id == repeat);
+        targets.retain(|(id, _)| *id != of || !named);
+        // The same agent runs both.
+        for target in targets.iter_mut().filter(|(id, _)| *id == of) {
+            target.0 = repeat;
+        }
+    }
+
     let interrupt_at = control_deadline(ctx, control);
     for (target, agent) in targets {
         control_target(ctx, target, agent, control, caller, interrupt_at).await?;

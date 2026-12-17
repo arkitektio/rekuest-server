@@ -156,6 +156,28 @@ fn only(ports: &Ports, args: &Map<String, Value>) -> Option<(i64, String)> {
     }
 }
 
+/// The one thing a bound carry moves, and between which slots.
+pub struct Way {
+    pub thing: i64,
+    /// The argument that is its route.
+    pub route: String,
+    pub source: i64,
+    pub target: i64,
+}
+
+/// What a carry with these `args` moves where, once its route is bound; `action`: its ports.
+pub fn way(action: &Value, args: &Value) -> Option<Way> {
+    let args = args.as_object()?;
+    let (thing, route) = only(&ports(action)?, args)?;
+    let id = |key: &str| part(args, &route, key)?.parse::<i64>().ok();
+    Some(Way {
+        thing,
+        source: id("source")?,
+        target: id("target")?,
+        route,
+    })
+}
+
 /// The routes `args` name, for `agent` to go along now. The agent called is the mover, whoever
 /// the workflow planned: a person who took the move over carries by hand.
 ///
@@ -308,21 +330,7 @@ pub async fn follow(
     if !done {
         return Ok(());
     }
-    let carried: Vec<(i64, Option<i64>, bool)> = sqlx::query_as(
-        "SELECT p.agent_id, p.moving_to_id, a.kind = 'HUMAN' FROM facade_placement p
-           JOIN facade_task t ON t.id = p.state_task_id JOIN facade_agent a ON a.id = t.agent_id
-          WHERE t.id = $1
-            AND (p.state = 'MOVING'
-              OR ($2 AND p.state = 'PLACED' AND p.on_id = t.agent_id
-                  AND EXISTS (SELECT 1 FROM facade_lock l
-                               WHERE l.agent_id = p.agent_id AND l.key = $3 AND l.hold_by_id = t.id)))",
-    )
-    .bind(task)
-    .bind(kind != "COMPLETED")
-    .bind(locks::MOVING)
-    .fetch_all(&mut *conn)
-    .await?;
-    for (thing, target, person) in carried {
+    for (thing, target, person) in left(conn, task, kind != "COMPLETED").await? {
         if let (true, true, Some(target)) = (person, kind == "COMPLETED", target) {
             match put_in_slot(conn, thing, target, Some(task)).await? {
                 Ok(()) => continue,
@@ -336,6 +344,29 @@ pub async fn follow(
     Ok(())
 }
 
+/// What `task` was moving and never said where it left, with where it goes and whether a person
+/// moves it; `failed`: also what is still in its own hand.
+pub async fn left(
+    conn: &mut PgConnection,
+    task: i64,
+    failed: bool,
+) -> Result<Vec<(i64, Option<i64>, bool)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT p.agent_id, p.moving_to_id, a.kind = 'HUMAN' FROM facade_placement p
+           JOIN facade_task t ON t.id = p.state_task_id JOIN facade_agent a ON a.id = t.agent_id
+          WHERE t.id = $1
+            AND (p.state = 'MOVING'
+              OR ($2 AND p.state = 'PLACED' AND p.on_id = t.agent_id
+                  AND EXISTS (SELECT 1 FROM facade_lock l
+                               WHERE l.agent_id = p.agent_id AND l.key = $3 AND l.hold_by_id = t.id)))",
+    )
+    .bind(task)
+    .bind(failed)
+    .bind(locks::MOVING)
+    .fetch_all(conn)
+    .await
+}
+
 /// A person started their move: the thing sets off, theirs alone to move until they are done.
 async fn by_hand(conn: &mut PgConnection, task: i64) -> Result<(), sqlx::Error> {
     let row: Option<(Value, Value)> = sqlx::query_as(
@@ -347,14 +378,13 @@ async fn by_hand(conn: &mut PgConnection, task: i64) -> Result<(), sqlx::Error> 
     .bind(task)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((Value::Object(args), action)) = row else {
-        return Ok(());
-    };
-    let Some((thing, route)) = ports(&action).and_then(|ports| only(&ports, &args)) else {
-        return Ok(());
-    };
-    let id = |key: &str| part(&args, &route, key).and_then(|v| v.parse::<i64>().ok());
-    let (Some(source), Some(target)) = (id("source"), id("target")) else {
+    let Some(Way {
+        thing,
+        source,
+        target,
+        ..
+    }) = row.and_then(|(args, action)| way(&action, &args))
+    else {
         return Ok(());
     };
     let slots: Vec<(i64, String)> =

@@ -5,7 +5,7 @@ from typing import cast
 import strawberry
 from kante.types import Info
 
-from facade import humans, locks, scalars, types
+from facade import enums, humans, locks, scalars, types
 from facade.caller_context import CallerContext
 from facade.json_types import JSONObject
 
@@ -62,6 +62,21 @@ def take_over(info: Info, input: TakeOverInput) -> types.Task:
         "types.Task",
         humans.take_over(
             CallerContext.from_info(info), str(input.task), input.rest_of_run
+        ),
+    )
+
+
+@strawberry.input(description="Say how a move that failed halfway goes on.")
+class SettleMoveInput:
+    task: strawberry.ID
+    outcome: enums.MoveOutcome
+
+
+def settle_move(info: Info, input: SettleMoveInput) -> types.Task:
+    return cast(
+        "types.Task",
+        humans.settle_move(
+            CallerContext.from_info(info), str(input.task), input.outcome
         ),
     )
 

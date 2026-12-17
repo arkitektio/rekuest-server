@@ -217,3 +217,12 @@ class HoldRemember(str, Enum):
     RUN = "RUN"
     ASKER = "ASKER"
     ALWAYS = "ALWAYS"
+
+
+@strawberry.enum(
+    description="Where the thing of a move that failed halfway is now, and so how the move goes on. THERE: you put it in the target, the move is done and the run goes on. AGAIN: you put it back where it came from, its robot tries once more. GIVE_UP: neither, the move fails as its robot reported it."
+)
+class MoveOutcome(str, Enum):
+    THERE = "THERE"
+    AGAIN = "AGAIN"
+    GIVE_UP = "GIVE_UP"

@@ -142,6 +142,14 @@ class TakeOverRequest(Request):
     rest: bool = False
 
 
+class SettleMoveRequest(Request):
+    """Where the thing of a move that failed halfway is now: THERE, AGAIN or GIVE_UP."""
+
+    principal: Principal
+    task: str
+    outcome: str
+
+
 class BreakLockRequest(Request):
     """Stop the task that has a lock; ``confirmed``: the person sees that nothing moves."""
 
@@ -505,6 +513,7 @@ DECIDE = Route("decide", TaskAnswer, DecideRequest)
 RESCHEDULE = Route("task/reschedule", TaskAnswer, RescheduleRequest)
 REASSIGN = Route("task/reassign", TaskAnswer, ReassignRequest)
 TAKE_OVER = Route("task/take-over", TaskAnswer, TakeOverRequest)
+SETTLE_MOVE = Route("task/settle-move", TaskAnswer, SettleMoveRequest)
 BREAK_LOCK = Route("lock/break", TaskAnswer, BreakLockRequest)
 INQUIRE = Route("inquire", InquireAnswer, InquireRequest)
 BOUNCE = Route("bounce", AgentAnswer, AgentRequest)

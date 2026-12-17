@@ -29,6 +29,7 @@ from .human import (
     forget_by_hand,
     human_task_token,
     start_human_task,
+    settle_move,
     take_over,
 )
 from .implementation import create_higher_order_implementation, delete_implementation
@@ -96,6 +97,7 @@ __all__ = [
     "decline_human_task",
     "do_it_myself",
     "break_lock",
+    "settle_move",
     "take_over",
     "ensure_human_agent",
     "forget_by_hand",

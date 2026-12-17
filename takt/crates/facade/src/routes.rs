@@ -141,13 +141,23 @@ pub async fn bind_in(
         Ok(found) => found,
         Err(unmet) => return Ok(Err(unmet)),
     };
+    bind_between(db, mover_id, source, target).await
+}
+
+/// The route of `mover_id` between two slots, to be used now.
+pub async fn bind_between(
+    db: &PgPool,
+    mover_id: i64,
+    source: Found,
+    target: Found,
+) -> Result<Result<Bound, Unmet>, sqlx::Error> {
     let mover_row: Option<(String, String)> =
         sqlx::query_as("SELECT name, kind FROM facade_agent WHERE id = $1")
             .bind(mover_id)
             .fetch_optional(db)
             .await?;
     let Some((mover_name, kind)) = mover_row else {
-        return Ok(Err(format!("The mover {mover:?} is gone.")));
+        return Ok(Err("The mover is gone.".into()));
     };
     let route = format!("{} → {}", source.name, target.name);
     // A person carries along any route, untaught.

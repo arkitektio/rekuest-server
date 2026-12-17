@@ -67,6 +67,14 @@ pub async fn agent_task_in(
         );
         return Ok(None);
     };
+    if crate::halfway::nobodys(&row) {
+        tracing::debug!(
+            agent,
+            task,
+            "no agent has this task now; dropping its report"
+        );
+        return Ok(None);
+    }
     if row.picked_up_at.is_none() && !row.is_done {
         let now = Utc::now();
         sqlx::query(
@@ -226,6 +234,11 @@ async fn finalize_from_agent(
         if !override_server_outcome(ctx, row.id, kind, &event).await? {
             return Ok(());
         }
+    } else if matches!(kind, "FAILED" | "CRITICAL")
+        && !row.is_higher_order_child
+        && crate::halfway::ask(ctx, row.id, kind, event.clone(), None).await?
+    {
+        return Ok(()); // a person says how it goes on
     } else if !transitions::claim(
         ctx,
         row.id,

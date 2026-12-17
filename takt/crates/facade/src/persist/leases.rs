@@ -109,11 +109,13 @@ async fn claim_lease(
 
 /// Open work the agent may hold: not done, not an undelivered `QUEUED` task or a child still
 /// `HELD` for a decision (no agent has either), not a virtual higher-order wrapper
+/// nor a move its repeat runs for ([`crate::halfway`])
 /// (`_in_flight_q`).
 pub const IN_FLIGHT: &str = "t.is_done = false
     AND NOT (t.latest_event_kind IN ('QUEUED', 'HELD') AND t.picked_up_at IS NULL)
     AND NOT EXISTS (SELECT 1 FROM facade_implementation i
-                     WHERE i.id = t.implementation_id AND i.higher_order_for_id IS NOT NULL)";
+                     WHERE i.id = t.implementation_id AND i.higher_order_for_id IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM facade_task r WHERE r.parent_id = t.id AND r.is_higher_order_child)";
 
 /// Claim the lease for a connecting agent (`on_agent_connected`).
 ///

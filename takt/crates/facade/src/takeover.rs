@@ -164,10 +164,11 @@ pub async fn take_over(
     let mut tx = ctx.db.begin().await?;
     // Waiting still: nobody decided it, and it was never handed to its agent.
     let mut moves: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM facade_task
+        "SELECT id FROM facade_task t
           WHERE (id = $1 OR ($2 AND parent_id = $3 AND dependency = $4 AND dependency_method = $5))
             AND latest_event_kind = 'HELD' AND is_done = false AND dispatch_attempts = 0
-          ORDER BY id FOR UPDATE",
+            AND NOT EXISTS (SELECT 1 FROM facade_taskevent e WHERE e.task_id = t.id AND e.kind = 'STARTED')
+          ORDER BY id FOR UPDATE OF t",
     )
     .bind(task)
     .bind(rest)

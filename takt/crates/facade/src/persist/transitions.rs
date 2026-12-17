@@ -393,7 +393,8 @@ pub fn project_returns(
     })
 }
 
-/// If `child` is the child of a higher-order wrapper, re-emit a mapped event on the wrapper
+/// If `child` is the child of a higher-order wrapper (or a move's repeat, [`crate::halfway`]),
+/// re-emit a mapped event on the wrapper
 /// (`_unfold_to_higher_order`), through the claim like every other transition.
 pub async fn unfold_to_higher_order(
     ctx: &Context,
@@ -416,18 +417,25 @@ pub async fn unfold_to_higher_order(
     if !flagged {
         return Ok(());
     }
-    let parent: Option<(i64, Option<i64>, Option<sqlx::types::Json<Value>>)> = sqlx::query_as(
-        "SELECT p.id, i.higher_order_for_id, i.higher_order_config
+    let parent: Option<(i64, bool, Option<sqlx::types::Json<Value>>)> = sqlx::query_as(
+        "SELECT p.id, p.implementation_id = c.implementation_id, i.higher_order_config
            FROM facade_task c JOIN facade_task p ON p.id = c.parent_id
-           LEFT JOIN facade_implementation i ON i.id = p.implementation_id
-          WHERE c.id = $1",
+           JOIN facade_implementation i ON i.id = p.implementation_id
+          WHERE c.id = $1 AND (i.higher_order_for_id IS NOT NULL OR i.id = c.implementation_id)",
     )
     .bind(child)
     .fetch_optional(&ctx.db)
     .await?;
-    let Some((parent, Some(_), config)) = parent else {
+    let Some((parent, repeat, config)) = parent else {
         return Ok(()); // not a higher-order child
     };
+    // A move done once more may fail halfway once more.
+    if repeat && matches!(kind, "FAILED" | "CRITICAL") {
+        let report = NewEvent::default().with_message(message.map(str::to_owned));
+        if Box::pin(crate::halfway::ask(ctx, parent, kind, report, Some(child))).await? {
+            return Ok(());
+        }
+    }
     let config = config.map(|c| c.0).unwrap_or(Value::Null);
     let mut event = NewEvent {
         delegated_to: Some(child),
@@ -458,16 +466,16 @@ pub async fn unfold_yield_in(
     child: i64,
     returns: &Map<String, Value>,
 ) -> Result<Option<(i64, Option<i64>)>, sqlx::Error> {
-    let parent: Option<(i64, Option<i64>, Option<sqlx::types::Json<Value>>)> = sqlx::query_as(
-        "SELECT p.id, i.higher_order_for_id, i.higher_order_config
+    let parent: Option<(i64, bool, Option<sqlx::types::Json<Value>>)> = sqlx::query_as(
+        "SELECT p.id, p.implementation_id = c.implementation_id, i.higher_order_config
            FROM facade_task c JOIN facade_task p ON p.id = c.parent_id
-           LEFT JOIN facade_implementation i ON i.id = p.implementation_id
-          WHERE c.id = $1",
+           JOIN facade_implementation i ON i.id = p.implementation_id
+          WHERE c.id = $1 AND (i.higher_order_for_id IS NOT NULL OR i.id = c.implementation_id)",
     )
     .bind(child)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((parent, Some(_), config)) = parent else {
+    let Some((parent, _, config)) = parent else {
         return Ok(None); // not a higher-order child
     };
     let config = config.map(|c| c.0).unwrap_or(Value::Null);

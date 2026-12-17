@@ -277,6 +277,19 @@ def take_over(context: CallerContext, task: str, rest: bool) -> models.Task:
     return models.Task.objects.get(pk=answer.task)
 
 
+def settle_move(
+    context: CallerContext, task: str, outcome: enums.MoveOutcome
+) -> models.Task:
+    """The person says where the thing of the move ``task``, which failed halfway, is now."""
+    answer = takt.call(
+        takt_api.SETTLE_MOVE,
+        takt_api.SettleMoveRequest(
+            principal=_principal(context), task=task, outcome=outcome.value
+        ),
+    )
+    return models.Task.objects.get(pk=answer.task)
+
+
 def can_take_over(context: CallerContext, task: models.Task) -> bool:
     """Whether ``task`` is a held move that takt (``takeover.rs``) would let the person do by hand."""
     if task.latest_event_kind != "HELD" or task.parent is None or not task.dependency:

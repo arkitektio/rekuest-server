@@ -36,6 +36,7 @@ from .signal import (
 from .state import JSONPatchOperation
 from .task import (
     HoldRemember,
+    MoveOutcome,
     OnLost,
     SchedulePolicy,
     TaskEventChoices,
@@ -80,6 +81,7 @@ __all__ = [
     "TaskInstructChoices",
     "TaskInstructKind",
     "HoldRemember",
+    "MoveOutcome",
     "TaskStatus",
     "OnLost",
     "SchedulePolicy",

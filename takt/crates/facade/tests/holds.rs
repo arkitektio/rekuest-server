@@ -11,6 +11,7 @@ use facade::backend::{self, AssignInput, AssignOrigin, BackendError, Control};
 use facade::caller_context::CallerContext;
 use facade::consumers::agent_protocol::child_mirrors;
 use facade::consumers::connections::Connections;
+use facade::halfway::Outcome;
 use facade::holds;
 use facade::message_router::route;
 use facade::messages::{AgentFrame, ToAgent};
@@ -1775,7 +1776,25 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     report(second, "FAILED").await;
     assert_eq!(placed(&ctx, holder).await, at("UNSURE", "left"));
     assert_eq!(locked().await, 0);
-    put_back().await;
+    // So a person is asked. Put back, the arm gets it once more, as a task of its own that ends
+    // for the carry: this one fails before it moved anything.
+    let settle = async |task: i64, outcome: Outcome| {
+        assert_eq!(row(&ctx, task).await.latest_event_kind, "HELD");
+        facade::halfway::settle(&ctx, &desk, task, outcome)
+            .await
+            .unwrap();
+    };
+    queued(&ctx, arm).await;
+    settle(second, Outcome::Again).await;
+    assert_eq!(placed(&ctx, holder).await, at("PLACED", "left"));
+    let sent = queued(&ctx, arm).await;
+    let again: i64 = sent[0]["task"].as_str().unwrap().parse().unwrap();
+    assert_ne!(again, second);
+    report(second, "FAILED").await; // sent again: of the past
+    assert_eq!(row(&ctx, second).await.latest_event_kind, "DECIDED");
+    report(again, "STARTED").await;
+    report(again, "FAILED").await;
+    assert_eq!(row(&ctx, second).await.latest_event_kind, "FAILED");
 
     // In two steps, by way of its gripper: the source is free while it carries. It fails with the
     // holder in its gripper, which is where it was last seen.
@@ -1816,6 +1835,9 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     report(two, "FAILED").await;
     assert_eq!(placed(&ctx, holder).await, at("UNSURE", "gripper"));
     assert_eq!(locked().await, 0);
+    settle(two, Outcome::There).await;
+    assert_eq!(placed(&ctx, holder).await, at("PLACED", "right"));
+    assert_eq!(row(&ctx, two).await.latest_event_kind, "COMPLETED");
     put_back().await;
 
     // The run keeps the holder, and two of its carries borrow it, one after the other.

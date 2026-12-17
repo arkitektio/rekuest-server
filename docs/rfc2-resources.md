@@ -426,6 +426,14 @@ UNLOCK
   once a person confirms that nothing moves. So a person who puts the holder back themselves is
   asked "The arm is moving this. Stop it and set the place?"; their place then stands, and a late
   report of the arm's is refused. The user whose run it is may break it, and a coordinator.
+- **A move that failed halfway asks a person.** Its robot reported a failure and left the one thing
+  it moved somewhere on the way: the carry is `HELD` (`kind: "move"`, told on its parent and root
+  too), also under auto-mode, and is no agent's any more; the robot's locks go, the run keeps its
+  own. The run's user or a coordinator answers with `settleMove`: `THERE` (they put it in the
+  target: the carry is completed; only where it returns nothing), `AGAIN` (they put it back in the
+  source: the robot gets the move once more, as a child of the carry that ends for it, along the
+  route as it is taught now) or `GIVE_UP` (it fails as reported). A failure before anything moved,
+  a robot that was lost, and a run that is being stopped end it as ever.
 - **Unsure holds.** A thing whose place is unsure meets no `At` and sets off on no move, nor does one
   that is not in the route's source slot, until a person says where it is.
 - **Who has it is shown**: on the thing, the slot and the agent, and a waiting task says for whom.
@@ -504,9 +512,10 @@ pair. When, and whether as majors, is the maintainer's decision.
     released).
 13. Things' and slots' locks, granted by the server (`REQUEST_LOCKS`); `route.moving(thing)` in the
     robot's action, or `taking` and `putting` by way of its gripper; unsure holds; breaking a
-    lock. **Built** (not released), not yet run with a robot.
+    lock. **Built** (not released), run with the pretend arm, not yet with a robot.
     A run keeping a thing (`holder.moving`), its robots borrowing it. **Built** (not released).
-    The workflow's own move (`depart`, `arrive`, `unsure`) is gone.
+    The workflow's own move (`depart`, `arrive`, `unsure`) is gone. Slots bring locks, what is in
+    the way is waited for, and a move that failed halfway asks a person. **Built** (not released).
 14. Agents' locks for others (`REQUEST_LOCK`), running under a caller's locks, circles. **Built**
     with 13; one carry by a real robot comes before either is released.
 15. Part 7, as workflows need it.
