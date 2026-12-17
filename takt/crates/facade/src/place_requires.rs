@@ -193,21 +193,29 @@ pub async fn unmet(
 
 /// A task's [`Bindings`]: its frozen dependencies and agent.
 pub async fn bindings_of(db: &PgPool, task: i64) -> Result<Option<Bindings>, sqlx::Error> {
-    let row: Option<(Option<Value>, i64)> =
-        sqlx::query_as("SELECT dependencies, agent_id FROM facade_task WHERE id = $1")
+    let row: Option<(Option<Value>, i64, Option<Value>)> =
+        sqlx::query_as("SELECT dependencies, agent_id, taken_over FROM facade_task WHERE id = $1")
             .bind(task)
             .fetch_optional(db)
             .await?;
-    Ok(row.map(|(dependencies, agent)| {
-        Bindings::of(&dependencies.unwrap_or(Value::Null), Some(agent))
+    Ok(row.map(|(dependencies, agent, taken)| {
+        let mut bindings = Bindings::of(&dependencies.unwrap_or(Value::Null), Some(agent));
+        let taken = taken.unwrap_or(Value::Null);
+        for key in taken.as_object().into_iter().flat_map(|t| t.keys()) {
+            if let Some(person) = crate::takeover::agent_for(&taken, key) {
+                bindings.agents.insert(key.clone(), person);
+            }
+        }
+        bindings
     }))
 }
 
 /// [`unmet`] for an existing task: its implementation's requirements over its bindings, and the
-/// route it departs on if it is a thing's `depart` ([`crate::routes`]).
+/// route it departs on if it is a thing's `depart` ([`crate::routes`]) or a [`crate::carry`].
 pub async fn unmet_for_task(db: &PgPool, task: i64) -> Result<Vec<String>, sqlx::Error> {
     let mut found = requirements_unmet(db, task).await?;
     found.extend(crate::routes::unmet_for_task(db, task).await?);
+    found.extend(crate::carry::unmet_for_task(db, task).await?);
     Ok(found)
 }
 

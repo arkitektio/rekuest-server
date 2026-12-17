@@ -756,6 +756,9 @@ type Agent {
   """Blok mappings associated with this agent."""
   agentMappings: [BlokAgentMapping!]!
 
+  """It moves within its frame and reports where its body is."""
+  movable: Boolean!
+
   """Device associated with the agent, via its client (if any)."""
   device: Device
 
@@ -781,6 +784,21 @@ type Agent {
   [x, y, z] in meters: the box it takes in a room, its origin the base centre of its frame (Y up, +Z front). As its app declared it, as it was given (a thing), or a person's. Its default scene blok is drawn fitted into it. Null: it cannot be placed.
   """
   extent: [Float!]
+
+  """
+  What it could reach in theory, as its app declared it: outside is impossible, inside only maybe. Null: unknown.
+  """
+  reach: AgentReach
+
+  """
+  Where its body may go in its frame, as its app declared it. Null: unknown.
+  """
+  range: AgentRange
+
+  """
+  Where its body is in its frame, as it last reported. Null: it never did.
+  """
+  body: Body
 
   """The box its app declared: its extent."""
   footprint: [Float!] @deprecated(reason: "Read extent, which is also a thing's and a person's.")
@@ -1132,13 +1150,45 @@ input AgentProbeInput {
   arguments: [ActionArgumentInput!] = null
 }
 
+"""
+Where a movable agent's body may go within its frame (RFC-2): a box, in meters.
+"""
+type AgentRange {
+  """[x, y, z]: centred on its origin and rising from it."""
+  extent: [Float!]!
+
+  """
+  Where the box's origin is in the agent's frame: a 4x4, row-major, Y up. Null: the frame's origin.
+  """
+  affineMatrix: [[Float!]!]
+}
+
+"""
+What an agent could reach in theory, at its grip point, in meters (RFC-2): a shell (`outer`) or a box (`extent`).
+"""
+type AgentReach {
+  """A shell's radius around its centre."""
+  outer: Float
+
+  """Closer to a shell's centre than this it cannot reach."""
+  inner: Float
+
+  """[x, y, z]: a box, centred on its origin and rising from it."""
+  extent: [Float!]
+
+  """
+  Where the shell's centre or the box's origin is in the agent's frame: a 4x4, row-major, Y up. Null: the frame's origin.
+  """
+  affineMatrix: [[Float!]!]
+}
+
 """A slot an agent's app declares: one place on it to put one thing."""
 input AgentSlotInput {
   """'in', 'out', 'tips'"""
   name: String!
 
   """
-  Where a thing's base centre goes, fixed in the agent's frame (a contract: the agent never moves it): a 4x4 affine matrix, row-major, in meters with Y up. Left out, the agent's origin
+  Where a thing's base centre goes, fixed in the agent's frame (a contract: the agent never moves it): a 4x4 affine matrix, row-major, in meters with Y up. Left out, the agent's origin, or with an `anchor` nowhere fixed
   """
   affineMatrix: [[Float!]!] = null
 
@@ -1151,6 +1201,16 @@ input AgentSlotInput {
   Set: a thing seats in it, its width and depth matching the box's within this many meters, no taller. Null: whatever fits in the box
   """
   seatTolerance: Float = null
+
+  """
+  The `Anchor` of its scene blok it is drawn at. Without a pose as well, no route ends there
+  """
+  anchor: String = null
+
+  """
+  What the agent's own state must hold for a route to end at its pose. Left out: always
+  """
+  reachableWhen: [RouteStateRequirementInput!] = null
 }
 
 """A plain snapshot of a state's current value."""
@@ -2375,6 +2435,30 @@ type BlokSubscription {
   keep: Int
   history: String
   debounce: Int
+}
+
+"""
+Where a movable agent is within its frame (RFC-2), as only the agent itself reports.
+"""
+type Body {
+  id: ID!
+
+  """
+  Its pose in its frame: a 4x4 affine matrix, row-major, in meters with Y up. Null: it never said.
+  """
+  affineMatrix: Args
+
+  """
+  PLACED: it stands there; MOVING: on its way to `movingTo`; UNSURE: a move failed.
+  """
+  state: String!
+
+  """While MOVING: the pose it goes to, if it said."""
+  movingTo: Args
+
+  """The task that moved it last, or is moving it."""
+  task: Task
+  updatedAt: DateTime!
 }
 
 """
@@ -5585,6 +5669,11 @@ type Mutation {
   """
   doItMyself(input: DoItMyselfInput!): Agent! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
+  """
+  Do a held move of your run yourself instead of the robot it waits for: it goes to your inbox, and the workflow carries on when you complete it. With `restOfRun`, you are that dependency until the run ends. Refused as `doItMyself` is.
+  """
+  takeOver(input: TakeOverInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
   """Drop something you took on by hand. Review and to-do stay."""
   forgetByHand(input: ForgetByHandInput!): Agent! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
@@ -5891,6 +5980,11 @@ type Mutation {
   savePlacement(input: SavePlacementInput!): Placement! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """
+  Say where a movable agent's body may go from where it is placed (a free-driving robot's part of the room), or clear it.
+  """
+  setRange(input: SetRangeInput!): Placement! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """
   Forget where an agent was left in a space, so the blok that places it decides again.
   """
   resetPlacement(input: ResetPlacementInput!): ID @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
@@ -6123,6 +6217,11 @@ type Placement {
 
   """While MOVING: the slot it is being carried to."""
   movingTo: Slot
+
+  """
+  Where a movable agent's body may go from here: as a person set it, else as its app declared. Null: unknown.
+  """
+  range: AgentRange
 
   """
   Why it does not fit its slot: 'crowded', 'too big', 'not accepted'. Flagged, never refused.
@@ -7505,10 +7604,10 @@ type RouteForecast {
 }
 
 """
-What the mover's own state must hold to carry along a route it was taught.
+What an agent's own state must hold: a mover's to carry along a route it was taught, a slot's owner's for a route to end there.
 """
 input RouteStateRequirementInput {
-  """The state's interface on the mover"""
+  """The state's interface on the agent"""
   state: String!
 
   """An RFC 6901 pointer into its value"""
@@ -7879,6 +7978,22 @@ input SetBusyInput {
   start: DateTime!
   end: DateTime!
   spans: [BusySpanInput!]!
+}
+
+"""Say where a movable agent's body may go from where it is placed."""
+input SetRangeInput {
+  """The movable agent, placed in a room."""
+  agent: ID!
+
+  """
+  [x, y, z] in meters: the box its body stays in, centred on its origin and rising from it. Null: back to what its app declared.
+  """
+  extent: [Float!] = null
+
+  """
+  Where the box's origin is in the agent's frame: a 4x4, row-major, meters, Y up. Null: the frame's origin.
+  """
+  affineMatrix: [[Float!]!] = null
 }
 
 """Put what a workflow created in a collaboration, as it is now"""
@@ -8289,9 +8404,19 @@ type Slot {
   name: String!
 
   """
-  Where a thing's base centre goes, fixed in its owner's frame (a contract: never moved by its owner): a 4x4 affine matrix, row-major, in meters with Y up.
+  Where a thing's base centre goes, fixed in its owner's frame (a contract: never moved by its owner): a 4x4 affine matrix, row-major, in meters with Y up. Null: it moves with its owner (`anchor`), so no route ends there.
   """
-  affineMatrix: Args!
+  affineMatrix: Args
+
+  """
+  The point of its owner's scene blok (an `Anchor`) to draw it at. Never trusted: the server does not know where it is.
+  """
+  anchor: String
+
+  """
+  What its owner's own state must hold for a route to end at its pose: [{state, path, operator, value}]. Null: always.
+  """
+  reachableWhen: Args
 
   """
   [x, y, z] in meters: its box, centred on its origin and rising from it. Null: a point.
@@ -9013,6 +9138,14 @@ type Supervisor {
   connectedCount: Int!
 }
 
+"""Do a held move yourself."""
+input TakeOverInput {
+  task: ID!
+
+  """Also everything the run still asks of that dependency, until it ends."""
+  restOfRun: Boolean! = false
+}
+
 """Tracks the assignment of an implementation to a specific task."""
 type Task @identified(by: "@rekuest/task") {
   """Unique ID of the task."""
@@ -9188,6 +9321,16 @@ type Task @identified(by: "@rekuest/task") {
   The agents this run got for its action's dependencies, by key: the top level of the tree resolved when it was assigned. What an action blok's `<At dependency>` anchors at.
   """
   dependencyAgents: [TaskDependencyAgent!]!
+
+  """
+  The dependencies a person does by hand for the rest of this run (`takeOver`), each with their agent. `dependencyAgents` keeps who was planned.
+  """
+  takenOver: [TaskDependencyAgent!]!
+
+  """
+  Whether this is a held move of your run you could do yourself (`takeOver`).
+  """
+  canTakeOver: Boolean!
 
   """List of recent instructions for this task."""
   instructs: [TaskInstruct!]!
@@ -9542,6 +9685,11 @@ input TaskFilter {
   """Filter by the structures this task acted on"""
   actedOn: [String!]
 
+  """
+  The moves of a thing, by its agent: its own tasks, and the tasks that carried it
+  """
+  movesOf: ID
+
   """Filter by the canonical args hash (the replay-discovery key)"""
   argsHash: String
 
@@ -9748,7 +9896,7 @@ type TaughtRoute {
   taughtAt: DateTime!
 
   """
-  The mover or an owner of either slot was placed anew, or either slot posed anew, since: teach it again.
+  The mover, an owner of either slot or what one of them stands on was placed anew, or either slot posed anew, since: teach it again.
   """
   stale: Boolean!
 }
@@ -9877,7 +10025,7 @@ input TestTargetInput {
 }
 
 """
-What makes an agent a thing: its label and design. Never interpreted by rekuest.
+What makes an agent a thing: its label and design. An action that carries only one label of thing takes no other.
 """
 type Thing {
   id: ID!

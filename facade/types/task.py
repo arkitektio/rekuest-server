@@ -11,7 +11,8 @@ from arkitekt_service.collaborations.guests import guest_of
 from django.db.models import QuerySet
 from kante.types import Info
 
-from facade import enums, filters, models, scalars
+from facade import enums, filters, humans, models, scalars
+from facade.caller_context import CallerContext
 from facade.models.booking import with_span
 from facade.takt_api import DependencyLevel
 from facade.types.base import build_prescoped_queryset, row_of
@@ -71,11 +72,19 @@ class TaskDependencyAgent:
 def dependency_agents(task: models.Task) -> list[TaskDependencyAgent]:
     """The top level of the dependency tree frozen on ``task`` (``Task.dependencies``): per key, the agents it got, in order."""
     level = DependencyLevel.model_validate({"dependencies": task.dependencies or {}})
-    bound = [
-        (key, agent.agent)
-        for key, agents in level.dependencies.items()
-        for agent in agents or []
-    ]
+    return _agents_of(
+        task,
+        [
+            (key, agent.agent)
+            for key, agents in level.dependencies.items()
+            for agent in agents or []
+        ],
+    )
+
+
+def _agents_of(
+    task: models.Task, bound: list[tuple[str, str]]
+) -> list[TaskDependencyAgent]:
     agents = models.Agent.objects.filter(
         id__in=[agent for _, agent in bound if agent.isdigit()],
         organization_id__in=models.Agent.objects.filter(pk=task.agent_id).values(
@@ -302,6 +311,23 @@ class Task:
     )
     def dependency_agents(self) -> list[TaskDependencyAgent]:
         return dependency_agents(row_of(self, models.Task))
+
+    @strawberry_django.field(
+        description="The dependencies a person does by hand for the rest of this run (`takeOver`), each with their agent. `dependencyAgents` keeps who was planned."
+    )
+    def taken_over(self) -> list[TaskDependencyAgent]:
+        task = row_of(self, models.Task)
+        return _agents_of(
+            task, [(k, by["agent"]) for k, by in (task.taken_over or {}).items()]
+        )
+
+    @strawberry_django.field(
+        description="Whether this is a held move of your run you could do yourself (`takeOver`)."
+    )
+    def can_take_over(self, info: Info) -> bool:
+        return humans.can_take_over(
+            CallerContext.from_info(info), row_of(self, models.Task)
+        )
 
     space: Space | None = strawberry_django.field(
         description="The space the caller started this run in (the assign's `space`): where a client draws the action's overlay. Null when none was named, or the space is gone."

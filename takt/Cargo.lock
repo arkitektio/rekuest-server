@@ -57,9 +57,9 @@ dependencies = [
 
 [[package]]
 name = "arkitekt-spec"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "913ae023dc0cb74974bdd751fe89e9671185353392a35fb91eb4c248b18e86d5"
+checksum = "3a502a3f17c36254b9db7c04c91307ad045c7aee9584f44fc3619829b352e81b"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1228,6 +1228,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "json-patch"
+version = "4.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7421438de105a0827e44fadd05377727847d717c80ce29a229f85fd04c427b72"
+dependencies = [
+ "jsonptr",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jsonptr"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5a3cc660ba5d72bce0b3bb295bf20847ccbb40fd423f3f05b61273672e561fe"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jsonwebtoken"
 version = "9.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2082,9 +2104,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "rekuest-protocol"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4f5701245410ed652e1bbec3692c5d2ad184c5ccd571d051a2bac73337d4fee"
+checksum = "ea5ab67936fa4eb97d61100d1d63476be6e4561ab7b7c048078fbf2ffb5a0e76"
 dependencies = [
  "arkitekt-spec",
  "serde",
@@ -2151,6 +2173,7 @@ dependencies = [
  "futures",
  "hex",
  "hmac",
+ "json-patch",
  "kante",
  "model2vec-rs",
  "opentelemetry",

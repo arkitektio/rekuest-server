@@ -68,12 +68,13 @@ pub async fn record(db: &PgPool, task: i64) -> Result<(), sqlx::Error> {
     let requires = teaches.get("requires").cloned().unwrap_or(json!([]));
     let conditions =
         (requires.as_array().is_some_and(|r| !r.is_empty())).then(|| json!({ "state": requires }));
-    // Both slots exist and are no dynamic spots (they go when emptied).
+    // Both slots exist, stand somewhere fixed and are no dynamic spots (they go when emptied).
     let recorded = sqlx::query(
         "INSERT INTO facade_taughtroute
                 (mover_id, from_slot_id, to_slot_id, handle, conditions, points, taught_at, taught_by_id)
          SELECT $1, $2, $3, $4, $5, $6, now(), $7
-          WHERE (SELECT count(*) FROM facade_slot WHERE id IN ($2, $3) AND NOT dynamic) = 2
+          WHERE (SELECT count(*) FROM facade_slot WHERE id IN ($2, $3) AND NOT dynamic
+                                                          AND affine_matrix IS NOT NULL) = 2
          ON CONFLICT (mover_id, from_slot_id, to_slot_id) DO UPDATE
             SET handle = excluded.handle, conditions = excluded.conditions,
                 points = excluded.points, taught_at = now(), taught_by_id = excluded.taught_by_id",
@@ -92,7 +93,7 @@ pub async fn record(db: &PgPool, task: i64) -> Result<(), sqlx::Error> {
             task,
             from,
             to,
-            "a teaching named a slot that is gone or dynamic"
+            "a teaching named a slot that is gone, dynamic or nowhere fixed"
         );
     }
     Ok(())

@@ -769,7 +769,7 @@ pub async fn implement_agent(
     // registration writes.
     sqlx::query(
         "UPDATE facade_agent SET name = $2, app_id = $3, release_id = $4, hash = $5, description = coalesce($6, description),
-                                extent = $7
+                                extent = $7, reach = $8, movable = $9, range = $10
           WHERE id = $1",
     )
     .bind(agent)
@@ -779,6 +779,9 @@ pub async fn implement_agent(
     .bind(&hash)
     .bind(&payload.description)
     .bind(payload.extent.as_ref().map(|f| serde_json::json!(f)))
+    .bind(payload.reach.as_ref().map(|r| serde_json::json!(r)))
+    .bind(payload.movable.unwrap_or(false))
+    .bind(payload.range.as_ref().map(|r| serde_json::json!(r)))
     .execute(&mut *conn)
     .await?;
     on_commit.push(Signal::AgentSaved {
@@ -965,13 +968,19 @@ pub async fn implement_agent(
         let identity: Vec<Vec<f64>> = (0..4)
             .map(|r| (0..4).map(|c| if r == c { 1.0 } else { 0.0 }).collect())
             .collect();
-        let pose = slot.affine_matrix.clone().unwrap_or(identity);
+        // One drawn at an anchor alone is nowhere fixed.
+        let pose = match (&slot.affine_matrix, &slot.anchor) {
+            (Some(pose), _) => Some(pose.clone()),
+            (None, Some(_)) => None,
+            (None, None) => Some(identity),
+        };
         sqlx::query(
-            "INSERT INTO facade_slot (agent_id, name, affine_matrix, extent, seat_tolerance, declared, created_at)
-             VALUES ($1, $2, $3, $4, $5, true, now())
+            "INSERT INTO facade_slot (agent_id, name, affine_matrix, extent, seat_tolerance, anchor, reachable_when, declared, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, true, now())
              ON CONFLICT (agent_id, name)
              DO UPDATE SET affine_matrix = excluded.affine_matrix, extent = excluded.extent,
                            seat_tolerance = excluded.seat_tolerance, declared = true,
+                           anchor = excluded.anchor, reachable_when = excluded.reachable_when,
                            -- Posed anew only if it moved: routes taught before go stale.
                            posed_at = CASE
                                WHEN facade_slot.affine_matrix IS DISTINCT FROM excluded.affine_matrix
@@ -980,9 +989,16 @@ pub async fn implement_agent(
         )
         .bind(agent)
         .bind(&slot.name)
-        .bind(serde_json::json!(pose))
+        .bind(pose.map(|p| serde_json::json!(p)))
         .bind(slot.extent.as_ref().map(|e| serde_json::json!(e)))
         .bind(slot.seat_tolerance)
+        .bind(&slot.anchor)
+        .bind(
+            slot.reachable_when
+                .as_ref()
+                .filter(|requires| !requires.is_empty())
+                .map(|requires| serde_json::json!(requires)),
+        )
         .execute(&mut *conn)
         .await?;
         declared_slots.push(slot.name.clone());

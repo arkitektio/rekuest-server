@@ -11,6 +11,7 @@
 
 use futures::future::BoxFuture;
 use serde_json::{json, Map, Value};
+use sqlx::PgConnection;
 
 use crate::context::Context;
 use crate::message_router;
@@ -128,42 +129,8 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
     let (space, slot_id, on, pose): (i64, Option<i64>, Option<i64>, Matrix) = match carrier {
         Some(carrier) => {
             let name = text(args, "slot").ok_or("`slot` is the slot of `on` it is in.")?;
-            if carrier == agent {
-                return Err("A thing cannot sit on itself.".into());
-            }
-            let mut at = carrier;
-            for _ in 0..MAX_DEPTH {
-                let next: Option<Option<i64>> = sqlx::query_scalar(
-                    "SELECT on_id FROM facade_placement WHERE agent_id = $1 LIMIT 1",
-                )
-                .bind(at)
-                .fetch_optional(&ctx.db)
-                .await
-                .map_err(db)?;
-                match next.flatten() {
-                    Some(n) if n == agent => {
-                        return Err(
-                            "That would put the thing on itself, through what it carries.".into(),
-                        )
-                    }
-                    Some(n) => at = n,
-                    None => break,
-                }
-            }
-            // The room: the carrier's.
-            let space: i64 = sqlx::query_scalar(
-                "SELECT p.space_id FROM facade_placement p JOIN facade_agent a ON a.id = p.agent_id
-                  WHERE p.agent_id = $1 AND a.organization_id = $2
-                  ORDER BY p.updated_at DESC LIMIT 1",
-            )
-            .bind(carrier)
-            .bind(organization)
-            .fetch_optional(&ctx.db)
-            .await
-            .map_err(db)?
-            .ok_or(format!(
-                "Agent {carrier} is in no room yet: place it first."
-            ))?;
+            let mut conn = ctx.db.acquire().await.map_err(db)?;
+            let space = room_on(&mut conn, agent, carrier).await.map_err(db)??;
             let slot_id: i64 =
                 sqlx::query_scalar("SELECT id FROM facade_slot WHERE agent_id = $1 AND name = $2")
                     .bind(carrier)
@@ -197,12 +164,68 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
     };
 
     let mut tx = ctx.db.begin().await.map_err(db)?;
+    put(&mut tx, agent, space, slot_id, on, pose)
+        .await
+        .map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    Ok(())
+}
+
+/// The room `agent` is in once it sits on `carrier`: the carrier's. Never on itself.
+async fn room_on(
+    conn: &mut PgConnection,
+    agent: i64,
+    carrier: i64,
+) -> Result<Result<i64, String>, sqlx::Error> {
+    if carrier == agent {
+        return Ok(Err("A thing cannot sit on itself.".into()));
+    }
+    let mut at = carrier;
+    for _ in 0..MAX_DEPTH {
+        let next: Option<Option<i64>> =
+            sqlx::query_scalar("SELECT on_id FROM facade_placement WHERE agent_id = $1 LIMIT 1")
+                .bind(at)
+                .fetch_optional(&mut *conn)
+                .await?;
+        match next.flatten() {
+            Some(n) if n == agent => {
+                return Ok(Err(
+                    "That would put the thing on itself, through what it carries.".into(),
+                ))
+            }
+            Some(n) => at = n,
+            None => break,
+        }
+    }
+    let space: Option<i64> = sqlx::query_scalar(
+        "SELECT p.space_id FROM facade_placement p
+           JOIN facade_agent a ON a.id = p.agent_id JOIN facade_agent t ON t.id = $2
+          WHERE p.agent_id = $1 AND a.organization_id = t.organization_id
+          ORDER BY p.updated_at DESC LIMIT 1",
+    )
+    .bind(carrier)
+    .bind(agent)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(space.ok_or(format!(
+        "Agent {carrier} is in no room yet: place it first."
+    )))
+}
+
+/// `agent` is placed: there, and nowhere else.
+async fn put(
+    conn: &mut PgConnection,
+    agent: i64,
+    space: i64,
+    slot: Option<i64>,
+    on: Option<i64>,
+    pose: Matrix,
+) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM facade_placement WHERE agent_id = $1 AND space_id <> $2")
         .bind(agent)
         .bind(space)
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
+        .execute(&mut *conn)
+        .await?;
     sqlx::query(
         "INSERT INTO facade_placement (space_id, agent_id, role, affine_matrix, slot_id, on_id, created_at, updated_at)
          VALUES ($1, $2, 'place', $3, $4, $5, now(), now())
@@ -213,18 +236,74 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
     .bind(space)
     .bind(agent)
     .bind(json!(pose))
-    .bind(slot_id)
+    .bind(slot)
     .bind(on)
-    .execute(&mut *tx)
-    .await
-    .map_err(db)?;
+    .execute(&mut *conn)
+    .await?;
     sqlx::query("UPDATE facade_space SET updated_at = now() WHERE id = $1")
         .bind(space)
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
-    tx.commit().await.map_err(db)?;
+        .execute(&mut *conn)
+        .await?;
     Ok(())
+}
+
+/// `agent` sits in `slot`, at its origin, as `task` says.
+pub async fn put_in_slot(
+    conn: &mut PgConnection,
+    agent: i64,
+    slot: i64,
+    task: Option<i64>,
+) -> Result<Result<(), String>, sqlx::Error> {
+    let owner: Option<i64> = sqlx::query_scalar("SELECT agent_id FROM facade_slot WHERE id = $1")
+        .bind(slot)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(owner) = owner else {
+        return Ok(Err("The slot is gone.".into()));
+    };
+    let space = match room_on(conn, agent, owner).await? {
+        Ok(space) => space,
+        Err(why) => return Ok(Err(why)),
+    };
+    put(conn, agent, space, Some(slot), Some(owner), identity()).await?;
+    sqlx::query("UPDATE facade_placement SET state_task_id = $2 WHERE agent_id = $1")
+        .bind(agent)
+        .bind(task)
+        .execute(&mut *conn)
+        .await?;
+    Ok(Ok(()))
+}
+
+/// `agent` is on its way to `target`, carried by `task`: from where it is now, the source slot
+/// unless it was placed elsewhere since.
+pub async fn set_off(
+    conn: &mut PgConnection,
+    agent: i64,
+    source: i64,
+    target: i64,
+    task: Option<i64>,
+) -> Result<Result<(), String>, sqlx::Error> {
+    let placed: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM facade_placement WHERE agent_id = $1)")
+            .bind(agent)
+            .fetch_one(&mut *conn)
+            .await?;
+    if !placed {
+        if let Err(why) = put_in_slot(conn, agent, source, task).await? {
+            return Ok(Err(why));
+        }
+    }
+    sqlx::query(
+        "UPDATE facade_placement SET state = 'MOVING', moving_to_id = $2, state_task_id = $3,
+                updated_at = now()
+          WHERE agent_id = $1",
+    )
+    .bind(agent)
+    .bind(target)
+    .bind(task)
+    .execute(&mut *conn)
+    .await?;
+    Ok(Ok(()))
 }
 
 /// Bind the route the thing departs on and mark it moving; the mover's trajectory is returned.
@@ -248,48 +327,12 @@ async fn depart(
     .await
     .map_err(db)?
     .map_err(|unmet| format!("The route cannot be used: {unmet}"))?;
-    // Where it is now: in the source slot, unless it was placed elsewhere since.
-    let placed = sqlx::query(
-        "UPDATE facade_placement SET state = 'MOVING', moving_to_id = $2, state_task_id = $3,
-                updated_at = now()
-          WHERE agent_id = $1",
-    )
-    .bind(agent)
-    .bind(bound.target.id)
-    .bind(task)
-    .execute(&ctx.db)
-    .await
-    .map_err(db)?;
-    if placed.rows_affected() == 0 {
-        // Never placed: it starts in the source slot.
-        let mut start = Map::new();
-        put_slot(&mut start, bound.source.id, ctx).await?;
-        place(ctx, agent, &start).await?;
-        sqlx::query(
-            "UPDATE facade_placement SET state = 'MOVING', moving_to_id = $2, state_task_id = $3
-              WHERE agent_id = $1",
-        )
-        .bind(agent)
-        .bind(bound.target.id)
-        .bind(task)
-        .execute(&ctx.db)
+    let mut tx = ctx.db.begin().await.map_err(db)?;
+    set_off(&mut tx, agent, bound.source.id, bound.target.id, task)
         .await
-        .map_err(db)?;
-    }
+        .map_err(db)??;
+    tx.commit().await.map_err(db)?;
     Ok(bound.trajectory(agent))
-}
-
-/// `place` arguments for slot `slot`: on its owner.
-async fn put_slot(args: &mut Map<String, Value>, slot: i64, ctx: &Context) -> Result<(), String> {
-    let (name, owner): (String, i64) =
-        sqlx::query_as("SELECT name, agent_id FROM facade_slot WHERE id = $1")
-            .bind(slot)
-            .fetch_one(&ctx.db)
-            .await
-            .map_err(|e| format!("The move could not be kept: {e}"))?;
-    args.insert("slot".into(), json!(name));
-    args.insert("on".into(), json!(owner.to_string()));
-    Ok(())
 }
 
 /// The move ended well: it is in the slot it was carried to.
@@ -304,15 +347,27 @@ async fn arrive(ctx: &Context, agent: i64, task: Option<i64>) -> Result<(), Stri
     .await
     .map_err(db)?;
     let target = target.ok_or("It is not being moved: depart first.")?;
-    let mut args = Map::new();
-    put_slot(&mut args, target, ctx).await?;
-    place(ctx, agent, &args).await?;
-    sqlx::query("UPDATE facade_placement SET state_task_id = $2 WHERE agent_id = $1")
-        .bind(agent)
-        .bind(task)
-        .execute(&ctx.db)
+    let mut tx = ctx.db.begin().await.map_err(db)?;
+    put_in_slot(&mut tx, agent, target, task)
         .await
-        .map_err(db)?;
+        .map_err(db)??;
+    tx.commit().await.map_err(db)
+}
+
+/// A run ended with its thing on the way (cancelled, crashed, or it never said): it is unsure
+/// where that is. What it finished says so itself ([`arrive`], [`unsure`]), as a carry's own end
+/// does ([`crate::carry::follow`]).
+pub async fn left_moving(ctx: &Context, run: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE facade_placement p
+            SET state = 'UNSURE', moving_to_id = NULL, updated_at = now()
+           FROM facade_task t
+          WHERE p.state = 'MOVING' AND t.id = p.state_task_id AND t.parent_id = $1
+            AND t.agent_id = p.agent_id",
+    )
+    .bind(run)
+    .execute(&ctx.db)
+    .await?;
     Ok(())
 }
 

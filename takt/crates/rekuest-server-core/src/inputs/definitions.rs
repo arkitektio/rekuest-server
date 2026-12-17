@@ -2095,8 +2095,104 @@ pub struct AgentSlotInputModel {
     #[serde(default)]
     pub extent: Option<Vec<f64>>,
     /// Set: a thing seats in it (width and depth within this, no taller); unset: within.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub seat_tolerance: Option<f64>,
+    /// The `Anchor` of its scene blok it is drawn at. Without a pose as well, no route ends there.
+    #[serde(default)]
+    pub anchor: Option<String>,
+    /// What the agent's own state must hold for a route to end at its pose.
+    #[serde(default)]
+    pub reachable_when: Option<Vec<RouteStateRequirementInputModel>>,
+}
+
+impl AgentSlotInputModel {
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        let conditional = self.reachable_when.as_ref().is_some_and(|r| !r.is_empty());
+        let why = match (&self.anchor, &self.affine_matrix) {
+            (Some(anchor), _) if anchor.is_empty() => "has an anchor without a name",
+            (Some(_), None) if conditional => "has no pose to be reachable at: give one",
+            (Some(_), Some(_)) if !conditional => {
+                "moves with its anchor: say when it is at its pose"
+            }
+            _ => return Ok(()),
+        };
+        Err(ValidationError(format!(
+            "The slot {} {why}",
+            repr_str(&self.name)
+        )))
+    }
+}
+
+/// What an agent could reach in theory (`AgentReachInputModel`): a shell (`outer`) or a box
+/// (`extent`), posed in its frame, in meters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AgentReachInputModel {
+    #[serde(default)]
+    pub outer: Option<f64>,
+    #[serde(default)]
+    pub inner: Option<f64>,
+    #[serde(default)]
+    pub extent: Option<Vec<f64>>,
+    #[serde(default)]
+    pub affine_matrix: Option<Vec<Vec<f64>>>,
+}
+
+impl AgentReachInputModel {
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        let refuse = |why: &str| Err(ValidationError(format!("Its reach: {why}")));
+        match (self.outer, &self.extent) {
+            (Some(outer), None) => {
+                let inner = self.inner.unwrap_or(0.0);
+                if !outer.is_finite() || !(0.0..outer).contains(&inner) {
+                    return refuse("a shell's outer radius is above its inner one, and zero");
+                }
+            }
+            (None, Some(extent)) => {
+                if self.inner.is_some()
+                    || extent.len() != 3
+                    || extent.iter().any(|v| !v.is_finite() || *v <= 0.0)
+                {
+                    return refuse("a box is [x, y, z] in meters, each above zero");
+                }
+            }
+            _ => return refuse("a shell (outer) or a box (extent), one of them"),
+        }
+        if !posed(self.affine_matrix.as_ref()) {
+            return refuse("its pose is 4 rows of 4 finite numbers");
+        }
+        Ok(())
+    }
+}
+
+/// Four rows of four finite numbers, or none.
+fn posed(pose: Option<&Vec<Vec<f64>>>) -> bool {
+    pose.is_none_or(|rows| {
+        rows.len() == 4
+            && rows
+                .iter()
+                .all(|r| r.len() == 4 && r.iter().all(|v| v.is_finite()))
+    })
+}
+
+/// Where a movable agent's body may go within its frame (`AgentRangeInputModel`): a box, in meters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AgentRangeInputModel {
+    pub extent: Vec<f64>,
+    #[serde(default)]
+    pub affine_matrix: Option<Vec<Vec<f64>>>,
+}
+
+impl AgentRangeInputModel {
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        let refuse = |why: &str| Err(ValidationError(format!("Its range: {why}")));
+        if self.extent.len() != 3 || self.extent.iter().any(|v| !v.is_finite() || *v < 0.0) {
+            return refuse("a box is [x, y, z] in meters, none below zero");
+        }
+        if !posed(self.affine_matrix.as_ref()) {
+            return refuse("its pose is 4 rows of 4 finite numbers");
+        }
+        Ok(())
+    }
 }
 
 /// Where something must be before an implementation runs (`PlaceRequirementInputModel`).
@@ -2139,6 +2235,15 @@ pub struct ImplementAgentInputModel {
     /// frame (Y up, +Z front). Apps registered before the rename send it as `footprint`.
     #[serde(default, alias = "footprint")]
     pub extent: Option<Vec<f64>>,
+    /// What it could reach in theory. Unset: unknown, unchecked.
+    #[serde(default)]
+    pub reach: Option<AgentReachInputModel>,
+    /// It moves within its frame and reports where its body is.
+    #[serde(default)]
+    pub movable: Option<bool>,
+    /// Where its body may go in its frame (a rail). Unset: unknown, unchecked.
+    #[serde(default)]
+    pub range: Option<AgentRangeInputModel>,
 }
 
 impl ImplementAgentInputModel {
@@ -2147,6 +2252,20 @@ impl ImplementAgentInputModel {
             if extent.len() != 3 || extent.iter().any(|v| !v.is_finite() || *v <= 0.0) {
                 return Err(ValidationError(
                     "Its extent is [x, y, z] in meters, each above zero".into(),
+                ));
+            }
+        }
+        for slot in self.slots.iter().flatten() {
+            slot.validate()?;
+        }
+        if let Some(reach) = &self.reach {
+            reach.validate()?;
+        }
+        if let Some(range) = &self.range {
+            range.validate()?;
+            if self.movable != Some(true) {
+                return Err(ValidationError(
+                    "Its range: only a movable agent goes anywhere".into(),
                 ));
             }
         }

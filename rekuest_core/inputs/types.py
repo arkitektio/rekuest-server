@@ -285,6 +285,10 @@ class AgentSlotInput:
     affine_matrix: list[list[float]] | None = None
     extent: list[float] | None = None
     seat_tolerance: float | None = None
+    anchor: str | None = None
+    reachable_when: (
+        list[Annotated["RouteStateRequirementInput", strawberry.lazy(__name__)]] | None
+    ) = None
 
 
 @pydantic.input(
@@ -554,7 +558,7 @@ class RouteDeclarationInput:
 
 @pydantic.input(
     models.RouteStateRequirementInputModel,
-    description="What the mover's own state must hold to carry along a route it was taught.",
+    description="What an agent's own state must hold: a mover's to carry along a route it was taught, a slot's owner's for a route to end there.",
 )
 class RouteStateRequirementInput:
     state: str

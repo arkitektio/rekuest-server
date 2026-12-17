@@ -143,6 +143,8 @@ from .threed import (
     ResetPlacementInputModel,
     SavePlacementInput,
     SavePlacementInputModel,
+    SetRangeInput,
+    SetRangeInputModel,
 )
 from .toolbox import (
     BindShortcutInput,
@@ -176,6 +178,8 @@ from .wiregram import (
 
 __all__ = [
     "SavePlacementInput",
+    "SetRangeInput",
+    "SetRangeInputModel",
     "SavePlacementInputModel",
     "CreateSpaceInput",
     "CreateSpaceInputModel",

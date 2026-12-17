@@ -257,6 +257,20 @@ class TaskFilter(SharingFilterMixin):
         return queryset.filter(**{f"{prefix}acted_on__overlap": value}), Q()
 
     @filter_field(
+        description="The moves of a thing, by its agent: its own tasks, and the tasks that carried it"
+    )
+    def moves_of(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Task],
+        value: strawberry.ID,
+        prefix: str,
+    ) -> tuple[QuerySet[models.Task], Q]:
+        return queryset, Q(**{f"{prefix}agent": value}) | Q(
+            **{f"{prefix}acted_on__overlap": [f"@rekuest/thing:{value}"]}
+        )
+
+    @filter_field(
         description="Filter by the canonical args hash (the replay-discovery key)"
     )
     def args_hash(

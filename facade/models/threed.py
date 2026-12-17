@@ -64,7 +64,20 @@ class Slot(models.Model):
     )
     name = models.CharField(max_length=200)
     affine_matrix = models.JSONField(
-        help_text="Where a thing's base centre goes, fixed in its owner's frame (a contract: never moved by its owner): a 4x4 affine matrix, row-major, in meters with Y up"
+        null=True,
+        blank=True,
+        help_text="Where a thing's base centre goes, fixed in its owner's frame (a contract: never moved by its owner): a 4x4 affine matrix, row-major, in meters with Y up. Null: it moves with its owner (`anchor`), so no route ends there",
+    )
+    anchor = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        help_text="The point of its owner's scene blok (an `Anchor`) it is drawn at. Drawn only, never trusted",
+    )
+    reachable_when = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="What its owner's own state must hold for a route to end at its pose: [{state, path, operator, value}]. Null: always",
     )
     extent = models.JSONField(
         null=True,
@@ -198,6 +211,11 @@ class Placement(models.Model):
         related_name="+",
         help_text="The task that moved it last, or is moving it",
     )
+    range = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Where a movable agent's body may go from here, as a person set it: {extent, affine_matrix}. Wins over what its app declared.",
+    )
 
     class Meta:
         constraints = [
@@ -207,6 +225,41 @@ class Placement(models.Model):
             # A frame is in one room at a time: placed in another, it leaves this one.
             models.UniqueConstraint(fields=["agent"], name="placement_one_per_agent"),
         ]
+
+
+class Body(models.Model):
+    """Where a movable agent is within its frame (RFC-2 6b), as only the agent itself reports.
+
+    Apart from its placement, which a person sets: reporting makes no route stale.
+    """
+
+    agent = models.OneToOneField("Agent", on_delete=models.CASCADE, related_name="body")
+    affine_matrix = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Its pose in its frame: a 4x4 affine matrix, row-major, in meters with Y up. Null: it never said",
+    )
+    state = models.CharField(
+        max_length=10,
+        choices=[("PLACED", "Placed"), ("MOVING", "Moving"), ("UNSURE", "Unsure")],
+        default="PLACED",
+        db_default="PLACED",
+        help_text="PLACED: it stands there; MOVING: on its way to `moving_to`; UNSURE: a move failed",
+    )
+    moving_to = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="While MOVING: the pose it goes to, if it said",
+    )
+    task = models.ForeignKey(
+        "Task",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The task that moved it last, or is moving it",
+    )
+    updated_at = models.DateTimeField(auto_now=True, db_default=Now())
 
 
 class TaughtRoute(models.Model):

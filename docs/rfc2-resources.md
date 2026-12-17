@@ -92,14 +92,18 @@ wherever that is.
 - **Where a slot is: a pose, an anchor, or both.**
   - `pose` is a contract: fixed in its owner's frame, never moved by its owner. Only a slot with
     a pose is reachable: a route's end, taught, stale when its frame is re-placed.
-  - `anchor` (not built) names a point in the owner's scene blok, placed by the blok from the
+  - `anchor` names a point in the owner's default scene blok (`<Anchor name="stage" node="..."/>`,
+    base catalog minor 9), placed by the blok from the
     owner's state (a gripper, a stage insert, a mobile robot's tray). Drawn there, never trusted:
     the server never knows where it is. An anchor-only slot holds things (occupancy, misfit) but
     is never a route's end.
   - Both: reachable at its pose only while `reachable_when` holds, a list of requirements on the
     owner's own state (`stage.position == "load"`). Without one it is anchor-only.
-    `depart` checks them with the route; unmet holds the move ("fake-openuc: stage.position must
-    be load"). Holding them through the move is a lock (Part 7).
+    `depart` checks them with the route, on what the owner last reported; unmet holds the move
+    ("microscope.stage is out of reach: Stage/position must be "load" (now "imaging")."). The
+    forecast leaves them out: the workflow brings the owner there first. Holding them through the
+    move is a lock (Part 7). It holds a person's
+    move as it does a robot's. A pose with `reachable_when` and no anchor is fine: a door.
   - Occupancy is not position: a thing stays in its slot wherever the slot is.
 - **Things live in slots** of agents or things (`place(on, slot)`); a room holds only frames a
   person placed. A thing's room pose is its owner's placement composed with the slot's: moving
@@ -118,8 +122,16 @@ wherever that is.
   StateRequirement(...)] -> Taught(handle, points)`, recorded only when its task completes.
   `points` are poses in the mover's frame, drawn in the room; the requirements are what its
   state must hold to use the route, tested in the forecast.
-- **Routes go stale by themselves**: older than the placement of the mover or of either slot's
-  owner, or than either slot's pose, a route no longer counts until it is taught again.
+- **Routes go stale by themselves**: older than the placement of the mover, of either slot's
+  owner or of what one of them stands on (a rack's bench), or than either slot's pose, a route no
+  longer counts until it is taught again. What carries all three moved none of them apart.
+- **Taught per route, not per slot**: two reachable ends say nothing about the way between them.
+- **Reach** (optional): what a mover could reach in theory, in its own frame, at its grip point:
+  `app.reach(Shell("92 cm", inner="20 cm"), pose=Pose(y="15 cm"))` for an arm, an `Extent` for a
+  gantry. Outside it is impossible, inside only maybe: it never stands in for a route. A slot
+  whose whole box is outside (5 cm of margin, frames are placed by hand), or in another room, is
+  forecast as "can't reach" instead of "teach", and not offered for teaching. A fresh taught route
+  wins over it. Unset, unplaced or being moved: unchecked. No safety zone.
 - **People** carry along any route in their room, untaught.
 - **Hand-off zones** are slots that routes of two movers share. Nothing to declare.
 
@@ -147,7 +159,7 @@ class Microscope(Protocol):
 
 @app.declare(app="arm")
 class Arm(Protocol):
-    def move_sample(self, thing: Thing, route: Trajectory) -> None: ...
+    def carry(self, thing: Thing, route: Trajectory) -> None: ...
 
 
 @thing(label="holder", source=Vendor("Thorlabs", "SBS-H1"), footprint=SBS_PLATE)
@@ -174,16 +186,21 @@ def image(
     ],
     back: Annotated[Trajectory, Route("arm", "microscope.stage", "bench.holder")],
 ) -> None:
-    with to_deck.moving(holder):
-        arm.move_sample(holder, to_deck)
+    arm.carry(holder, to_deck)
     opentrons.run_protocol("stain")
     microscope.to_load_position()
-    with to_stage.moving(holder):
-        arm.move_sample(holder, to_stage)
+    arm.carry(holder, to_stage)
     ...  # image it
     microscope.to_load_position()
-    with back.moving(holder):
-        arm.move_sample(holder, back)
+    arm.carry(holder, back)
+```
+
+On the arm's app, carrying is one action of its own:
+
+```python
+@app.action
+def carry(thing: Thing, route: Trajectory) -> None:
+    run_trajectory(route.handle)
 ```
 
 On the liquid handler's own app, its action asks for its own slots:
@@ -205,16 +222,28 @@ def run_protocol(protocol: str) -> None: ...
   runs once nothing is missing, or when its caller approves it anyway.
 - **Routes are promises, bound late.** A `Route` parameter is never a form field. At assign it is
   a forecast only: "arm is not taught microscope.stage → opentrons.sample: this run will hold
-  there". `with route.moving(thing)` binds it: the bound mover's taught route between the bound
-  slots, its conditions the server can see (a neighbouring slot empty), its handle. Missing or
-  stale holds that move only. On exit the thing is placed at `to`; on an exception it is marked
-  unsure at `from`. A resumed run replays moves it finished and binds only those it had not entered.
+  there". A move binds it: the bound mover's taught route between the bound slots, its conditions
+  the server can see (a neighbouring slot empty), its handle. Missing or stale holds that move
+  only. A resumed run replays moves it finished and binds only those it had not started.
+- **`carry`: an action that takes a `Trajectory` and one thing** carries it. The call is the whole
+  move: it waits until the route is there, and the thing is moving once the robot starts, in the
+  target slot when the task completes, unsure when it ends any other way. The task is in the thing's
+  history. Exactly one thing: with two, which one moves cannot be told, so the app is refused at
+  start. `thing: Plate` limits a robot to things labelled as `Plate` is. In the definition the two
+  are ports (`@rekuest/thing`, `@rekuest/trajectory`), so any robot that carries matches the
+  demand; the workflow sends names and the server fills in the thing and the route.
+- **`with route.moving(thing)`** is for a move several devices share: the thing departs on entry and
+  is placed at `to` on exit, unsure on an exception, or when the run ends without saying.
 - **`MultiRoute`** for moves that depend on the data: `Route("arm", "opentrons.sample",
-  "opentrons.rack[*]")`, used as `racks[i].moving(holder)`. The forecast gives coverage ("taught
+  "opentrons.rack[*]")`, used as `arm.carry(holder, racks[i])`. The forecast gives coverage ("taught
   8 of 12"); positions a run never uses never hold it.
-- **A person instead of the mover**: bind the mover's dependency to a person at assign, or take
-  over a held move, which rebinds it for that move or the rest of the run (a held move is not
-  dispatched yet). The person needs an implementation of the mover's action (Open).
+- **A person instead of the mover**: bind the mover's dependency to a person at assign, or take a
+  held carry over ("Do it myself", `takeOver`): that move, or whatever the run still asks of that
+  robot. Only for oneself, in one's own run (or as a coordinator), and not where a person cannot
+  stand in: `manual=False`, or a dependency whose state or slots the workflow uses. The run keeps
+  who was planned (`dependencies`); who stepped in is beside it (`takenOver`). The person needs no
+  taught route, but `reachable_when` holds them too. Completing the task places the thing;
+  declining it fails the move and leaves the thing unsure. The workflow needs no change.
 - **Conditions.** On the mover's own state (gripper mounted): `state_requires` on its move,
   tested by the mover. On a slot owner's state (stage at its load position): the workflow calls
   the owner first; holding it there through the move is a lease (Part 7).
@@ -272,7 +301,7 @@ as events.
 
 Neither a booking nor an attendee ends a task.
 
-## Part 6b: Movable agents (draft, not built)
+## Part 6b: Movable agents
 
 - **Frame and pose.** A person places an agent's frame in a room (its placement); only a frame is
   placed by people. Re-placing a frame invalidates what hangs off it: its slots' taught routes.
@@ -281,8 +310,9 @@ Neither a booking nor an attendee ends a task.
 - **The agent reports, the server stores.** An action takes its body as an injected parameter
   (`body: Body`, never a port): `body.update_pose(pose)`, or `with body.moving(to=pose):`
   (moving, then placed; unsure on an exception). It goes over the agent protocol (`POSE`, with
-  the task that caused it), so a run's history shows which run moved it. The server never writes
-  a movable agent's pose, so it never shows one the agent does not believe.
+  the task that caused it), to a server that says it reads it (`Init.features`). The server never
+  writes a movable agent's pose, so it never shows one the agent does not believe. It keeps the
+  latest pose and the task that set it.
 - **No built-in `set_pose`.** An agent that can be moved on request (it may need to re-orient)
   declares its own action for it; Orkestrator offers it only then. A frame moves freely.
 - **Every move calls the moved object's agent.** Things: the server's builtins
@@ -292,11 +322,18 @@ Neither a booking nor an attendee ends a task.
   A mobile robot's tray or gripper is an anchor-only slot: it carries what sits in it, drawn
   with the robot, never a route's end. Parts moving inside an agent are its scene blok's,
   driven by its state, never the room's.
-- **Routes with a movable mover or slot owner** record their poses when taught; at `depart` they
-  are usable only back within a tolerance, else the move holds ("Move it back to where it was
-  taught").
+- **Routes depend on frames only.** A movable mover's route goes stale when a frame is re-placed
+  (or a slot re-posed), never because it drove: where it stands when a move starts is its own
+  business.
+- **One space.** A robot moves within the space its frame is in. Overlay spaces may come later.
+- **How often it reports is the robot's choice.** Later the backend may set a rate limit that
+  tells it how often to send.
+- **Range** (optional): where its pose may go within its frame. A rail's is the device's, declared
+  (`app.range(...)`); a free-driving robot's depends on the room, so a person sets it on the
+  placement. With a reach, what it could reach is its range widened by its reach. Unset: unchecked.
 - **Re-placing a frame** makes the things in its slots unsure: they need validating (a person
-  confirms or corrects each), and its taught routes go stale.
+  confirms or corrects each), and its taught routes go stale. Only a device's frame: a bench or
+  a rack carries its things along.
 
 ## Part 7: Later
 
@@ -335,8 +372,8 @@ pair. When, and whether as majors, is the maintainer's decision.
 - Does an organizer see why an attendee declined, or only that they did?
 - Which calendar connector first (ICS is simplest)?
 - Set-up/tear-down time around a booking (20 min between confocal users)?
-- Teaching per route (n² for n slots) or per slot, routes composed from two (n)?
-- A person's implementation of a mover's action: declared per lab, or one generic human move?
+- Which reported poses a run's history keeps: all, or where each move started and ended? For
+  now only the latest is kept.
 - Containment: does `At(holder, "opentrons.sample")` hold when the holder sits in an adapter in
   that slot?
 - Out of scope, as the robot's or mikro's state: volumes, counts of consumables, wells.
@@ -360,5 +397,12 @@ pair. When, and whether as majors, is the maintainer's decision.
    `filled` with their holds. **Built** (uncommitted).
 8. Slots in protocols and families, `At` on parameters, `place_requires`,
    taught routes and their staleness, `Route`/`MultiRoute` bound late through `moving`, the
-   forecast, taking over a held move. **Built** (uncommitted) but taking over.
-9. Part 7, as workflows need it.
+   forecast. **Built** (uncommitted).
+9. Reach: declared, in the forecast and the Teach offer, drawn when placing. **Built**
+   (uncommitted).
+10. Movable agents (Part 6b), with range. **Built** (uncommitted), not yet run with a robot.
+11. Anchors and `reachable_when`. **Built** (uncommitted, but `Anchor` in bsx 7.6), not yet run
+    with a robot. A run's Space blok does not follow anchors yet, only the room page does.
+12. `carry` (the one-thing rule), then taking over a held carry. **Built** (uncommitted), not yet
+    run with a robot.
+13. Part 7, as workflows need it.

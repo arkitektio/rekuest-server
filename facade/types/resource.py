@@ -134,7 +134,7 @@ class ThingSource:
 
 @strawberry_django.type(
     models.Thing,
-    description="What makes an agent a thing: its label and design. Never interpreted by rekuest.",
+    description="What makes an agent a thing: its label and design. An action that carries only one label of thing takes no other.",
 )
 class Thing:
     id: strawberry.ID

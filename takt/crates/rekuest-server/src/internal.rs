@@ -32,6 +32,7 @@
 //! | `decide` | `{"principal", "task", "approved", "answer"?, "values"?, "remember"?}` (a person answers a held task; see `facade::holds`) | `{"task"}` |
 //! | `task/reschedule` | `{"principal", "task", "not_before", "duration_seconds"?}` (a scheduled task not yet dispatched; its caller or a coordinator; see `facade::scheduling`) | `{"task"}` |
 //! | `task/reassign` | `{"principal", "task", "agent"?, "implementation"?}` (likewise, to another agent, checked as an assign) | `{"task"}` |
+//! | `task/take-over` | `{"principal", "task", "rest"?}` (a person does a held move themselves, or the dependency for the rest of the run; see `facade::takeover`) | `{"task"}` |
 //! | `bounce`, `unblock` | `{"principal", "agent"}` | `{"agent"}` |
 //! | `kick`, `block` | `{"principal", "agent", "reason"?}` (the reason goes to the agent in its Kick frame) | `{"agent"}` |
 //! | `human/report` | `{"principal", "task", "report": {"kind": "START"} or {"kind": "COMPLETE", "returns"} or {"kind": "DECLINE", "reason"?}}` (a person on a task in their inbox; see `facade::human`) | `{"task"}` |
@@ -98,6 +99,7 @@ pub fn routes() -> Router<Shared> {
         .route("/internal/decide", post(decide))
         .route("/internal/task/reschedule", post(reschedule))
         .route("/internal/task/reassign", post(reassign))
+        .route("/internal/task/take-over", post(take_over))
         .route("/internal/human/report", post(human_report))
         .route("/internal/human/token", post(human_token))
         .route(
@@ -491,6 +493,22 @@ internal!(human_report, HumanReportRequest, |state, request| {
     let (_, user, organization) = request.principal.identity()?;
     let task = request.task.get()?;
     facade::human::report(&state.facade, user, organization, task, &request.report).await?;
+    Ok(Json(json!({"task": task.to_string()})))
+});
+
+#[derive(Debug, Deserialize)]
+struct TakeOverRequest {
+    principal: Principal,
+    task: Id,
+    #[serde(default)]
+    rest: bool,
+}
+
+internal!(take_over, TakeOverRequest, |state, request| {
+    let principal = request.principal.context(&state).await?;
+    let task =
+        facade::takeover::take_over(&state.facade, &principal, request.task.get()?, request.rest)
+            .await?;
     Ok(Json(json!({"task": task.to_string()})))
 });
 

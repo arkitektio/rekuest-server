@@ -826,6 +826,11 @@ class Mutation:
         resolver=mutations.do_it_myself,
         description="Take on what a dependency asks for yourself: your human agent implements it, and can be pinned to it. Refused when the dependency must not be done by hand, reads an agent's state, or does not describe its actions in full.",
     )
+    take_over = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.take_over,
+        description="Do a held move of your run yourself instead of the robot it waits for: it goes to your inbox, and the workflow carries on when you complete it. With `restOfRun`, you are that dependency until the run ends. Refused as `doItMyself` is.",
+    )
     forget_by_hand = mutation(
         scope="rekuest_root_call",
         resolver=mutations.forget_by_hand,
@@ -1221,6 +1226,11 @@ class Mutation:
         scope="rekuest_write",
         resolver=mutations.save_placement,
         description="Keep where an agent stands in a space (a room), for everyone: the space a blok's `room` names, made when none has it yet.",
+    )
+    set_range = mutation(
+        scope="rekuest_write",
+        resolver=mutations.set_range,
+        description="Say where a movable agent's body may go from where it is placed (a free-driving robot's part of the room), or clear it.",
     )
     reset_placement = mutation(
         scope="rekuest_write",

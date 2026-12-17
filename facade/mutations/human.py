@@ -32,6 +32,15 @@ class DoItMyselfInput:
     dependency: strawberry.ID
 
 
+@strawberry.input(description="Do a held move yourself.")
+class TakeOverInput:
+    task: strawberry.ID
+    rest_of_run: bool = strawberry.field(
+        default=False,
+        description="Also everything the run still asks of that dependency, until it ends.",
+    )
+
+
 @strawberry.input(description="Drop something you took on.")
 class ForgetByHandInput:
     implementation: strawberry.ID
@@ -45,6 +54,15 @@ def do_it_myself(info: Info, input: DoItMyselfInput) -> types.Agent:
     return cast(
         "types.Agent",
         humans.do_it_myself(CallerContext.from_info(info), str(input.dependency)),
+    )
+
+
+def take_over(info: Info, input: TakeOverInput) -> types.Task:
+    return cast(
+        "types.Task",
+        humans.take_over(
+            CallerContext.from_info(info), str(input.task), input.rest_of_run
+        ),
     )
 
 

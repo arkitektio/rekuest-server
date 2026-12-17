@@ -377,7 +377,9 @@ async fn answer_as_command(
 /// changing task is its `task_id`, which does not count.
 fn named_task<D>(message: &FromAgent<D>) -> Option<&str> {
     match message {
-        FromAgent::StatePatch { .. } | FromAgent::StateUpdate { .. } => None,
+        FromAgent::StatePatch { .. } | FromAgent::StateUpdate { .. } | FromAgent::Pose { .. } => {
+            None
+        }
         FromAgent::CancelRequest { task, .. }
         | FromAgent::InterruptRequest { task }
         | FromAgent::PauseRequest { task }
@@ -498,7 +500,8 @@ async fn project(
         | FromAgent::StateSnapshot { .. }
         | FromAgent::SessionInit { .. }
         | FromAgent::Lock { .. }
-        | FromAgent::Unlock { .. } => state::on_state(ctx, agent, frame).await.map(|_| None),
+        | FromAgent::Unlock { .. }
+        | FromAgent::Pose { .. } => state::on_state(ctx, agent, frame).await.map(|_| None),
         _ => reports::on_report(ctx, agent, frame).await.map(|_| None),
     };
     match handled {

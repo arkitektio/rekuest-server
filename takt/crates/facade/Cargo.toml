@@ -40,6 +40,7 @@ uuid.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 futures = "0.3"
+json-patch = "4"
 # The embedding model, as the Python server loads it. `local-only`: the weights are in the
 # image, nothing is fetched. The tokenizer's regex engine is named here rather than through
 # model2vec-rs's `fancy-regex` feature, which also turns on `esaxx_fast` — C++, and with it a

@@ -389,6 +389,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -1288,6 +1291,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -2201,6 +2207,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -3409,6 +3418,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -9552,6 +9564,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -9791,6 +9806,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -10143,6 +10161,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -10355,6 +10376,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -10973,6 +10997,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -11525,6 +11552,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -11845,6 +11875,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -12226,6 +12259,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -12863,6 +12899,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -13631,6 +13670,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -14196,6 +14238,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": "h"
   },
   "hashes": [
@@ -14637,6 +14682,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": "h"
   },
   "hashes": [
@@ -14720,6 +14768,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -14955,6 +15006,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -15063,6 +15117,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -15403,6 +15460,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -15546,6 +15606,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -15991,6 +16054,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -17601,6 +17667,9 @@
    ],
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -17634,6 +17703,9 @@
    ],
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -17668,6 +17740,9 @@
    ],
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -17769,6 +17844,300 @@
   "error": "Asset 'scope': the reference must be 'sha256:' and 64 lowercase hex characters, not 'md5:abc'",
   "error_type": "value_error"
  },
+ "slot that moves": {
+  "input": {
+   "slots": [
+    {
+     "name": "in",
+     "anchor": "tray"
+    }
+   ]
+  },
+  "dump": {
+   "name": null,
+   "description": null,
+   "states": null,
+   "implementations": null,
+   "locks": null,
+   "bloks": null,
+   "assets": null,
+   "slots": [
+    {
+     "name": "in",
+     "affine_matrix": null,
+     "extent": null,
+     "seat_tolerance": null,
+     "anchor": "tray",
+     "reachable_when": null
+    }
+   ],
+   "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
+   "hash": null
+  },
+  "hashes": []
+ },
+ "slot that moves and has a pose": {
+  "input": {
+   "slots": [
+    {
+     "name": "in",
+     "anchor": "stage",
+     "affine_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.1
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "reachable_when": [
+      {
+       "state": "Stage",
+       "path": "/position",
+       "operator": "EQUALS",
+       "value": "load"
+      }
+     ]
+    }
+   ]
+  },
+  "dump": {
+   "name": null,
+   "description": null,
+   "states": null,
+   "implementations": null,
+   "locks": null,
+   "bloks": null,
+   "assets": null,
+   "slots": [
+    {
+     "name": "in",
+     "affine_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.1
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "extent": null,
+     "seat_tolerance": null,
+     "anchor": "stage",
+     "reachable_when": [
+      {
+       "state": "Stage",
+       "path": "/position",
+       "operator": "EQUALS",
+       "value": "load"
+      }
+     ]
+    }
+   ],
+   "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
+   "hash": null
+  },
+  "hashes": []
+ },
+ "slot behind a door": {
+  "input": {
+   "slots": [
+    {
+     "name": "in",
+     "affine_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.1
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "reachable_when": [
+      {
+       "state": "Stage",
+       "path": "/position",
+       "operator": "EQUALS",
+       "value": "load"
+      }
+     ]
+    }
+   ]
+  },
+  "dump": {
+   "name": null,
+   "description": null,
+   "states": null,
+   "implementations": null,
+   "locks": null,
+   "bloks": null,
+   "assets": null,
+   "slots": [
+    {
+     "name": "in",
+     "affine_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.1
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "extent": null,
+     "seat_tolerance": null,
+     "anchor": null,
+     "reachable_when": [
+      {
+       "state": "Stage",
+       "path": "/position",
+       "operator": "EQUALS",
+       "value": "load"
+      }
+     ]
+    }
+   ],
+   "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
+   "hash": null
+  },
+  "hashes": []
+ },
+ "slot that moves, always at its pose": {
+  "input": {
+   "slots": [
+    {
+     "name": "in",
+     "anchor": "stage",
+     "affine_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.1
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    }
+   ]
+  },
+  "error": "The slot 'in' moves with its anchor: say when it is at its pose",
+  "error_type": "value_error"
+ },
+ "slot reachable nowhere": {
+  "input": {
+   "slots": [
+    {
+     "name": "in",
+     "anchor": "stage",
+     "reachable_when": [
+      {
+       "state": "Stage",
+       "path": "/position",
+       "operator": "EQUALS",
+       "value": "load"
+      }
+     ]
+    }
+   ]
+  },
+  "error": "The slot 'in' has no pose to be reachable at: give one",
+  "error_type": "value_error"
+ },
  "blok without args": {
   "input": {
    "bloks": [
@@ -17860,6 +18229,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -18015,6 +18387,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -18163,6 +18538,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -18644,6 +19022,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -18926,6 +19307,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -19509,6 +19893,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -20175,6 +20562,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -21053,6 +21443,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -21312,6 +21705,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -21469,6 +21865,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -21585,6 +21984,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -21706,6 +22108,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -21966,6 +22371,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []
@@ -22634,6 +23042,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -23256,6 +23667,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -23726,6 +24140,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -24911,6 +25328,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -25202,6 +25622,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -25612,6 +26035,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -25858,6 +26284,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": [
@@ -26080,6 +26509,9 @@
    "assets": null,
    "slots": null,
    "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
    "hash": null
   },
   "hashes": []

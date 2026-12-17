@@ -34,7 +34,7 @@ from . import (
     wiregram,
 )
 from .action import Action
-from .agent import Agent, Lock
+from .agent import Agent, AgentRange, Lock
 from .asset import (
     AgentAsset,
     Asset,
@@ -114,7 +114,7 @@ from .task import (
 )
 from .task_trigger import TaskTrigger
 from .testcase import TestCase, TestResult
-from .threed import Occupancy, Placement, Slot, Space, TaughtRoute
+from .threed import Body, Occupancy, Placement, Slot, Space, TaughtRoute
 from .toolbox import Collection, Protocol, Shortcut, ShortcutBinding, Toolbox
 from .trigger import Firing, Signal, SignalDeclaration, Trigger
 from .wiregram import Wiregram
@@ -221,6 +221,8 @@ __all__ = [
     "Space",
     "ActionBlok",
     "Placement",
+    "AgentRange",
+    "Body",
 ]
 
 # --- Forward-reference resolution -------------------------------------------------

@@ -28,6 +28,7 @@ from .human import (
     forget_by_hand,
     human_task_token,
     start_human_task,
+    take_over,
 )
 from .implementation import create_higher_order_implementation, delete_implementation
 from .materialized_blok import (
@@ -84,7 +85,7 @@ from .schedule import (
     update_schedule,
 )
 from .shortcut import bind_shortcut, create_shortcut, delete_shortcut, unbind_shortcut
-from .space import create_space, reset_placement, save_placement
+from .space import create_space, reset_placement, save_placement, set_range
 from .test import create_test_case, create_test_result
 from .trigger import create_trigger, delete_trigger, fire_trigger, update_trigger
 from .wiregram import delete_wiregram, export_wiregram, import_wiregram
@@ -93,11 +94,13 @@ __all__ = [
     "complete_human_task",
     "decline_human_task",
     "do_it_myself",
+    "take_over",
     "ensure_human_agent",
     "forget_by_hand",
     "human_task_token",
     "start_human_task",
     "save_placement",
+    "set_range",
     "create_space",
     "create_resource",
     "update_resource",

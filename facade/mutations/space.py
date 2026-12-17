@@ -14,7 +14,7 @@ from django.db import transaction
 from django.utils.text import slugify
 from kante.types import Info
 
-from facade import inputs, models, types
+from facade import enums, inputs, models, types
 from facade.extent import extent_of, is_placeable
 from facade.types.threed import misfit, occupants
 
@@ -222,6 +222,12 @@ def save_placement(info: Info, input: inputs.SavePlacementInput) -> types.Placem
         elif data.on is not None:
             slot = _spot(info, space, agent, data.on, pose)
             pose = IDENTITY  # at its slot's origin, which is where it landed
+        was = models.Placement.objects.filter(agent=agent).first()
+        moved = was is not None and (
+            was.space_id != space.pk
+            or was.affine_matrix != pose
+            or was.slot_id != (slot.pk if slot is not None else None)
+        )
         models.Placement.objects.filter(agent=agent).exclude(space=space).delete()
         placement, _ = models.Placement.objects.update_or_create(
             space=space,
@@ -235,7 +241,37 @@ def save_placement(info: Info, input: inputs.SavePlacementInput) -> types.Placem
                 moving_to=None,
             ),
         )
+        # A device's frame placed anew: whether its things are still in its slots, a person
+        # checks. A thing (a bench, a rack) carries what is on it along.
+        if moved and agent.kind != enums.AgentKind.THING.value:
+            models.Placement.objects.filter(
+                space=space, on=agent, state="PLACED"
+            ).update(state="UNSURE")
         space.save(update_fields=["updated_at"])
+    return cast("types.Placement", placement)
+
+
+def set_range(info: Info, input: inputs.SetRangeInput) -> types.Placement:
+    """Say where a movable agent's body may go from where it is placed; without an extent,
+    what its app declared holds again. The placement itself stays, and its taught routes."""
+    data = input.to_pydantic()
+    placement = models.Placement.objects.filter(
+        agent_id=data.agent, space__organization=info.context.request.organization
+    ).first()
+    if placement is None:
+        raise ValueError("Place it in a room first.")
+    if not placement.agent.movable:
+        raise ValueError(f"{placement.agent.name} does not move within its frame.")
+    if data.extent is None:
+        placement.range = None
+    else:
+        if not all(math.isfinite(side) and side >= 0 for side in data.extent):
+            raise ValueError("A range is [x, y, z] in meters, none below zero.")
+        placement.range = {"extent": data.extent}
+        if data.affine_matrix is not None:
+            placement.range["affine_matrix"] = _affine(data.affine_matrix)
+    # Past `save`: `updated_at` says when the frame was placed, which routes go stale by.
+    models.Placement.objects.filter(pk=placement.pk).update(range=placement.range)
     return cast("types.Placement", placement)
 
 

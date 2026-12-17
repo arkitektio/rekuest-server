@@ -907,6 +907,9 @@ pub async fn dispatch_due_tasks(ctx: &Context, limit: i64) -> Result<usize, sqlx
             acted += 1;
             continue;
         }
+        if crate::carry::ready(&ctx.db, task).await?.is_some() {
+            continue; // unusable since a moment ago: the next sweep holds it
+        }
         match claim_due(ctx, task).await? {
             None => continue,
             Some(None) => {}
@@ -931,7 +934,8 @@ async fn hold_waiting(ctx: &Context, task: i64) -> Result<bool, sqlx::Error> {
     .bind(task)
     .fetch_one(&ctx.db)
     .await?;
-    if held_before {
+    // Approved as it was; a carry still needs its route.
+    if held_before && !crate::carry::is_waiting(&ctx.db, task).await? {
         return Ok(false);
     }
     let people = crate::place_requires::unconfirmed(&ctx.db, task).await?;

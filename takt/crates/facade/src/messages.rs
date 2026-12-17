@@ -54,6 +54,14 @@ pub struct RegisterDeclaration {
     /// The box it takes in a room: width, height, depth. Sent as `footprint` before the rename.
     #[serde(default, alias = "footprint", skip_serializing_if = "Option::is_none")]
     pub extent: Option<Vec<f64>>,
+    /// What it could reach in theory, in its frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<Value>,
+    /// Whether it moves within its frame, and where its body may go there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movable: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<Value>,
     /// What an older agent says controls its lifecycle. Accepted and never read: the
     /// supervisor is the app that provisioned the client, from the token's `act` claim.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -81,6 +89,9 @@ impl RegisterDeclaration {
             || self.assets.is_some()
             || self.slots.is_some()
             || self.extent.is_some()
+            || self.reach.is_some()
+            || self.movable.is_some()
+            || self.range.is_some()
     }
 }
 
@@ -95,16 +106,22 @@ mod tests {
 
     /// A field this lacks is dropped without a word: the agent registers without it.
     #[test]
-    fn register_keeps_slots_and_extent() {
+    fn register_keeps_what_places_it() {
         let declaration: RegisterDeclaration = serde_json::from_value(json!({
             "slots": [{"name": "insert", "affine_matrix": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.25], [0.0, 0.0, 1.0, 0.1], [0.0, 0.0, 0.0, 1.0]]}],
             "footprint": [0.4, 0.45, 0.4],
+            "reach": {"outer": 0.92},
+            "movable": true,
+            "range": {"extent": [4.0, 0.0, 3.0]},
         }))
         .unwrap();
         let payload: ImplementAgentInputModel =
             serde_json::from_value(serde_json::to_value(&declaration).unwrap()).unwrap();
         assert_eq!(payload.slots.map(|s| s.len()), Some(1));
         assert_eq!(payload.extent, Some(vec![0.4, 0.45, 0.4]));
+        assert_eq!(payload.reach.and_then(|r| r.outer), Some(0.92));
+        assert_eq!(payload.movable, Some(true));
+        assert_eq!(payload.range.map(|r| r.extent), Some(vec![4.0, 0.0, 3.0]));
         // Sent under its new name too.
         let renamed: RegisterDeclaration =
             serde_json::from_value(json!({"extent": [0.5, 1.0, 0.5]})).unwrap();

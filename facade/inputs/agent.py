@@ -6,6 +6,8 @@ from strawberry.experimental import pydantic
 
 from rekuest_core import enums
 from rekuest_core.inputs.models import (
+    AgentRangeInputModel,
+    AgentReachInputModel,
     AgentSlotInputModel,
     AssetInputModel,
     BlokImplementationInputModel,
@@ -170,6 +172,18 @@ class ImplementAgentInputModel(BaseModel):
         # Apps registered before the rename send it as `footprint`.
         validation_alias=AliasChoices("extent", "footprint"),
         description="[x, y, z] in meters: the box it takes in a room, its origin the base centre of its frame (Y up, +Z front)",
+    )
+    reach: AgentReachInputModel | None = Field(
+        default=None,
+        description="What it could reach in theory: outside is impossible, inside only maybe. Null: unknown, unchecked.",
+    )
+    movable: bool | None = Field(
+        default=None,
+        description="It moves within its frame and reports where its body is.",
+    )
+    range: AgentRangeInputModel | None = Field(
+        default=None,
+        description="Where its body may go in its frame (a rail). Null: unknown, unchecked.",
     )
     hash: str | None = Field(
         default=None,

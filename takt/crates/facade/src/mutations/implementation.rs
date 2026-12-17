@@ -1151,6 +1151,8 @@ pub async fn create_implementation(
     let place_requires = checked_place_requires(input)?;
     let routes = checked_routes(input)?;
     let teaches = checked_teaches(input)?;
+    crate::carry::ports(&dump(&input.definition.args))
+        .map_err(|why| Refusal::Invalid(format!("{}: {why}", input.interface)))?;
     sqlx::query(
         "UPDATE facade_implementation SET place_requires = $2, routes = $3, teaches = $4 WHERE id = $1",
     )

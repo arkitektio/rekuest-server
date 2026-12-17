@@ -7,17 +7,20 @@ from typing import TYPE_CHECKING, cast
 
 import strawberry
 import strawberry_django
+from django.db import connection
 from django.db.models import QuerySet
 from kante.types import Info
 
 from facade import filters, models, scalars
 from facade.extent import extent_of
+from facade.types.agent import range_of
 from facade.types.base import build_prescoped_queryset
 
 if TYPE_CHECKING:
     # Named in annotations only: strawberry resolves them when it builds the schema.
-    from facade.types.agent import Agent
+    from facade.types.agent import Agent, AgentRange
     from facade.types.auth import User
+    from facade.types.task import Task
 
 
 @strawberry_django.type(
@@ -41,8 +44,14 @@ class Occupancy:
 class Slot:
     id: strawberry.ID
     name: str
-    affine_matrix: scalars.Args = strawberry_django.field(
-        description="Where a thing's base centre goes, fixed in its owner's frame (a contract: never moved by its owner): a 4x4 affine matrix, row-major, in meters with Y up."
+    affine_matrix: scalars.Args | None = strawberry_django.field(
+        description="Where a thing's base centre goes, fixed in its owner's frame (a contract: never moved by its owner): a 4x4 affine matrix, row-major, in meters with Y up. Null: it moves with its owner (`anchor`), so no route ends there."
+    )
+    anchor: str | None = strawberry_django.field(
+        description="The point of its owner's scene blok (an `Anchor`) to draw it at. Never trusted: the server does not know where it is."
+    )
+    reachable_when: scalars.Args | None = strawberry_django.field(
+        description="What its owner's own state must hold for a route to end at its pose: [{state, path, operator, value}]. Null: always."
     )
     extent: list[float] | None = strawberry_django.field(
         description="[x, y, z] in meters: its box, centred on its origin and rising from it. Null: a point."
@@ -215,6 +224,13 @@ class Placement:
     )
 
     @strawberry_django.field(
+        description="Where a movable agent's body may go from here: as a person set it, else as its app declared. Null: unknown."
+    )
+    def range(self) -> AgentRange | None:
+        row = cast("models.Placement", self)
+        return range_of(row.range or row.agent.range)
+
+    @strawberry_django.field(
         description="Why it does not fit its slot: 'crowded', 'too big', 'not accepted'. Flagged, never refused."
     )
     def misfit(self) -> list[str]:
@@ -233,17 +249,57 @@ class Placement:
         return build_prescoped_queryset(info, queryset, field="space__organization")
 
 
-def route_is_stale(route: models.TaughtRoute) -> bool:
-    """Whether the mover or an owner of either slot was placed anew, or either slot posed
-    anew, since it was taught."""
-    owners = {route.mover_id, route.from_slot.agent_id, route.to_slot.agent_id} - {None}
-    return (
-        route.from_slot.posed_at > route.taught_at
-        or route.to_slot.posed_at > route.taught_at
-        or models.Placement.objects.filter(
-            agent_id__in=owners, updated_at__gt=route.taught_at
-        ).exists()
+@strawberry_django.type(
+    models.Body,
+    description="Where a movable agent is within its frame (RFC-2), as only the agent itself reports.",
+)
+class Body:
+    id: strawberry.ID
+    affine_matrix: scalars.Args | None = strawberry_django.field(
+        description="Its pose in its frame: a 4x4 affine matrix, row-major, in meters with Y up. Null: it never said."
     )
+    state: str = strawberry_django.field(
+        description="PLACED: it stands there; MOVING: on its way to `movingTo`; UNSURE: a move failed."
+    )
+    moving_to: scalars.Args | None = strawberry_django.field(
+        description="While MOVING: the pose it goes to, if it said."
+    )
+    task: Task | None = strawberry_django.field(
+        description="The task that moved it last, or is moving it."
+    )
+    updated_at: datetime.datetime
+
+    @classmethod
+    def get_queryset(
+        cls, queryset: QuerySet[models.Body], info: Info, **kwargs: object
+    ) -> QuerySet[models.Body]:
+        return build_prescoped_queryset(info, queryset, field="agent__organization")
+
+
+def route_is_stale(route: models.TaughtRoute) -> bool:
+    """Whether the mover, an owner of either slot, or what one of them stands on was placed
+    anew, or either slot posed anew, since it was taught. What carries all of them moved none
+    relative to the others, so it does not count (takt's ``routes::taught``)."""
+    if max(route.from_slot.posed_at, route.to_slot.posed_at) > route.taught_at:
+        return True
+    ends = [route.mover_id, route.from_slot.agent_id, route.to_slot.agent_id]
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """WITH RECURSIVE under(root, agent, depth) AS (
+                   SELECT DISTINCT r, r, 0 FROM unnest(%s::bigint[]) r
+                   UNION ALL
+                   SELECT u.root, p.on_id, u.depth + 1
+                     FROM under u JOIN facade_placement p ON p.agent_id = u.agent
+                    WHERE p.on_id IS NOT NULL AND u.depth < 16)
+               SELECT EXISTS (
+                   SELECT 1 FROM facade_placement p LEFT JOIN facade_slot s ON s.id = p.slot_id
+                    WHERE (p.updated_at > %s OR s.posed_at > %s)
+                      AND p.agent_id IN (SELECT agent FROM under GROUP BY agent
+                          HAVING count(DISTINCT root) < (SELECT count(DISTINCT root) FROM under)))""",
+            [ends, route.taught_at, route.taught_at],
+        )
+        row = cursor.fetchone()
+    return bool(row and row[0])
 
 
 @strawberry_django.type(
@@ -267,7 +323,7 @@ class TaughtRoute:
     taught_at: datetime.datetime
 
     @strawberry_django.field(
-        description="The mover or an owner of either slot was placed anew, or either slot posed anew, since: teach it again."
+        description="The mover, an owner of either slot or what one of them stands on was placed anew, or either slot posed anew, since: teach it again."
     )
     def stale(self) -> bool:
         return route_is_stale(cast("models.TaughtRoute", self))

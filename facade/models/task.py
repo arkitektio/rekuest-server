@@ -156,6 +156,11 @@ class Task(models.Model):
     dependencies = models.JSONField(
         blank=True, null=True, help_text="The Args", default=dict, db_default={}
     )
+    taken_over = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Dependencies a person does by hand for the rest of the run: {key: {agent, user, at}}. `dependencies` keeps what was planned",
+    )
     caller = models.ForeignKey(
         "Caller",
         on_delete=models.CASCADE,

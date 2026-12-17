@@ -241,7 +241,7 @@ pub async fn update_task_kind(
     .bind(done)
     .execute(&mut *conn)
     .await?;
-    Ok(())
+    crate::carry::follow(conn, task, kind, done).await
 }
 
 /// A transition to take under the lock (`_claim_task_transition_sync`'s arguments).
@@ -290,6 +290,7 @@ pub async fn claim(ctx: &Context, task: i64, claim: Claim<'_>) -> Result<bool, s
     }
     if claim.mark_done {
         crate::holds::settle_held_children(ctx, task).await?;
+        crate::things::left_moving(ctx, task).await?;
     }
     Ok(true)
 }

@@ -1565,3 +1565,210 @@ async fn only_an_approval_of_a_child_is_remembered() {
     assert!(holds::Remember::parse(Some("FOREVER")).is_err());
     assert_eq!(holds::Remember::parse(None).unwrap(), None);
 }
+
+/// `holder` as it is placed: its state, and the slot it is (last known) in.
+async fn placed(ctx: &Context, holder: i64) -> Option<(String, Option<String>)> {
+    sqlx::query_as(
+        "SELECT p.state, s.name FROM facade_placement p LEFT JOIN facade_slot s ON s.id = p.slot_id
+          WHERE p.agent_id = $1",
+    )
+    .bind(holder)
+    .fetch_optional(&ctx.db)
+    .await
+    .unwrap()
+}
+
+/// `arm.carry(holder, route)` in a workflow: held until the arm is taught the route, then the
+/// holder is where the arm's task says.
+#[tokio::test]
+async fn a_carry_waits_for_its_route_and_its_thing_follows_it() {
+    let Some(ctx) = context().await else { return };
+    let person = Person::new();
+    let desk = person.at_a_desk(&ctx).await;
+    let [flow, arm, bench, holder] = [
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+    ];
+    sqlx::query("UPDATE facade_agent SET kind = 'THING' WHERE id = $1")
+        .bind(holder)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let space: i64 = sqlx::query_scalar(
+        "INSERT INTO facade_space (name, creator_id, organization_id)
+         SELECT 'lab', user_id, organization_id FROM facade_agent WHERE id = $1 RETURNING id",
+    )
+    .bind(bench)
+    .fetch_one(&ctx.db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO facade_placement (role, agent_id, space_id) VALUES ('place', $1, $2)")
+        .bind(bench)
+        .bind(space)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let slots: Vec<i64> = sqlx::query_scalar(
+        "INSERT INTO facade_slot (name, agent_id, affine_matrix)
+         SELECT name, $1, '[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]'
+           FROM unnest(ARRAY['left', 'right']) name RETURNING id",
+    )
+    .bind(bench)
+    .fetch_all(&ctx.db)
+    .await
+    .unwrap();
+
+    let (carrying, carry) = action(&ctx, arm).await;
+    let parts: Vec<Value> = ["handle", "mover", "source", "target", "thing"]
+        .map(|key| json!({"key": key, "kind": "STRING", "nullable": key == "handle" || key == "thing"}))
+        .into();
+    sqlx::query("UPDATE facade_action SET args = $2 WHERE id = $1")
+        .bind(carrying)
+        .bind(json!([
+            {"key": "thing", "kind": "STRUCTURE", "identifier": "@rekuest/thing", "nullable": false},
+            {"key": "route", "kind": "MODEL", "identifier": "@rekuest/trajectory", "nullable": false,
+             "children": parts},
+        ]))
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let (_, workflow) = action(&ctx, flow).await;
+    let parent = root(&ctx, &desk, workflow, "AUTO").await;
+    sqlx::query("UPDATE facade_task SET dependencies = $2 WHERE id = $1")
+        .bind(parent)
+        .bind(json!({
+            "arm": [{"agent": arm.to_string(),
+                     "actions": {"carry": {"implementation": carry.to_string(), "dependencies": {}}}}],
+            "bench": [{"agent": bench.to_string(), "actions": {}}],
+            "holder": [{"agent": holder.to_string(), "actions": {}}],
+        }))
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let ask = || {
+        frame(json!({
+            "type": "ASSIGN_REQUEST", "parent": parent.to_string(),
+            "dependency": "arm", "method": "carry",
+            "args": {"thing": {"__identifier": "@rekuest/thing", "object": "holder"},
+                     "route": {"mover": "arm", "source": "bench.left", "target": "bench.right"}},
+        }))
+    };
+    let carried = async |request: AgentFrame| -> i64 {
+        match route(&ctx, flow, &request, None).await.unwrap() {
+            Some(ToAgent::AssignResponse {
+                task: Some(task), ..
+            }) => task.parse().unwrap(),
+            other => panic!("{other:?}"),
+        }
+    };
+
+    // Untaught: it waits, and nothing is sent.
+    let first = carried(ask()).await;
+    facade::persist::reconcile::dispatch_due_tasks(&ctx, 100)
+        .await
+        .unwrap();
+    assert_eq!(row(&ctx, first).await.latest_event_kind, "HELD");
+    assert!(queued(&ctx, arm).await.is_empty());
+    assert_eq!(placed(&ctx, holder).await, None);
+
+    sqlx::query(
+        "INSERT INTO facade_taughtroute (handle, mover_id, from_slot_id, to_slot_id)
+         VALUES ('left to right', $1, $2, $3)",
+    )
+    .bind(arm)
+    .bind(slots[0])
+    .bind(slots[1])
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    facade::persist::reconcile::release_met(&ctx, 100)
+        .await
+        .unwrap();
+    let sent = queued(&ctx, arm).await;
+    assert_eq!(sent[0]["args"]["route"]["handle"], "left to right");
+    assert_eq!(sent[0]["args"]["thing"]["object"], holder.to_string());
+
+    let report = async |task: i64, kind: &str| {
+        let mut body = json!({"type": kind, "task": task.to_string()});
+        if kind == "FAILED" {
+            body["error"] = json!("dropped");
+        }
+        route(&ctx, arm, &frame(body), None).await.unwrap();
+    };
+    report(first, "STARTED").await;
+    let at = |state: &str, slot: &str| Some((state.to_owned(), Some(slot.to_owned())));
+    assert_eq!(placed(&ctx, holder).await, at("MOVING", "left"));
+    report(first, "COMPLETED").await;
+    assert_eq!(placed(&ctx, holder).await, at("PLACED", "right"));
+
+    // Taught: it is sent at once. It fails, and nobody knows where the holder is.
+    let second = carried(ask()).await;
+    assert_eq!(queued(&ctx, arm).await.len(), 2);
+    report(second, "STARTED").await;
+    report(second, "FAILED").await;
+    assert_eq!(placed(&ctx, holder).await, at("UNSURE", "right"));
+
+    // The route goes stale, the person does the next one by hand, and is the arm from then on.
+    sqlx::query("DELETE FROM facade_taughtroute WHERE mover_id = $1")
+        .bind(arm)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO facade_dependency (key, action_demands, state_demands, auto_resolvable, optional, implementation_id)
+         SELECT 'arm', jsonb_build_array(jsonb_build_object('key', 'carry', 'demand', jsonb_build_object('key', 'carry'),
+                    'definition', jsonb_build_object('key', 'carry', 'name', 'Carry', 'kind', 'FUNCTION', 'args', args))),
+                '[]', false, false, $1 FROM facade_action WHERE id = $2",
+    )
+    .bind(workflow)
+    .bind(carrying)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    let me = facade::registration::ensure_agent(
+        &ctx.db,
+        desk.client,
+        desk.user,
+        desk.organization.unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE facade_agent SET kind = 'HUMAN' WHERE id = $1")
+        .bind(me)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let mine = async |task: i64| -> (i64, String, Value) {
+        sqlx::query_as("SELECT agent_id, latest_event_kind, args FROM facade_task WHERE id = $1")
+            .bind(task)
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap()
+    };
+    // Only that move: the next one waits for the arm again.
+    let mut third = 0;
+    for rest in [false, true] {
+        third = carried(ask()).await;
+        facade::persist::reconcile::dispatch_due_tasks(&ctx, 100)
+            .await
+            .unwrap();
+        let (by, kind, _) = mine(third).await;
+        assert_eq!((by, kind.as_str()), (arm, "HELD"));
+        facade::takeover::take_over(&ctx, &desk, third, rest)
+            .await
+            .unwrap();
+        let (by, kind, args) = mine(third).await;
+        assert_eq!((by, kind.as_str()), (me, "QUEUED"));
+        assert!(args["route"]["handle"].as_str().unwrap().contains(" → "));
+    }
+    let done = facade::human::HumanReport::Complete {
+        returns: Default::default(),
+    };
+    facade::human::report(&ctx, desk.user, desk.organization.unwrap(), third, &done)
+        .await
+        .unwrap();
+    assert_eq!(placed(&ctx, holder).await, at("PLACED", "right"));
+    assert_eq!(mine(carried(ask()).await).await.0, me);
+}

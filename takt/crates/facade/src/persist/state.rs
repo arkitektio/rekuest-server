@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use sqlx::PgConnection;
 
 use crate::context::Context;
-use crate::messages::{is_probe_task, AgentFrame, FromAgent};
+use crate::messages::{is_probe_task, Affine, AgentFrame, FromAgent, PoseState};
 use crate::persist::positions::{position_stamp, session_row, Stamp};
 use crate::persist::{run_after, After, InTxError, InTxResult, PersistResult};
 
@@ -207,6 +207,7 @@ pub fn is_state_report<D>(message: &FromAgent<D>) -> bool {
             | FromAgent::SessionInit { .. }
             | FromAgent::Lock { .. }
             | FromAgent::Unlock { .. }
+            | FromAgent::Pose { .. }
     )
 }
 
@@ -288,8 +289,60 @@ pub async fn on_state_in(
         }
         FromAgent::Lock { key, task } => lock_in(conn, after, agent, key, task).await,
         FromAgent::Unlock { key, .. } => unlock_in(conn, after, agent, key).await,
+        FromAgent::Pose {
+            pose,
+            state,
+            moving_to,
+            task,
+        } => pose_in(conn, agent, *pose, *state, *moving_to, task.as_deref()).await,
         _ => Ok(()),
     }
+}
+
+/// Keep where a movable agent says its body is, in its frame. Its placement (the frame) is left
+/// alone: driving makes no route stale. A report without a pose leaves it where it was last.
+async fn pose_in(
+    conn: &mut PgConnection,
+    agent: i64,
+    pose: Option<Affine>,
+    state: PoseState,
+    moving_to: Option<Affine>,
+    task: Option<&str>,
+) -> InTxResult<()> {
+    let finite = |m: &Affine| m.iter().flatten().all(|v| v.is_finite());
+    if !pose.iter().chain(&moving_to).all(finite) {
+        return Err(InTxError::Refused(
+            "A pose is made of finite numbers.".into(),
+        ));
+    }
+    // The task, when it is one of this agent.
+    let task: Option<i64> = task.and_then(|task| task.parse().ok());
+    let kept = sqlx::query(
+        "INSERT INTO facade_body (agent_id, affine_matrix, state, moving_to, task_id, updated_at)
+         SELECT a.id, $2, $3, $4, (SELECT t.id FROM facade_task t WHERE t.id = $5 AND t.agent_id = a.id), now()
+           FROM facade_agent a WHERE a.id = $1 AND a.movable
+         ON CONFLICT (agent_id) DO UPDATE
+            SET affine_matrix = coalesce(excluded.affine_matrix, facade_body.affine_matrix),
+                state = excluded.state, moving_to = excluded.moving_to,
+                task_id = excluded.task_id, updated_at = now()",
+    )
+    .bind(agent)
+    .bind(pose.map(|m| serde_json::json!(m)))
+    .bind(match state {
+        PoseState::Placed => "PLACED",
+        PoseState::Moving => "MOVING",
+        PoseState::Unsure => "UNSURE",
+    })
+    .bind(moving_to.map(|m| serde_json::json!(m)))
+    .bind(task)
+    .execute(conn)
+    .await?;
+    if kept.rows_affected() == 0 {
+        return Err(InTxError::Refused(
+            "Only an agent declared movable reports a pose.".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Route one of the agent's state or lock reports, in a transaction of its own (a frame without

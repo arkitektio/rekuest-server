@@ -71,7 +71,7 @@ from .task import (
 )
 from .task_trigger import TaskTrigger
 from .testcase import TestCase, TestResult
-from .threed import Occupancy, Placement, Slot, Space, TaughtRoute
+from .threed import Body, Occupancy, Placement, Slot, Space, TaughtRoute
 from .wiregram import Wiregram
 
 __all__ = [
@@ -157,6 +157,7 @@ __all__ = [
     "AgentAsset",
     "Space",
     "Placement",
+    "Body",
     # signals (connected on import)
     "signals",
 ]

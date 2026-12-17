@@ -45,6 +45,36 @@ class SavePlacementInput:
     )
 
 
+class SetRangeInputModel(BaseModel):
+    agent: str = Field(description="The movable agent, placed in a room.")
+    extent: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in meters: the box its body stays in, centred on its origin and rising from it. Null: back to what its app declared.",
+    )
+    affine_matrix: list[list[float]] | None = Field(
+        default=None,
+        description="Where the box's origin is in the agent's frame: a 4x4, row-major, meters, Y up. Null: the frame's origin.",
+    )
+
+
+@pydantic.input(
+    SetRangeInputModel,
+    description="Say where a movable agent's body may go from where it is placed.",
+)
+class SetRangeInput:
+    agent: strawberry.ID
+    extent: list[float] | None = strawberry.field(
+        default=None,
+        description="[x, y, z] in meters: the box its body stays in, centred on its origin and rising from it. Null: back to what its app declared.",
+    )
+    affine_matrix: list[list[float]] | None = strawberry.field(
+        default=None,
+        description="Where the box's origin is in the agent's frame: a 4x4, row-major, meters, Y up. Null: the frame's origin.",
+    )
+
+
 class CreateSpaceInputModel(BaseModel):
     name: str = Field(
         min_length=1, description="What the lab calls the room ('Lab 2.14')."

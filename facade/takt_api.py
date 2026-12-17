@@ -134,6 +134,14 @@ class ReassignRequest(Request):
     implementation: str | None = None
 
 
+class TakeOverRequest(Request):
+    """The principal does a held move by hand, or (``rest``) its dependency until the run ends."""
+
+    principal: Principal
+    task: str
+    rest: bool = False
+
+
 class InquireRequest(Request):
     """Ask about a task. With a principal, only a task they assigned."""
 
@@ -488,6 +496,7 @@ RESUME = Route("resume", TaskAnswer, ControlRequest)
 DECIDE = Route("decide", TaskAnswer, DecideRequest)
 RESCHEDULE = Route("task/reschedule", TaskAnswer, RescheduleRequest)
 REASSIGN = Route("task/reassign", TaskAnswer, ReassignRequest)
+TAKE_OVER = Route("task/take-over", TaskAnswer, TakeOverRequest)
 INQUIRE = Route("inquire", InquireAnswer, InquireRequest)
 BOUNCE = Route("bounce", AgentAnswer, AgentRequest)
 KICK = Route("kick", AgentAnswer, AgentRequest)

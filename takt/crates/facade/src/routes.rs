@@ -7,6 +7,8 @@ use serde_json::{json, Map, Value};
 use sqlx::PgPool;
 
 use crate::place_requires::{bindings_of, resolve, split, Bindings, Found};
+use crate::reach::out_of_reach;
+use rekuest_core::inputs::RouteStateRequirementInputModel as Requirement;
 
 /// A route bound to agents and slots, and the mover's handle for it.
 #[derive(Debug)]
@@ -63,7 +65,58 @@ pub async fn bind(
             "A route is used from within the workflow that declares it.".into(),
         ));
     };
-    bind_in(db, &bindings, mover, source, target).await
+    bind_now(db, &bindings, mover, source, target).await
+}
+
+/// Bind a route under these bindings, to be used right away: its slots are at their pose.
+pub async fn bind_now(
+    db: &PgPool,
+    bindings: &Bindings,
+    mover: &str,
+    source: &str,
+    target: &str,
+) -> Result<Result<Bound, Unmet>, sqlx::Error> {
+    let bound = match bind_in(db, bindings, mover, source, target).await? {
+        Ok(bound) => bound,
+        Err(unmet) => return Ok(Err(unmet)),
+    };
+    Ok(match not_at_its_pose(db, &bound).await? {
+        Some(unmet) => Err(unmet),
+        None => Ok(bound),
+    })
+}
+
+/// Why a slot of the route is not at its pose now (its owner's `reachable_when`). Asked when the
+/// thing departs, never in a forecast: the workflow may bring the owner there first. Whoever
+/// carries it: a person reaches into a device that is not ready no better.
+async fn not_at_its_pose(db: &PgPool, bound: &Bound) -> Result<Option<Unmet>, sqlx::Error> {
+    let mut unmet = vec![];
+    for slot in [&bound.source, &bound.target] {
+        let requires: Option<Value> =
+            sqlx::query_scalar("SELECT reachable_when FROM facade_slot WHERE id = $1")
+                .bind(slot.id)
+                .fetch_optional(db)
+                .await?
+                .flatten();
+        let Some(requires) = requires else { continue };
+        // What it cannot read it cannot vouch for.
+        let Ok(requires) = serde_json::from_value::<Vec<Requirement>>(requires) else {
+            unmet.push(format!(
+                "{}: when it is reachable is unreadable.",
+                slot.name
+            ));
+            continue;
+        };
+        let missing = crate::state_now::unmet(db, slot.owner, &requires).await?;
+        if !missing.is_empty() {
+            unmet.push(format!(
+                "{} is out of reach: {}.",
+                slot.name,
+                missing.join(", ")
+            ));
+        }
+    }
+    Ok((!unmet.is_empty()).then(|| unmet.join(" ")))
 }
 
 /// Bind a route under these bindings.
@@ -102,11 +155,25 @@ pub async fn bind_in(
             mover: mover_id,
             source,
             target,
-            handle: "by hand".into(),
+            handle: route,
             requires: vec![],
         }));
     }
-    let (handle, conditions) = match taught(db, mover_id, &source, &target).await? {
+    for slot in [&source, &target] {
+        if !fixed(db, slot.id).await? {
+            return Ok(Err(format!(
+                "{} moves with its owner: no route ends there.",
+                slot.name
+            )));
+        }
+    }
+    let usable = taught(db, mover_id, &source, &target).await?;
+    if !matches!(usable, Some((_, _, false))) {
+        if let Some(far) = out_of_reach(db, mover_id, [&source, &target]).await? {
+            return Ok(Err(far));
+        }
+    }
+    let (handle, conditions) = match usable {
         None => return Ok(Err(format!("Teach {mover_name} {route}."))),
         Some((_, _, true)) => {
             return Ok(Err(format!(
@@ -160,8 +227,20 @@ pub async fn bind_in(
     }))
 }
 
+/// Whether a slot has a pose: without one it is only drawn, at an anchor.
+async fn fixed(db: &PgPool, slot: i64) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM facade_slot WHERE id = $1 AND affine_matrix IS NOT NULL)",
+    )
+    .bind(slot)
+    .fetch_one(db)
+    .await
+}
+
 /// The mover's taught route between two slots: its handle, conditions, and whether it is stale
-/// (the mover or a slot's owner placed anew, or either slot posed anew, since).
+/// (the mover, a slot's owner or what one of them stands on placed anew, or either slot posed
+/// anew, since; what carries all of them moved none relative to the others). As Python's
+/// `route_is_stale`.
 async fn taught(
     db: &PgPool,
     mover: i64,
@@ -169,9 +248,17 @@ async fn taught(
     target: &Found,
 ) -> Result<Option<(String, Option<Value>, bool)>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT r.handle, r.conditions,
-                EXISTS (SELECT 1 FROM facade_placement p
-                         WHERE p.agent_id IN (r.mover_id, $4, $5) AND p.updated_at > r.taught_at)
+        "WITH RECURSIVE under(root, agent, depth) AS (
+             SELECT DISTINCT r, r, 0 FROM unnest(ARRAY[$1, $4, $5]::bigint[]) r
+             UNION ALL
+             SELECT u.root, p.on_id, u.depth + 1
+               FROM under u JOIN facade_placement p ON p.agent_id = u.agent
+              WHERE p.on_id IS NOT NULL AND u.depth < 16)
+         SELECT r.handle, r.conditions,
+                EXISTS (SELECT 1 FROM facade_placement p LEFT JOIN facade_slot s ON s.id = p.slot_id
+                         WHERE (p.updated_at > r.taught_at OR s.posed_at > r.taught_at)
+                           AND p.agent_id IN (SELECT agent FROM under GROUP BY agent
+                               HAVING count(DISTINCT root) < (SELECT count(DISTINCT root) FROM under)))
              OR EXISTS (SELECT 1 FROM facade_slot s
                          WHERE s.id IN ($2, $3) AND s.posed_at > r.taught_at)
            FROM facade_taughtroute r
@@ -187,7 +274,8 @@ async fn taught(
 }
 
 /// A pair a person could teach now: the mover is bound and can be taught (it declares a
-/// teaching action), both slots resolve and are no dynamic spots, and no fresh route joins them.
+/// teaching action), both slots resolve, are no dynamic spots and not out of its reach, and no
+/// fresh route joins them.
 async fn teachable(
     db: &PgPool,
     bindings: &Bindings,
@@ -207,11 +295,18 @@ async fn teachable(
     if let Some((_, _, false)) = taught(db, mover_id, &source, &target).await? {
         return Ok(None);
     }
+    if out_of_reach(db, mover_id, [&source, &target])
+        .await?
+        .is_some()
+    {
+        return Ok(None);
+    }
     let teaching: Option<(i64, String)> = sqlx::query_as(
         "SELECT i.id, i.teaches ->> 'port' FROM facade_implementation i
            JOIN facade_agent a ON a.id = i.agent_id
           WHERE i.agent_id = $1 AND i.teaches IS NOT NULL AND a.kind <> 'HUMAN'
-            AND NOT EXISTS (SELECT 1 FROM facade_slot s WHERE s.id IN ($2, $3) AND s.dynamic)
+            AND NOT EXISTS (SELECT 1 FROM facade_slot s WHERE s.id IN ($2, $3)
+                               AND (s.dynamic OR s.affine_matrix IS NULL))
           ORDER BY i.id LIMIT 1",
     )
     .bind(mover_id)

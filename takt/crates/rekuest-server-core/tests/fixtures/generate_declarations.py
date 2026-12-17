@@ -408,6 +408,17 @@ cases["state of a callback port"] = record(
 for name, declared in ASSETS.items():
     cases[name] = record({"assets": [declared]})
 
+LOADED = [{"state": "Stage", "path": "/position", "operator": "EQUALS", "value": "load"}]
+POSE = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.1], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+for name, slot in {
+    "slot that moves": {"anchor": "tray"},
+    "slot that moves and has a pose": {"anchor": "stage", "affine_matrix": POSE, "reachable_when": LOADED},
+    "slot behind a door": {"affine_matrix": POSE, "reachable_when": LOADED},
+    "slot that moves, always at its pose": {"anchor": "stage", "affine_matrix": POSE},
+    "slot reachable nowhere": {"anchor": "stage", "reachable_when": LOADED},
+}.items():
+    cases[name] = record({"slots": [{"name": "in", **slot}]})
+
 for name, declared in BLOKS.items():
     cases[name] = record({"bloks": [declared]})
 

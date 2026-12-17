@@ -162,6 +162,8 @@ def create_thing(info: Info, input: inputs.CreateThingInput) -> types.Agent:
     if data.dynamic_slots:
         models.Thing.objects.filter(agent=agent).update(dynamic_slots=True)
     identity = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
+    if any(slot.anchor or slot.reachable_when for slot in data.slots or []):
+        raise ValueError("A thing moves none of its slots and has no state: pose them.")
     for slot in data.slots or []:
         models.Slot.objects.create(
             agent=agent,

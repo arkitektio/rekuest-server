@@ -396,7 +396,7 @@ class AgentSlotInputModel(BaseModel):
     name: str = Field(min_length=1, description="'in', 'out', 'tips'")
     affine_matrix: list[list[float]] | None = Field(
         default=None,
-        description="Where a thing's base centre goes, fixed in the agent's frame (a contract: the agent never moves it): a 4x4 affine matrix, row-major, in meters with Y up. Left out, the agent's origin",
+        description="Where a thing's base centre goes, fixed in the agent's frame (a contract: the agent never moves it): a 4x4 affine matrix, row-major, in meters with Y up. Left out, the agent's origin, or with an `anchor` nowhere fixed",
     )
     extent: list[float] | None = Field(
         default=None,
@@ -406,6 +406,66 @@ class AgentSlotInputModel(BaseModel):
         default=None,
         ge=0,
         description="Set: a thing seats in it, its width and depth matching the box's within this many meters, no taller. Null: whatever fits in the box",
+    )
+    anchor: str | None = Field(
+        default=None,
+        min_length=1,
+        description="The `Anchor` of its scene blok it is drawn at. Without a pose as well, no route ends there",
+    )
+    reachable_when: list["RouteStateRequirementInputModel"] | None = Field(
+        default=None,
+        description="What the agent's own state must hold for a route to end at its pose. Left out: always",
+    )
+
+    @model_validator(mode="after")
+    def _posed(self) -> "AgentSlotInputModel":
+        if self.affine_matrix is None and self.anchor and self.reachable_when:
+            raise ValueError(
+                f"The slot {self.name!r} has no pose to be reachable at: give one"
+            )
+        if self.affine_matrix is not None and self.anchor and not self.reachable_when:
+            raise ValueError(
+                f"The slot {self.name!r} moves with its anchor: say when it is at its pose"
+            )
+        return self
+
+
+class AgentReachInputModel(BaseModel):
+    """What an agent could reach in theory, in its own frame (RFC-2): a shell or a box."""
+
+    outer: float | None = Field(
+        default=None,
+        gt=0,
+        description="A shell's radius, in meters, around its centre (an arm's shoulder)",
+    )
+    inner: float | None = Field(
+        default=None,
+        ge=0,
+        description="In meters: closer to a shell's centre than this it cannot reach",
+    )
+    extent: list[float] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in meters: a box (a gantry's), centred on its origin and rising from it",
+    )
+    affine_matrix: list[list[float]] | None = Field(
+        default=None,
+        description="Where the shell's centre or the box's origin is in the agent's frame: a 4x4 affine matrix, row-major, in meters with Y up. Null: the frame's origin",
+    )
+
+
+class AgentRangeInputModel(BaseModel):
+    """Where a movable agent's body may go within its frame (RFC-2): a box."""
+
+    extent: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="[x, y, z] in meters: a box, centred on its origin and rising from it",
+    )
+    affine_matrix: list[list[float]] | None = Field(
+        default=None,
+        description="Where the box's origin is in the agent's frame: a 4x4 affine matrix, row-major, in meters with Y up. Null: the frame's origin",
     )
 
 
@@ -1684,9 +1744,10 @@ class RouteDeclarationInputModel(BaseModel):
 
 
 class RouteStateRequirementInputModel(BaseModel):
-    """What the mover's own state must hold to carry along a route it was taught."""
+    """What an agent's own state must hold: a mover's to carry along a route it was taught, a
+    slot's owner's for a route to end there."""
 
-    state: str = Field(description="The state's interface on the mover")
+    state: str = Field(description="The state's interface on the agent")
     path: str = Field(description="An RFC 6901 pointer into its value")
     operator: enums.DescriptorOperator = Field(
         description="How the value at `path` compares"

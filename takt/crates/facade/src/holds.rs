@@ -689,12 +689,17 @@ async fn runner_of(conn: &mut PgConnection, task: i64) -> Result<i64, sqlx::Erro
     Ok(lower.unwrap_or(task))
 }
 
-/// The answer to a held child: approved, it is dispatched as any assign is; denied, it ends
-/// `DENIED`, never having run. Its parent and root get the `DECIDED` too. `remember` writes the
-/// allowance in the same transaction as the approval.
-#[allow(clippy::too_many_arguments)]
 /// Let a task held for what was missing run, now nothing is (RFC-2): an automatic approval.
 pub async fn release_met(ctx: &Context, task: i64) -> BackendResult<()> {
+    release(ctx, task, "Nothing is missing any more.", None).await
+}
+
+/// `principal` took the held move over: it is theirs now, and needs nobody's approval.
+pub async fn taken_over(ctx: &Context, principal: &CallerContext, task: i64) -> BackendResult<()> {
+    release(ctx, task, "Done by hand.", Some(&principal.user_sub)).await
+}
+
+async fn release(ctx: &Context, task: i64, why: &str, user: Option<&str>) -> BackendResult<()> {
     let (parent, root): (Option<i64>, Option<i64>) =
         sqlx::query_as("SELECT parent_id, root_id FROM facade_task WHERE id = $1")
             .bind(task)
@@ -703,19 +708,21 @@ pub async fn release_met(ctx: &Context, task: i64) -> BackendResult<()> {
     let watchers = parent
         .map(|parent| watchers(parent, root.unwrap_or(parent)))
         .unwrap_or_default();
-    let why = "Nothing is missing any more.";
     decide_child(
         ctx,
         task,
         &watchers,
         true,
         Some(why.into()),
-        decision(true, Some(why), true, None),
+        decision(true, Some(why), user.is_none(), user),
         None,
     )
     .await
 }
 
+/// The answer to a held child: approved, it is dispatched as any assign is; denied, it ends
+/// `DENIED`, never having run. Its parent and root get the `DECIDED` too. `remember` writes the
+/// allowance in the same transaction as the approval.
 async fn decide_child(
     ctx: &Context,
     task: i64,
@@ -725,6 +732,12 @@ async fn decide_child(
     decided: Value,
     remember: Option<Remember>,
 ) -> BackendResult<()> {
+    // Approved, a carry still needs its route: without it, it goes on waiting for that.
+    let unmet = if approved {
+        crate::carry::ready(&ctx.db, task).await?
+    } else {
+        None
+    };
     let mut tx = ctx.db.begin().await?;
     let kind: Option<(String, bool, Option<chrono::DateTime<Utc>>)> = sqlx::query_as(
         "SELECT latest_event_kind, is_done, not_before FROM facade_task WHERE id = $1 FOR UPDATE",
@@ -734,10 +747,11 @@ async fn decide_child(
     .await?;
     // A scheduled task held before it is due: approving it lifts the hold, it runs when due.
     let early = approved
-        && kind
-            .as_ref()
-            .and_then(|(_, _, due)| *due)
-            .is_some_and(|due| due > Utc::now());
+        && (unmet.is_some()
+            || kind
+                .as_ref()
+                .and_then(|(_, _, due)| *due)
+                .is_some_and(|due| due > Utc::now()));
     if !matches!(&kind, Some((kind, false, _)) if kind == "HELD") {
         return Err(BackendError::Refused(
             "The task is no longer held: someone decided it first.".into(),
@@ -771,12 +785,23 @@ async fn decide_child(
     let mut saved = vec![task];
     if early {
         update_task_kind(&mut tx, task, "QUEUED", false).await?;
+        let mut message = "Approved: it runs when due.".to_owned();
+        if let Some(unmet) = &unmet {
+            // Due now: the sweep holds it with what is missing, and lets it go once nothing is.
+            sqlx::query(
+                "UPDATE facade_task SET not_before = COALESCE(not_before, now()) WHERE id = $1",
+            )
+            .bind(task)
+            .execute(&mut *tx)
+            .await?;
+            message = format!("Approved: it runs when it can. {unmet}");
+        }
         events.push(
             insert_event(
                 &mut *tx,
                 task,
                 "LOG",
-                &NewEvent::default().with_message(Some("Approved: it runs when due.".into())),
+                &NewEvent::default().with_message(Some(message)),
             )
             .await?,
         );

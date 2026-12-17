@@ -552,14 +552,23 @@ async fn resolve_dependency_target(
             "Dependency assignments must have a parent task".into(),
         ));
     };
-    let dependencies: Option<Value> = get(
-        sqlx::query_scalar("SELECT dependencies FROM facade_task WHERE id = $1")
-            .bind(parse_id(parent)?)
+    let parent = parse_id(parent)?;
+    let (dependencies, taken): (Option<Value>, Option<Value>) = get(
+        sqlx::query_as("SELECT dependencies, taken_over FROM facade_task WHERE id = $1")
+            .bind(parent)
             .fetch_optional(&ctx.db)
             .await?,
         "Task",
     )?;
     let dependencies = dependencies.unwrap_or(Value::Null);
+    // A person took it over for the rest of the run.
+    if let Some(person) = taken.and_then(|t| crate::takeover::agent_for(&t, dependency)) {
+        let implementation =
+            crate::takeover::implementation(&ctx.db, parent, dependency, method, person).await?;
+        let implementation = implementation_row(&ctx.db, implementation).await?;
+        let action = action_row(&ctx.db, implementation.action_id).await?;
+        return Ok((action, implementation, json!({})));
+    }
     let Some(entries) = dependencies.get(dependency) else {
         let bound: Vec<&String> = dependencies
             .as_object()
@@ -1494,6 +1503,8 @@ fn check_it_is_the_same_call(existing: &ExistingRow, input: &AssignInput) -> Bac
 struct NewTask {
     action: i64,
     args: Map<String, Value>,
+    /// Of the args as they were called with, where those differ (a carry's).
+    args_hash: Option<String>,
     reference: String,
     parent: Option<i64>,
     parent_step: Option<i64>,
@@ -1545,6 +1556,7 @@ impl NewTask {
         Self {
             action,
             args: Map::new(),
+            args_hash: None,
             reference,
             parent: None,
             parent_step: None,
@@ -1600,7 +1612,11 @@ impl NewTask {
         )
         .bind(self.action)
         .bind(sqlx::types::Json(Value::Object(self.args.clone())))
-        .bind(args_hash(&self.args))
+        .bind(
+            self.args_hash
+                .clone()
+                .unwrap_or_else(|| args_hash(&self.args)),
+        )
         .bind(&self.reference)
         .bind(self.parent)
         .bind(self.parent_step)
@@ -1944,6 +1960,33 @@ async fn assign_traced(
             }
         };
 
+    // A carry names its thing and its route as the workflow does: bound here.
+    let carry = crate::carry::ports(&action.args).map_err(BackendError::Refused)?;
+    let called_with = args_hash(&input.args);
+    let mut bound_input = None;
+    if let Some(ports) = &carry {
+        if implementation.higher_order_for_id.is_some() {
+            return Err(BackendError::Refused(
+                "A higher-order implementation carries nothing.".into(),
+            ));
+        }
+        let parent = input.parent.as_deref().map(parse_id).transpose()?;
+        let args = crate::carry::asked(
+            &ctx.db,
+            ports,
+            parent,
+            input.dependency.as_deref(),
+            &input.args,
+        )
+        .await?;
+        bound_input = Some(AssignInput {
+            args,
+            ..input.clone()
+        });
+    }
+    let called = input;
+    let input = bound_input.as_ref().unwrap_or(input);
+
     // The args must fit the action's ports; an action without ports accepts anything.
     if action
         .args
@@ -2003,7 +2046,11 @@ async fn assign_traced(
         }
         _ => None,
     };
-    let held = parent.is_some() && policy == holds::ASK && !input.unheld && allowance.is_none();
+    let held = parent.is_some()
+        && policy == holds::ASK
+        && !input.unheld
+        && allowance.is_none()
+        && !by_hand(&ctx.db, parent, input.dependency.as_deref()).await?;
     let space = hinted_space(ctx, organization, input, parent).await?;
 
     let mut not_before = input.not_before;
@@ -2128,6 +2175,8 @@ async fn assign_traced(
             .await?,
         ));
     }
+    // What its agent is handed: the call's args, a carry's route bound once it can be used.
+    let mut args = input.args.clone();
     // What it waits on (RFC-2): run now, it is due now, and the due sweep holds it with what
     // is missing (a place, a person's confirmation) or hands it over.
     if !delayed && !held {
@@ -2168,7 +2217,21 @@ async fn assign_traced(
                     .await?
                     .is_err()
             }
-            _ => false,
+            _ => match (&carry, parent) {
+                (Some(ports), Some(parent)) => {
+                    match crate::carry::bind(&ctx.db, ports, parent, implementation.agent_id, &args)
+                        .await?
+                    {
+                        Ok(bound) if !unconfirmed && !unmet => {
+                            crate::carry::fill(&mut args, ports, &bound);
+                            false
+                        }
+                        Ok(_) => false, // bound when it is handed over
+                        Err(_) => true,
+                    }
+                }
+                _ => false,
+            },
         };
         if unconfirmed || unmet || route_unmet {
             if !hooks.is_empty() {
@@ -2199,7 +2262,8 @@ async fn assign_traced(
     let row = NewTask {
         on_lost,
         max_resumes: input.max_resumes,
-        args: input.args.clone(),
+        args: args.clone(),
+        args_hash: Some(called_with),
         parent,
         parent_step: parent.and(input.parent_step),
         call_key: parent.and(input.call_key.clone()),
@@ -2243,7 +2307,7 @@ async fn assign_traced(
         Ok(task) => task,
         Err(e) if is_unique_violation(&e) => {
             drop(tx);
-            return lost_reference_race(ctx, caller, input, &reference, e).await;
+            return lost_reference_race(ctx, caller, called, &reference, e).await;
         }
         Err(e) => return Err(e.into()),
     };
@@ -2259,7 +2323,7 @@ async fn assign_traced(
             parent_id: parent,
             implementation_id: implementation.id,
             agent_id: implementation.agent_id,
-            args: &input.args,
+            args: &args,
         },
         principal,
     )
@@ -2313,7 +2377,7 @@ async fn assign_traced(
             probe: false,
             capture: Some(input.capture.unwrap_or(false)),
             reference: Some(reference.clone()),
-            args: input.args.clone(),
+            args,
             message: None,
             user: principal.user_sub.clone(),
             assigner,
@@ -2375,6 +2439,22 @@ async fn assign_traced(
     })
 }
 
+/// Whether a person took `dependency` over for the rest of the run: what it is asked for is
+/// theirs to do, not to approve.
+async fn by_hand(
+    db: &PgPool,
+    parent: Option<i64>,
+    dependency: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM facade_task WHERE id = $1 AND taken_over ? $2)",
+    )
+    .bind(parent)
+    .bind(dependency.unwrap_or_default())
+    .fetch_one(db)
+    .await
+}
+
 /// The task another backend created for this very assign a moment ago (`_lost_reference_race`),
 /// after the insert hit a unique constraint. None means the violation was about something else.
 async fn lost_reference_race(
@@ -2420,6 +2500,12 @@ async fn assign_higher_order(
     )
     .await?;
     let lower_action = action_row(&ctx.db, lower.action_id).await?;
+    if !matches!(crate::carry::ports(&lower_action.args), Ok(None)) {
+        return Err(BackendError::Refused(
+            "An action that carries a thing is called by a workflow itself, not through another."
+                .into(),
+        ));
+    }
     let higher_action = action_row(&ctx.db, higher.action_id).await?;
     if !agent_is_available(ctx, lower.agent_id).await? {
         return Err(BackendError::Refused(format!(

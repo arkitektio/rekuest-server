@@ -9,6 +9,7 @@ from authentikate.models import App, Client, Release
 from facade import enums, models, takt, takt_api
 from facade.caller_context import CallerContext
 from facade.json_types import JSONObject
+from rekuest.contract import ADMIN, COORDINATOR
 from rekuest_core.enums import ActionKind
 from rekuest_core.inputs.models import (
     ArgPortInputModel,
@@ -28,6 +29,10 @@ def human_client() -> Client:
         defaults=dict(release=release, iss="rekuest", name="human"),
     )
     return client
+
+
+#: What types the route of an action that carries (``takt/crates/facade/src/carry.rs``).
+TRAJECTORY = "@rekuest/trajectory"
 
 
 def _principal(context: CallerContext) -> takt_api.Principal:
@@ -259,6 +264,51 @@ def do_it_myself(context: CallerContext, dependency: str) -> models.Agent:
         ),
     )
     return agent
+
+
+def take_over(context: CallerContext, task: str, rest: bool) -> models.Task:
+    """The person does the held move ``task`` themselves; with ``rest``, everything the run
+    still asks of that dependency."""
+    ensure_human_agent(context)
+    answer = takt.call(
+        takt_api.TAKE_OVER,
+        takt_api.TakeOverRequest(principal=_principal(context), task=task, rest=rest),
+    )
+    return models.Task.objects.get(pk=answer.task)
+
+
+def can_take_over(context: CallerContext, task: models.Task) -> bool:
+    """Whether ``task`` is a held move that takt (``takeover.rs``) would let the person do by hand."""
+    if task.latest_event_kind != "HELD" or task.parent is None or not task.dependency:
+        return False
+    if task.dispatch_attempts or task.agent is None:
+        return False
+    if task.agent.kind in ("THING", "HUMAN"):
+        return False
+    # A move waits while its route is still only named (takt's ``carry::is_waiting``).
+    route = next(
+        (
+            (task.args or {}).get(port["key"]) or {}
+            for port in task.action.args or ()
+            if port.get("identifier") == TRAJECTORY
+        ),
+        None,
+    )
+    if route is None or route.get("thing"):
+        return False
+    run = (task.root or task).caller
+    mine = run is not None and run.user_id == context.user.pk
+    if not mine and not {COORDINATOR, ADMIN} & set(context.roles):
+        return False
+    dependency = models.Dependency.objects.filter(
+        implementation_id=task.parent.implementation_id, key=task.dependency
+    ).first()
+    return (
+        dependency is not None
+        and dependency.manual
+        and not dependency.slots
+        and all(state.get("optional") for state in dependency.state_demands or ())
+    )
 
 
 def forget(context: CallerContext, implementation: str) -> models.Agent:

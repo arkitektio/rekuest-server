@@ -96,6 +96,21 @@ class Agent(models.Model):
         blank=True,
         help_text="[x, y, z] in meters: the box it takes in a room, its origin the base centre (Y up, +Z front), as its app declared it or (a thing) as it was given. What makes it placeable; its default scene blok is drawn fitted into it.",
     )
+    reach = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="What it could reach in theory, at its grip point and in its frame (meters, Y up): {outer, inner} a shell around its centre, or {extent} a box; posed by affine_matrix. Outside is impossible, inside only maybe. Null: unknown, unchecked.",
+    )
+    movable = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="It moves within its frame and reports where its body is, as its app declared.",
+    )
+    range = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Where its body may go in its frame, as its app declared it (a rail): {extent, affine_matrix}, a box in meters, Y up. Null: unknown, unchecked.",
+    )
     supervisor = models.CharField(
         max_length=1000,
         null=True,

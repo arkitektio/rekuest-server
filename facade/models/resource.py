@@ -86,7 +86,8 @@ class Resource(models.Model):
 
 
 class Thing(models.Model):
-    """What makes an agent of kind ``THING`` a thing: its label and design. Never interpreted."""
+    """What makes an agent of kind ``THING`` a thing: its label and design. Only matched by an action
+    that carries one label of thing."""
 
     agent_id: int
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import strawberry
 import strawberry_django
@@ -39,6 +39,42 @@ class AgentHardware:
     gpus: list[AgentGpu] = strawberry.field(description="Its GPUs.")
 
 
+@strawberry.type(
+    description="What an agent could reach in theory, at its grip point, in meters (RFC-2): a shell (`outer`) or a box (`extent`)."
+)
+class AgentReach:
+    outer: float | None = strawberry.field(
+        description="A shell's radius around its centre."
+    )
+    inner: float | None = strawberry.field(
+        description="Closer to a shell's centre than this it cannot reach."
+    )
+    extent: list[float] | None = strawberry.field(
+        description="[x, y, z]: a box, centred on its origin and rising from it."
+    )
+    affine_matrix: list[list[float]] | None = strawberry.field(
+        description="Where the shell's centre or the box's origin is in the agent's frame: a 4x4, row-major, Y up. Null: the frame's origin."
+    )
+
+
+@strawberry.type(
+    description="Where a movable agent's body may go within its frame (RFC-2): a box, in meters."
+)
+class AgentRange:
+    extent: list[float] = strawberry.field(
+        description="[x, y, z]: centred on its origin and rising from it."
+    )
+    affine_matrix: list[list[float]] | None = strawberry.field(
+        description="Where the box's origin is in the agent's frame: a 4x4, row-major, Y up. Null: the frame's origin."
+    )
+
+
+def range_of(kept: dict[str, Any] | None) -> AgentRange | None:
+    if kept is None:
+        return None
+    return AgentRange(extent=kept["extent"], affine_matrix=kept.get("affine_matrix"))
+
+
 if TYPE_CHECKING:
     # Named in annotations only: strawberry resolves them when it builds the schema.
     from facade.types.asset import AgentAsset
@@ -51,7 +87,7 @@ if TYPE_CHECKING:
     from facade.types.shelve import MemoryShelve
     from facade.types.state import State
     from facade.types.task import Task
-    from facade.types.threed import Placement, Slot, TaughtRoute
+    from facade.types.threed import Body, Placement, Slot, TaughtRoute
     from facade.types.trigger import Trigger
 
 
@@ -243,6 +279,38 @@ class Agent:
     )
     def extent(self) -> list[float] | None:
         return extent_of(row_of(self, models.Agent))
+
+    @strawberry_django.field(
+        only=["reach"],
+        description="What it could reach in theory, as its app declared it: outside is impossible, inside only maybe. Null: unknown.",
+    )
+    def reach(self) -> AgentReach | None:
+        reach = row_of(self, models.Agent).reach
+        if reach is None:
+            return None
+        return AgentReach(
+            outer=reach.get("outer"),
+            inner=reach.get("inner"),
+            extent=reach.get("extent"),
+            affine_matrix=reach.get("affine_matrix"),
+        )
+
+    movable: bool = strawberry_django.field(
+        description="It moves within its frame and reports where its body is."
+    )
+
+    @strawberry_django.field(
+        only=["range"],
+        description="Where its body may go in its frame, as its app declared it. Null: unknown.",
+    )
+    def range(self) -> AgentRange | None:
+        return range_of(row_of(self, models.Agent).range)
+
+    @strawberry_django.field(
+        description="Where its body is in its frame, as it last reported. Null: it never did."
+    )
+    def body(self) -> Body | None:
+        return cast("Body | None", models.Body.objects.filter(agent_id=self.id).first())
 
     @strawberry_django.field(
         description="The box its app declared: its extent.",

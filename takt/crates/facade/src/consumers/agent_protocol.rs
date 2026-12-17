@@ -30,7 +30,7 @@ use crate::consumers::connections::Control;
 use crate::context::Context;
 use crate::message_router;
 use crate::messages::{
-    AgentFrame, Diagnostic, FromAgent, ToAgent, ToAgentFrame, FEATURE_PROTOCOL_2,
+    AgentFrame, Diagnostic, FromAgent, ToAgent, ToAgentFrame, FEATURE_POSE, FEATURE_PROTOCOL_2,
 };
 use crate::persist::positions;
 use crate::persist::{caller_ops, leases, reconcile};
@@ -501,6 +501,7 @@ async fn register(
         agent: agent.to_string(),
         hash: Some(hash).filter(|hash| !hash.is_empty()),
         diagnostics,
+        features: vec![FEATURE_POSE.into()],
     });
     Ok(Registered {
         agent,
