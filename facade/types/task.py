@@ -360,6 +360,12 @@ class Task:
         return awaited_locks(row_of(self, models.Task))
 
     @strawberry_django.field(
+        description="What is in its way while it runs, and what to do about it ('Clear scope.stage: holder 2 is in it.'): it goes on by itself once that is seen to."
+    )
+    def waits_until(self) -> str | None:
+        return (row_of(self, models.Task).waiting_for or {}).get("why")
+
+    @strawberry_django.field(
         description="The tasks that wait for each other, this one among them: none can go on until one is stopped."
     )
     def waits_in_circle(self) -> list[Task]:

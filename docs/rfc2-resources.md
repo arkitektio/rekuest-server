@@ -369,14 +369,22 @@ for another agent's sake (the stage must stay put while the arm reaches in).
   it checked that the thing is in the source and nothing in the target. A task asks for the slots
   of its route and its agent's own (`self.gripper`); locking a full slot only to work on what is
   in it (a pipette) cannot be asked for yet.
+- **A slot can bring its owner's locks**: `app.slot("stage", pose=..., reachable_when=[AT_LOAD],
+  locks=["motion"])`. Whoever reaches into it has the microscope's `motion` too, so the stage
+  stays. Its pose is looked at before that is asked for, and again once it is had. Who runs on
+  that agent itself, or under a task of its that has the lock, need not ask.
+- **What is in the way is waited for**, not refused: a full target, a thing that is not where the
+  route starts, or unsure, a stage that is not at its pose. The task says what to do ("Clear
+  scope.stage: holder 2 is in it.") and goes on once it is done. It keeps no lock of another agent
+  meanwhile: that agent may be what clears it. Refused is only what nobody can see to: a slot that
+  does not exist, an agent that lends no locks.
 - **A gripper is a slot** of the robot, at an `anchor`: it moves with it, and no route ends there.
   A robot that declares one can carry in two steps: `with route.taking(thing, into="gripper")`
   takes the thing, the source and the gripper, and gives the source back when the thing is in the
   gripper; `with route.putting(thing)` takes the target, and gives everything back when it is
   there. The thing is in one slot all along, its `moving` is the task's all along. `moving` is the
   default: it has the target before it grips. `putting` may have to wait with the thing in the
-  gripper, or is refused because something is in the target; the action can catch that and the
-  thing is still in the gripper. Both belong to one action: a task that fails with the thing in
+  gripper. Both belong to one action: a task that fails with the thing in
   its gripper leaves it unsure, last seen there.
 - **Keyed by dependency.** A workflow names a lock as it names a place: `'<dependency>.<lock>'`
   (`microscope.motion`), resolved over what the run is bound to. In a robot's action `moving` names

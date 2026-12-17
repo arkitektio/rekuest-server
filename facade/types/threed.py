@@ -54,6 +54,9 @@ class Slot:
     reachable_when: scalars.Args | None = strawberry_django.field(
         description="What its owner's own state must hold for a route to end at its pose: [{state, path, operator, value}]. Null: always."
     )
+    locks: list[str] | None = strawberry_django.field(
+        description="Its owner's locks whoever reaches into it needs: its owner does nothing else with them meanwhile."
+    )
     extent: list[float] | None = strawberry_django.field(
         description="[x, y, z] in meters: its box, centred on its origin and rising from it. Null: a point."
     )

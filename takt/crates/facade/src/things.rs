@@ -168,6 +168,8 @@ async fn place(
         .await
         .map_err(db)?;
     tx.commit().await.map_err(db)?;
+    // Who waited for this goes on.
+    locks::look_again(ctx).await.map_err(db)?;
     Ok(())
 }
 

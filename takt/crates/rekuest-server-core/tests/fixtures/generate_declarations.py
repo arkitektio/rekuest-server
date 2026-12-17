@@ -414,6 +414,7 @@ for name, slot in {
     "slot that moves": {"anchor": "tray"},
     "slot that moves and has a pose": {"anchor": "stage", "affine_matrix": POSE, "reachable_when": LOADED},
     "slot behind a door": {"affine_matrix": POSE, "reachable_when": LOADED},
+    "slot of a stage that must stay": {"affine_matrix": POSE, "locks": ["motion"]},
     "slot that moves, always at its pose": {"anchor": "stage", "affine_matrix": POSE},
     "slot reachable nowhere": {"anchor": "stage", "reachable_when": LOADED},
 }.items():

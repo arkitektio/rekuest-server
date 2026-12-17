@@ -1029,6 +1029,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -1255,6 +1256,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -6850,6 +6852,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -7213,6 +7216,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -7645,6 +7649,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -8008,6 +8013,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -8388,6 +8394,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -8751,6 +8758,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -9165,6 +9173,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -9528,6 +9537,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -13471,6 +13481,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -13634,6 +13645,7 @@
        "auto_resolvable": true,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
@@ -14177,6 +14189,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -17868,7 +17881,8 @@
      "extent": null,
      "seat_tolerance": null,
      "anchor": "tray",
-     "reachable_when": null
+     "reachable_when": null,
+     "locks": null
     }
    ],
    "extent": null,
@@ -17969,7 +17983,8 @@
        "operator": "EQUALS",
        "value": "load"
       }
-     ]
+     ],
+     "locks": null
     }
    ],
    "extent": null,
@@ -18069,6 +18084,98 @@
        "operator": "EQUALS",
        "value": "load"
       }
+     ],
+     "locks": null
+    }
+   ],
+   "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
+   "hash": null
+  },
+  "hashes": []
+ },
+ "slot of a stage that must stay": {
+  "input": {
+   "slots": [
+    {
+     "name": "in",
+     "affine_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.1
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "locks": [
+      "motion"
+     ]
+    }
+   ]
+  },
+  "dump": {
+   "name": null,
+   "description": null,
+   "states": null,
+   "implementations": null,
+   "locks": null,
+   "bloks": null,
+   "assets": null,
+   "slots": [
+    {
+     "name": "in",
+     "affine_matrix": [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.1
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "extent": null,
+     "seat_tolerance": null,
+     "anchor": null,
+     "reachable_when": null,
+     "locks": [
+      "motion"
      ]
     }
    ],
@@ -21374,6 +21481,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -21614,6 +21722,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -22988,6 +23097,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -23006,6 +23116,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -23613,6 +23724,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -23631,6 +23743,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -24086,6 +24199,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -24104,6 +24218,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25274,6 +25389,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25292,6 +25408,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25568,6 +25685,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25586,6 +25704,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25981,6 +26100,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -25999,6 +26119,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -26230,6 +26351,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
@@ -26248,6 +26370,7 @@
        "auto_resolvable": false,
        "thing": null,
        "slots": null,
+       "locks": null,
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,

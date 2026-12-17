@@ -354,7 +354,7 @@ class Task(models.Model):
     waiting_for = models.JSONField(
         null=True,
         blank=True,
-        help_text="What it waits for while it runs: {locks: [{agent, key, held_by}], circle?: [task]}",
+        help_text="What it waits for while it runs: {locks: [{agent, key, held_by}], why?, circle?: [task]}",
     )
 
     def __str__(self) -> str:

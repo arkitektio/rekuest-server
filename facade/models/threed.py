@@ -79,6 +79,11 @@ class Slot(models.Model):
         blank=True,
         help_text="What its owner's own state must hold for a route to end at its pose: [{state, path, operator, value}]. Null: always",
     )
+    locks = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Its owner's locks whoever reaches into it needs (['motion']). Null: none",
+    )
     extent = models.JSONField(
         null=True,
         blank=True,

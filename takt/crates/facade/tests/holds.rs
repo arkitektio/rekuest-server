@@ -1697,13 +1697,25 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
         }
         route(&ctx, arm, &frame(body), None).await.unwrap();
     };
-    let asking = async |task: i64, locks: Value| {
+    let request = async |by: i64, task: i64, locks: Value| {
         let body = json!({"type": "REQUEST_LOCKS", "task": task.to_string(), "locks": locks});
         let request = frame(body);
-        route(&ctx, arm, &request, None).await.unwrap();
-        let answer = queued(&ctx, arm).await.pop().unwrap();
+        route(&ctx, by, &request, None).await.unwrap();
+        request.id
+    };
+    let answered = async |by: i64| {
+        let answer = queued(&ctx, by).await.pop().unwrap();
         assert_eq!(answer["type"], "LOCKS_RESPONSE");
-        (request.id, answer["error"].as_str().map(str::to_owned))
+        answer["error"].as_str().map(str::to_owned)
+    };
+    let asking =
+        async |task: i64, locks: Value| (request(arm, task, locks).await, answered(arm).await);
+    let in_the_way = async |task: i64| -> Option<String> {
+        sqlx::query_scalar("SELECT waiting_for ->> 'why' FROM facade_task WHERE id = $1")
+            .bind(task)
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap()
     };
     let lock = async |task: i64| {
         let locks = json!([{"agent": holder.to_string(), "key": "moving"},
@@ -1780,7 +1792,9 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     queued(&ctx, arm).await;
     report(two, "STARTED").await;
     let all = json!([moving, {"slot": left}, grip]);
-    let homeless = asking(two, all.clone()).await.1.unwrap();
+    let taking = request(arm, two, all).await;
+    assert!(queued(&ctx, arm).await.is_empty());
+    let homeless = in_the_way(two).await.unwrap();
     assert!(homeless.contains("is in no room yet"), "{homeless}");
     sqlx::query("INSERT INTO facade_placement (role, agent_id, space_id) VALUES ('place', $1, $2)")
         .bind(arm)
@@ -1788,8 +1802,8 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
         .execute(&ctx.db)
         .await
         .unwrap();
-    let (taking, refused) = asking(two, all).await;
-    assert_eq!(refused, None);
+    facade::locks::look_again(&ctx).await.unwrap();
+    assert_eq!(answered(arm).await, None);
     say_at(two, "MOVING", "self.gripper").await;
     assert_eq!(placed(&ctx, holder).await, at("MOVING", "left"));
     say_at(two, "PLACED", "self.gripper").await;
@@ -1803,6 +1817,44 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     assert_eq!(placed(&ctx, holder).await, at("UNSURE", "gripper"));
     assert_eq!(locked().await, 0);
     put_back().await;
+
+    // The run keeps the holder, and two of its carries borrow it, one after the other.
+    let has_it = async || -> Option<i64> {
+        sqlx::query_scalar("SELECT hold_by_id FROM facade_lock WHERE agent_id = $1")
+            .bind(holder)
+            .fetch_optional(&ctx.db)
+            .await
+            .unwrap()
+    };
+    queued(&ctx, flow).await;
+    let keep = json!([{"dependency": "holder", "key": "moving"}]);
+    let keeping = request(flow, parent, keep).await;
+    assert_eq!(answered(flow).await, None);
+    let pair = [carried(ask()).await, carried(ask()).await];
+    for task in pair {
+        report(task, "STARTED").await;
+    }
+    queued(&ctx, arm).await;
+    assert_eq!(lock(pair[0]).await, None);
+    let both = json!([moving, {"slot": left}, {"slot": right}]);
+    request(arm, pair[1], both).await;
+    assert!(queued(&ctx, arm).await.is_empty());
+    assert_eq!(has_it().await, Some(pair[0]));
+    say(pair[0], "MOVING").await;
+    say(pair[0], "PLACED").await;
+    report(pair[0], "COMPLETED").await;
+    // It is the run's again, and no more where the second one fetches it.
+    assert_eq!(has_it().await, Some(parent));
+    let why = in_the_way(pair[1]).await.unwrap();
+    assert!(why.contains("put it there"), "{why}");
+    put_back().await;
+    facade::locks::look_again(&ctx).await.unwrap();
+    assert_eq!(answered(arm).await, None);
+    assert_eq!(has_it().await, Some(pair[1]));
+    report(pair[1], "COMPLETED").await;
+    let back = json!({"type": "REQUEST_UNLOCK", "task": parent.to_string(), "request": keeping});
+    route(&ctx, flow, &frame(back), None).await.unwrap();
+    assert_eq!(locked().await, 0);
 
     // The route goes stale, the person does the next one by hand, and is the arm from then on.
     sqlx::query("DELETE FROM facade_taughtroute WHERE mover_id = $1")

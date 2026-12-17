@@ -4,7 +4,7 @@
 //! conditions met. Unmet holds that move until a person sees to it.
 
 use serde_json::{json, Value};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use crate::locks::Want;
 use crate::place_requires::{resolve, split, Bindings, Found};
@@ -81,37 +81,43 @@ pub async fn bind_now(
     })
 }
 
-/// Why a slot of the route is not at its pose now (its owner's `reachable_when`). Asked when the
-/// thing sets off, never in a forecast: the workflow may bring the owner there first. Whoever
-/// carries it: a person reaches into a device that is not ready no better.
+/// Why a slot of the route is not at its pose now. Asked when the thing sets off, never in a
+/// forecast: the workflow may bring the owner there first. Whoever carries it: a person reaches
+/// into a device that is not ready no better.
 async fn not_at_its_pose(db: &PgPool, bound: &Bound) -> Result<Option<Unmet>, sqlx::Error> {
+    let mut conn = db.acquire().await?;
     let mut unmet = vec![];
     for slot in [&bound.source, &bound.target] {
-        let requires: Option<Value> =
-            sqlx::query_scalar("SELECT reachable_when FROM facade_slot WHERE id = $1")
-                .bind(slot.id)
-                .fetch_optional(db)
-                .await?
-                .flatten();
-        let Some(requires) = requires else { continue };
-        // What it cannot read it cannot vouch for.
-        let Ok(requires) = serde_json::from_value::<Vec<Requirement>>(requires) else {
-            unmet.push(format!(
-                "{}: when it is reachable is unreadable.",
-                slot.name
-            ));
-            continue;
-        };
-        let missing = crate::state_now::unmet(db, slot.owner, &requires).await?;
-        if !missing.is_empty() {
-            unmet.push(format!(
-                "{} is out of reach: {}.",
-                slot.name,
-                missing.join(", ")
-            ));
-        }
+        unmet.extend(away(&mut conn, slot.owner, &slot.slot, &slot.name).await?);
     }
     Ok((!unmet.is_empty()).then(|| unmet.join(" ")))
+}
+
+/// Why the slot `slot` of `owner`, which a person knows as `name`, is not at its pose now (its
+/// `reachable_when`, on its owner's state).
+pub async fn away(
+    conn: &mut PgConnection,
+    owner: i64,
+    slot: &str,
+    name: &str,
+) -> Result<Option<Unmet>, sqlx::Error> {
+    let requires: Option<Value> = sqlx::query_scalar(
+        "SELECT reachable_when FROM facade_slot WHERE agent_id = $1 AND name = $2",
+    )
+    .bind(owner)
+    .bind(slot)
+    .fetch_optional(&mut *conn)
+    .await?
+    .flatten();
+    let Some(requires) = requires else {
+        return Ok(None);
+    };
+    // What it cannot read it cannot vouch for.
+    let Ok(requires) = serde_json::from_value::<Vec<Requirement>>(requires) else {
+        return Ok(Some(format!("{name}: when it is reachable is unreadable.")));
+    };
+    let missing = crate::state_now::unmet(conn, owner, &requires).await?;
+    Ok((!missing.is_empty()).then(|| format!("{name} is out of reach: {}.", missing.join(", "))))
 }
 
 /// Bind a route under these bindings.

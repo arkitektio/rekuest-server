@@ -416,6 +416,10 @@ class AgentSlotInputModel(BaseModel):
         default=None,
         description="What the agent's own state must hold for a route to end at its pose. Left out: always",
     )
+    locks: list[str] | None = Field(
+        default=None,
+        description="The agent's locks whoever reaches into it needs: it does nothing else with them meanwhile ('motion')",
+    )
 
     @model_validator(mode="after")
     def _posed(self) -> "AgentSlotInputModel":

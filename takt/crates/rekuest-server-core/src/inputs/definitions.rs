@@ -2106,6 +2106,9 @@ pub struct AgentSlotInputModel {
     /// What the agent's own state must hold for a route to end at its pose.
     #[serde(default)]
     pub reachable_when: Option<Vec<RouteStateRequirementInputModel>>,
+    /// The agent's locks whoever reaches into it needs.
+    #[serde(default)]
+    pub locks: Option<Vec<String>>,
 }
 
 impl AgentSlotInputModel {

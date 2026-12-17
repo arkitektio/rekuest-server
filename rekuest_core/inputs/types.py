@@ -289,6 +289,7 @@ class AgentSlotInput:
     reachable_when: (
         list[Annotated["RouteStateRequirementInput", strawberry.lazy(__name__)]] | None
     ) = None
+    locks: list[str] | None = None
 
 
 @pydantic.input(

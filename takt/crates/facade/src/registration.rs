@@ -975,12 +975,13 @@ pub async fn implement_agent(
             (None, None) => Some(identity),
         };
         sqlx::query(
-            "INSERT INTO facade_slot (agent_id, name, affine_matrix, extent, seat_tolerance, anchor, reachable_when, declared, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, true, now())
+            "INSERT INTO facade_slot (agent_id, name, affine_matrix, extent, seat_tolerance, anchor, reachable_when, locks, declared, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, now())
              ON CONFLICT (agent_id, name)
              DO UPDATE SET affine_matrix = excluded.affine_matrix, extent = excluded.extent,
                            seat_tolerance = excluded.seat_tolerance, declared = true,
                            anchor = excluded.anchor, reachable_when = excluded.reachable_when,
+                           locks = excluded.locks,
                            -- Posed anew only if it moved: routes taught before go stale.
                            posed_at = CASE
                                WHEN facade_slot.affine_matrix IS DISTINCT FROM excluded.affine_matrix
@@ -998,6 +999,12 @@ pub async fn implement_agent(
                 .as_ref()
                 .filter(|requires| !requires.is_empty())
                 .map(|requires| serde_json::json!(requires)),
+        )
+        .bind(
+            slot.locks
+                .as_ref()
+                .filter(|locks| !locks.is_empty())
+                .map(|locks| serde_json::json!(locks)),
         )
         .execute(&mut *conn)
         .await?;

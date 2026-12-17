@@ -6,6 +6,9 @@
 //! task runs under: one the server grants it borrows, and the others under that task wait until
 //! it goes back. A lock goes when its task lets it go, or once every task under it was reported
 //! ended by its agent: never by time, never because the server gave up on a task.
+//!
+//! What is in the way (a full slot, a thing that is not in its place) a person or the slot's owner
+//! clears: the task waits with that said, and has nobody else's locks meanwhile.
 
 use std::collections::HashSet;
 
@@ -54,6 +57,17 @@ impl Want {
         }
     }
 
+    /// A lock of `agent`'s own.
+    fn of(agent: i64, key: String) -> Self {
+        Self {
+            agent,
+            key,
+            own: true,
+            asked: false,
+            from: None,
+        }
+    }
+
     pub fn slot(owner: i64, name: &str) -> Self {
         Self {
             agent: owner,
@@ -76,6 +90,8 @@ struct Busy {
 enum Step {
     Granted,
     Waits(Vec<Busy>),
+    /// Nobody has them, but things are not as they must be: why, for who can see to it.
+    Unmet(String),
     Never(String),
 }
 
@@ -148,8 +164,8 @@ fn busy(rows: Vec<Held>) -> Vec<Busy> {
         .collect()
 }
 
-/// What taking one of the server's locks needs: its rows, who has one of them, or why it can
-/// never be had as things are. `going` is the task that is at it already, if any: what it has, it
+/// What taking one of the server's locks needs: its rows, who has one of them, or what is in the
+/// way. `going` is the task that is at it already, if any: what it has, it
 /// is in the middle of using. What one above it has says nothing of where things are.
 async fn needs(
     conn: &mut PgConnection,
@@ -184,7 +200,7 @@ async fn needs(
         }
         if !already {
             if let Some(why) = misplaced(conn, want.agent, want.from).await? {
-                return Ok(Err(Step::Never(why)));
+                return Ok(Err(Step::Unmet(why)));
             }
         }
         return Ok(Ok(things.into_iter().map(|t| (t, MOVING.into())).collect()));
@@ -206,11 +222,36 @@ async fn needs(
         return Ok(Err(Step::Waits(busy(held))));
     }
     if !already {
-        if let Some(why) = taken(conn, want.agent, name, moved).await? {
-            return Ok(Err(Step::Never(why)));
+        if let Some(why) = unusable(conn, want.agent, name, moved).await? {
+            return Ok(Err(Step::Unmet(why)));
         }
     }
     Ok(Ok(vec![(want.agent, want.key.clone())]))
+}
+
+/// Why nobody could put something in, or take it out of, `owner`'s `slot` now.
+async fn unusable(
+    conn: &mut PgConnection,
+    owner: i64,
+    slot: &str,
+    moved: &[i64],
+) -> Result<Option<String>, sqlx::Error> {
+    let owner_name = name(conn, owner).await?;
+    let placed: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM facade_placement WHERE agent_id = $1)")
+            .bind(owner)
+            .fetch_one(&mut *conn)
+            .await?;
+    // Nothing could be said to be in it.
+    if !placed {
+        return Ok(Some(format!(
+            "{owner_name} is in no room yet: place it first."
+        )));
+    }
+    if let Some(why) = taken(conn, owner, slot, moved).await? {
+        return Ok(Some(why));
+    }
+    crate::routes::away(conn, owner, slot, &format!("{owner_name}.{slot}")).await
 }
 
 /// Why a thing cannot set off: nobody is sure where it is, or it is not in the slot `from`.
@@ -283,17 +324,13 @@ async fn take(
     wants: &[Want],
 ) -> Result<Step, sqlx::Error> {
     let mine = line(conn, task).await?;
-    let moved: Vec<i64> = wants
-        .iter()
-        .filter(|w| w.key == MOVING)
-        .map(|w| w.agent)
-        .collect();
+    let moved = moved_by(wants);
     let (mut rows, mut waits) = (vec![], vec![]);
     for want in wants.iter().filter(|w| !w.own) {
         match needs(conn, want, Some(task), &mine, &moved).await? {
             Ok(found) => rows.extend(found),
             Err(Step::Waits(held)) => waits.extend(held),
-            Err(never) => return Ok(never),
+            Err(other) => return Ok(other),
         }
     }
     if !waits.is_empty() {
@@ -318,8 +355,67 @@ async fn take(
     Ok(Step::Granted)
 }
 
+/// What is in the way of a request, whoever has the locks.
+async fn obstacle(
+    conn: &mut PgConnection,
+    request: &Request,
+    mine: &[i64],
+) -> Result<Option<String>, sqlx::Error> {
+    let moved = moved_by(&request.wants);
+    for want in request.wants.iter().filter(|w| !w.own) {
+        if let Err(Step::Unmet(why)) =
+            needs(conn, want, Some(request.task_id), mine, &moved).await?
+        {
+            return Ok(Some(why));
+        }
+    }
+    Ok(None)
+}
+
+/// The things `wants` are to move.
+fn moved_by(wants: &[Want]) -> Vec<i64> {
+    let moving = wants.iter().filter(|w| w.key == MOVING);
+    moving.map(|w| w.agent).collect()
+}
+
+/// Give back the agents' own locks a request has before it has them all: while it waits for
+/// things to change, their agents may be what changes them. It asks again after.
+async fn give_back(
+    conn: &mut PgConnection,
+    request: &mut Request,
+    after: &mut Vec<After>,
+) -> Result<(), sqlx::Error> {
+    for want in request.wants.iter_mut().filter(|w| w.own && w.asked) {
+        let had = sqlx::query(
+            "UPDATE facade_lock SET request_id = NULL, updated_at = now()
+              WHERE agent_id = $1 AND key = $2 AND request_id = $3",
+        )
+        .bind(want.agent)
+        .bind(&want.key)
+        .bind(request.id)
+        .execute(&mut *conn)
+        .await?;
+        if had.rows_affected() == 0 {
+            continue; // on its way here: given back once it is
+        }
+        want.asked = false;
+        let unlock = ToAgent::RequestUnlock {
+            key: want.key.clone(),
+            task: request.task_id.to_string(),
+        };
+        command(conn, after, want.agent, unlock).await?;
+    }
+    sqlx::query("UPDATE facade_lockrequest SET wants = $2 WHERE id = $1")
+        .bind(request.id)
+        .bind(&request.wants)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// Take a request as far as it goes: first the agents' own locks, one after the other in one
-/// order, then the server's together.
+/// order, then the server's together. What is in the way is looked at first, and again once the
+/// agents' are had: a stage stays at its pose only from then on.
 async fn advance(
     conn: &mut PgConnection,
     request: &mut Request,
@@ -330,6 +426,11 @@ async fn advance(
     request
         .wants
         .sort_by(|a, b| (a.agent, &a.key).cmp(&(b.agent, &b.key)));
+    if let Some(why) = obstacle(conn, request, &mine).await? {
+        give_back(conn, request, after).await?;
+        waiting(conn, task, &[], Some(why), after).await?;
+        return Ok(false);
+    }
     let mut step = Step::Granted;
     for at in 0..request.wants.len() {
         let want = request.wants[at].clone();
@@ -381,7 +482,11 @@ async fn advance(
     }
     match step {
         Step::Waits(held) => {
-            waiting(conn, task, &held, after).await?;
+            waiting(conn, task, &held, None, after).await?;
+            return Ok(false);
+        }
+        Step::Unmet(why) => {
+            waiting(conn, task, &[], Some(why), after).await?;
             return Ok(false);
         }
         Step::Granted => {
@@ -658,13 +763,7 @@ async fn resolve(
                     if let Some(why) = has_no(db, agent, &key).await? {
                         return Ok(Err(why));
                     }
-                    Want {
-                        agent,
-                        key,
-                        own: true,
-                        asked: false,
-                        from: None,
-                    }
+                    Want::of(agent, key)
                 }
             }
             (None, Some(agent), None) => match agent.parse::<i64>() {
@@ -681,28 +780,31 @@ async fn resolve(
                         "A task locks only its route's slots, and its own.".into()
                     ));
                 }
-                let found: Option<(i64, String, String, bool)> = sqlx::query_as(
-                    "SELECT a.id, a.name, s.name,
-                            EXISTS (SELECT 1 FROM facade_placement p WHERE p.agent_id = a.id)
-                       FROM facade_slot s JOIN facade_agent a ON a.id = s.agent_id
-                      WHERE s.id = $1 OR (s.agent_id = $2 AND s.name = $3)",
+                let found: Option<(i64, String, Value)> = sqlx::query_as(
+                    "SELECT agent_id, name, COALESCE(locks, '[]') FROM facade_slot
+                      WHERE id = $1 OR (agent_id = $2 AND name = $3)",
                 )
                 .bind(id)
                 .bind(by)
                 .bind(own)
                 .fetch_optional(db)
                 .await?;
-                let Some((owner, owner_name, name, placed)) = found else {
+                let Some((owner, name, locks)) = found else {
                     return Ok(Err(match own {
                         Some(own) => format!("It has no slot {own:?}."),
                         None => "A slot of its route is gone.".into(),
                     }));
                 };
-                // Nothing could be said to be in it.
-                if !placed {
-                    return Ok(Err(format!(
-                        "{owner_name} is in no room yet: place it first."
-                    )));
+                // Whoever reaches into it needs these of its owner, who has them by itself.
+                let locks: Vec<String> = serde_json::from_value(locks).unwrap_or_default();
+                for key in locks {
+                    if uses(db, task, owner, &key).await? {
+                        continue;
+                    }
+                    if let Some(why) = has_no(db, owner, &key).await? {
+                        return Ok(Err(why));
+                    }
+                    add(&mut wants, Want::of(owner, key));
                 }
                 Want::slot(owner, &name)
             }
@@ -712,17 +814,38 @@ async fn resolve(
                 ))
             }
         };
-        if !wants
-            .iter()
-            .any(|w| (w.agent, &w.key) == (want.agent, &want.key))
-        {
-            wants.push(want);
-        }
+        add(&mut wants, want);
     }
     if wants.is_empty() {
         return Ok(Err("It asks for no lock.".into()));
     }
     Ok(Ok(wants))
+}
+
+fn add(wants: &mut Vec<Want>, want: Want) {
+    let same = |w: &Want| (w.agent, &w.key) == (want.agent, &want.key);
+    if !wants.iter().any(same) {
+        wants.push(want);
+    }
+}
+
+/// Whether `task` runs on `agent` itself, or under a task of its that uses its lock `key`: that
+/// agent need not be asked.
+async fn uses(db: &PgPool, task: i64, agent: i64, key: &str) -> Result<bool, sqlx::Error> {
+    let mut conn = db.acquire().await?;
+    let mine = line(&mut conn, task).await?;
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM facade_task t WHERE t.id = ANY($1) AND t.agent_id = $2
+            AND (t.id = $3 OR EXISTS (
+                SELECT 1 FROM facade_implementation_required_locks r JOIN facade_lock l ON l.id = r.lock_id
+                 WHERE r.implementation_id = t.implementation_id AND l.key = $4)))",
+    )
+    .bind(&mine)
+    .bind(agent)
+    .bind(task)
+    .bind(key)
+    .fetch_one(&mut *conn)
+    .await
 }
 
 /// Why `agent` cannot lend its lock `key`: it declares none of that name, or it lends none.
@@ -948,7 +1071,7 @@ pub async fn take_now(
             return Ok(Ok(()));
         }
         Step::Waits(held) => said(conn, &held).await?,
-        Step::Never(why) => why,
+        Step::Unmet(why) | Step::Never(why) => why,
     };
     sqlx::query("DELETE FROM facade_lockrequest WHERE id = $1")
         .bind(asked.id)
@@ -965,16 +1088,12 @@ pub async fn in_the_way(
 ) -> Result<Option<String>, sqlx::Error> {
     let mut conn = db.acquire().await?;
     let mine = line(&mut conn, parent).await?;
-    let moved: Vec<i64> = wants
-        .iter()
-        .filter(|w| w.key == MOVING)
-        .map(|w| w.agent)
-        .collect();
+    let moved = moved_by(wants);
     for want in wants {
         match needs(&mut conn, want, None, &mine, &moved).await? {
             Ok(_) | Err(Step::Granted) => {}
             Err(Step::Waits(held)) => return Ok(Some(said(&mut conn, &held).await?)),
-            Err(Step::Never(why)) => return Ok(Some(why)),
+            Err(Step::Unmet(why) | Step::Never(why)) => return Ok(Some(why)),
         }
     }
     Ok(None)
@@ -1054,11 +1173,12 @@ async fn said(conn: &mut PgConnection, held: &[Busy]) -> Result<String, sqlx::Er
 
 // -- waiting -----------------------------------------------------------------------------------
 
-/// `task` waits for `held`: shown, and checked for a circle.
+/// `task` waits for `held`, or for what is in the way (`why`): shown, and checked for a circle.
 async fn waiting(
     conn: &mut PgConnection,
     task: i64,
     held: &[Busy],
+    why: Option<String>,
     after: &mut Vec<After>,
 ) -> Result<(), sqlx::Error> {
     let before: Option<Value> =
@@ -1069,6 +1189,9 @@ async fn waiting(
             .flatten();
     let circle = circle(conn, task, held).await?;
     let mut now = json!({"locks": held});
+    if let Some(why) = why {
+        now["why"] = json!(why);
+    }
     if let Some(circle) = &circle {
         now["circle"] = json!(circle.iter().map(i64::to_string).collect::<Vec<_>>());
     }
@@ -1220,7 +1343,7 @@ pub async fn reported_waiting(
                 key: key.to_owned(),
                 held_by: held_by.map(str::to_owned),
             }];
-            waiting(&mut tx, task, &held, &mut after).await?;
+            waiting(&mut tx, task, &held, None, &mut after).await?;
         }
         None => not_waiting(&mut tx, task, &mut after).await?,
     }
@@ -1447,6 +1570,30 @@ pub async fn settle(ctx: &Context) -> Result<usize, sqlx::Error> {
         run_after(ctx, after).await;
     }
     Ok(settled)
+}
+
+/// Look again at what is in the way of those that wait for that (a placement changed, or a state
+/// did): a request whose way is clear goes on.
+pub async fn look_again(ctx: &Context) -> Result<usize, sqlx::Error> {
+    let waiting: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT min(t.id), count(*) FROM facade_lockrequest r
+           JOIN facade_task t ON t.id = r.task_id JOIN facade_agent a ON a.id = t.agent_id
+          WHERE r.granted_at IS NULL AND t.is_done = false AND t.waiting_for ? 'why'
+          GROUP BY a.organization_id",
+    )
+    .fetch_all(&ctx.db)
+    .await?;
+    let mut waited = 0;
+    for (task, count) in waiting {
+        let mut tx = ctx.db.begin().await?;
+        let mut after = vec![];
+        let organization = guard(&mut tx, task).await?;
+        sweep(&mut tx, organization, &mut after).await?;
+        tx.commit().await?;
+        run_after(ctx, after).await;
+        waited += count as usize;
+    }
+    Ok(waited)
 }
 
 /// The tasks at or below `task` that run, or that nobody confirmed have stopped.

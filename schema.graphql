@@ -1216,6 +1216,11 @@ input AgentSlotInput {
   What the agent's own state must hold for a route to end at its pose. Left out: always
   """
   reachableWhen: [RouteStateRequirementInput!] = null
+
+  """
+  The agent's locks whoever reaches into it needs: it does nothing else with them meanwhile ('motion')
+  """
+  locks: [String!] = null
 }
 
 """A plain snapshot of a state's current value."""
@@ -8464,6 +8469,11 @@ type Slot {
   reachableWhen: Args
 
   """
+  Its owner's locks whoever reaches into it needs: its owner does nothing else with them meanwhile.
+  """
+  locks: [String!]
+
+  """
   [x, y, z] in meters: its box, centred on its origin and rising from it. Null: a point.
   """
   extent: [Float!]
@@ -9382,6 +9392,11 @@ type Task @identified(by: "@rekuest/task") {
 
   """The locks it waits for right now, while it runs."""
   waitingFor: [AwaitedLock!]!
+
+  """
+  What is in its way while it runs, and what to do about it ('Clear scope.stage: holder 2 is in it.'): it goes on by itself once that is seen to.
+  """
+  waitsUntil: String
 
   """
   The tasks that wait for each other, this one among them: none can go on until one is stopped.

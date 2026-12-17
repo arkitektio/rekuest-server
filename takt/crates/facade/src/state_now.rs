@@ -3,13 +3,17 @@
 //! replays it: for a check now and then (a slot's `reachable_when`), not for every task.
 
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
 use rekuest_core::enums::DescriptorOperator as Operator;
 use rekuest_core::inputs::RouteStateRequirementInputModel as Requirement;
 
 /// The value of `agent`'s state `interface`; None when it reported none.
-pub async fn value(db: &PgPool, agent: i64, interface: &str) -> Result<Option<Value>, sqlx::Error> {
+pub async fn value(
+    conn: &mut PgConnection,
+    agent: i64,
+    interface: &str,
+) -> Result<Option<Value>, sqlx::Error> {
     let snapshot: Option<(i64, i64, i32, Value)> = sqlx::query_as(
         "SELECT n.state_id, n.session_id, n.global_rev, n.value
            FROM facade_snapshot n JOIN facade_state s ON s.id = n.state_id
@@ -20,7 +24,7 @@ pub async fn value(db: &PgPool, agent: i64, interface: &str) -> Result<Option<Va
     )
     .bind(agent)
     .bind(interface)
-    .fetch_optional(db)
+    .fetch_optional(&mut *conn)
     .await?;
     let Some((state, session, revision, mut value)) = snapshot else {
         return Ok(None);
@@ -32,7 +36,7 @@ pub async fn value(db: &PgPool, agent: i64, interface: &str) -> Result<Option<Va
     .bind(state)
     .bind(session)
     .bind(revision)
-    .fetch_all(db)
+    .fetch_all(&mut *conn)
     .await?;
     for ops in updates {
         // An update applies whole or (a broken history) not at all.
@@ -85,7 +89,7 @@ fn holds(found: Option<&Value>, operator: Operator, value: &Value) -> bool {
 /// What of `requires` the agent's state does not hold, each as `Stage/position must be "load"
 /// (now "imaging")`.
 pub async fn unmet(
-    db: &PgPool,
+    conn: &mut PgConnection,
     agent: i64,
     requires: &[Requirement],
 ) -> Result<Vec<String>, sqlx::Error> {
@@ -97,7 +101,7 @@ pub async fn unmet(
         value: wanted,
     } in requires
     {
-        let held = value(db, agent, state).await?;
+        let held = value(conn, agent, state).await?;
         let found = held.as_ref().and_then(|held| held.pointer(path));
         if holds(found, *operator, wanted) {
             continue;
