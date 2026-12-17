@@ -190,6 +190,22 @@ async fn queued(ctx: &Context, agent: i64) -> Vec<Value> {
         .collect()
 }
 
+/// The frames queued for an agent, taken as a connected agent takes them: the next call sees
+/// only what came since.
+async fn taken(ctx: &Context, agent: i64) -> Vec<Value> {
+    let frames = queued(ctx, agent).await;
+    sqlx::query("DELETE FROM facade_command WHERE agent_id = $1")
+        .bind(agent)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let key = facade::consumers::agent_queue::priority_key(&ctx.settings, agent);
+    let _: () = redis::AsyncCommands::del(&mut ctx.redis.clone(), key)
+        .await
+        .unwrap();
+    frames
+}
+
 fn echo(implementation: i64, x: i64) -> AssignInput {
     AssignInput {
         implementation: Some(implementation.to_string()),
@@ -1671,7 +1687,7 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
         .await
         .unwrap();
     assert_eq!(row(&ctx, first).await.latest_event_kind, "HELD");
-    assert!(queued(&ctx, arm).await.is_empty());
+    assert!(taken(&ctx, arm).await.is_empty());
     assert_eq!(placed(&ctx, holder).await, None);
 
     sqlx::query(
@@ -1687,7 +1703,7 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     facade::persist::reconcile::release_met(&ctx, 100)
         .await
         .unwrap();
-    let sent = queued(&ctx, arm).await;
+    let sent = taken(&ctx, arm).await;
     assert_eq!(sent[0]["args"]["route"]["handle"], "left to right");
     assert_eq!(sent[0]["args"]["thing"]["object"], holder.to_string());
 
@@ -1705,7 +1721,7 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
         request.id
     };
     let answered = async |by: i64| {
-        let answer = queued(&ctx, by).await.pop().unwrap();
+        let answer = taken(&ctx, by).await.pop().unwrap();
         assert_eq!(answer["type"], "LOCKS_RESPONSE");
         answer["error"].as_str().map(str::to_owned)
     };
@@ -1787,11 +1803,18 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
             .await
             .unwrap();
     };
-    queued(&ctx, arm).await;
+    taken(&ctx, arm).await;
     settle(second, Outcome::Again).await;
     assert_eq!(placed(&ctx, holder).await, at("PLACED", "left"));
-    let sent = queued(&ctx, arm).await;
-    let again: i64 = sent[0]["task"].as_str().unwrap().parse().unwrap();
+    let sent = taken(&ctx, arm).await;
+    let assign = sent
+        .iter()
+        .find(|frame| {
+            frame["type"] == "ASSIGN"
+                && frame["parent"].as_str().and_then(|p| p.parse().ok()) == Some(second)
+        })
+        .unwrap();
+    let again: i64 = assign["task"].as_str().unwrap().parse().unwrap();
     assert_ne!(again, second);
     report(second, "FAILED").await; // sent again: of the past
     assert_eq!(row(&ctx, second).await.latest_event_kind, "DECIDED");
@@ -1811,16 +1834,22 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
         json!({"slot": "self.gripper"}),
     );
     let two = carried(ask()).await;
-    queued(&ctx, arm).await;
+    taken(&ctx, arm).await;
     report(two, "STARTED").await;
     let all = json!([moving, {"slot": left}, grip]);
     let taking = request(arm, two, all).await;
-    assert!(queued(&ctx, arm).await.is_empty());
+    assert!(taken(&ctx, arm).await.is_empty());
     let homeless = in_the_way(two).await.unwrap();
     assert!(homeless.contains("is in no room yet"), "{homeless}");
     sqlx::query("INSERT INTO facade_placement (role, agent_id, space_id) VALUES ('place', $1, $2)")
         .bind(arm)
         .bind(space)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    // Placed, the arm has moved: what it was taught is taught again.
+    sqlx::query("UPDATE facade_taughtroute SET taught_at = now() WHERE mover_id = $1")
+        .bind(arm)
         .execute(&ctx.db)
         .await
         .unwrap();
@@ -1851,19 +1880,22 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
             .await
             .unwrap()
     };
-    queued(&ctx, flow).await;
+    taken(&ctx, flow).await;
     let keep = json!([{"dependency": "holder", "key": "moving"}]);
     let keeping = request(flow, parent, keep).await;
     assert_eq!(answered(flow).await, None);
     let pair = [carried(ask()).await, carried(ask()).await];
+    facade::persist::reconcile::dispatch_due_tasks(&ctx, 100)
+        .await
+        .unwrap();
     for task in pair {
         report(task, "STARTED").await;
     }
-    queued(&ctx, arm).await;
+    taken(&ctx, arm).await;
     assert_eq!(lock(pair[0]).await, None);
     let both = json!([moving, {"slot": left}, {"slot": right}]);
     request(arm, pair[1], both).await;
-    assert!(queued(&ctx, arm).await.is_empty());
+    assert!(taken(&ctx, arm).await.is_empty());
     assert_eq!(has_it().await, Some(pair[0]));
     say(pair[0], "MOVING").await;
     say(pair[0], "PLACED").await;
