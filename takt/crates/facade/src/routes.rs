@@ -35,10 +35,11 @@ impl Bound {
 }
 
 impl Bound {
-    /// The locks a move of `thing` along it takes: it, and where it goes.
+    /// The locks a move of `thing` along it takes: it, where it is, and where it goes.
     pub fn wants(&self, thing: i64) -> Vec<Want> {
         vec![
             Want::moving(thing, Some(self.source.id)),
+            Want::slot(self.source.owner, &self.source.slot),
             Want::slot(self.target.owner, &self.target.slot),
         ]
     }

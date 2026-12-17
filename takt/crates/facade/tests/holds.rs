@@ -1697,20 +1697,26 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
         }
         route(&ctx, arm, &frame(body), None).await.unwrap();
     };
-    let lock = async |task: i64| {
-        let locks = json!([{"agent": holder.to_string(), "key": "moving"},
-                           {"slot": slots[1].to_string()}]);
+    let asking = async |task: i64, locks: Value| {
         let body = json!({"type": "REQUEST_LOCKS", "task": task.to_string(), "locks": locks});
-        route(&ctx, arm, &frame(body), None).await.unwrap();
+        let request = frame(body);
+        route(&ctx, arm, &request, None).await.unwrap();
         let answer = queued(&ctx, arm).await.pop().unwrap();
         assert_eq!(answer["type"], "LOCKS_RESPONSE");
-        answer["error"].as_str().map(str::to_owned)
+        (request.id, answer["error"].as_str().map(str::to_owned))
     };
-    let say = async |task: i64, state: &str| {
+    let lock = async |task: i64| {
+        let locks = json!([{"agent": holder.to_string(), "key": "moving"},
+                           {"slot": slots[0].to_string()}, {"slot": slots[1].to_string()}]);
+        asking(task, locks).await.1
+    };
+    let say_at = async |task: i64, state: &str, slot: &str| {
         let body = json!({"type": "PLACEMENT", "task": task.to_string(), "state": state,
-                          "thing": holder.to_string(), "slot": slots[1].to_string()});
+                          "thing": holder.to_string(), "slot": slot});
         route(&ctx, arm, &frame(body), None).await.unwrap();
     };
+    let (left, right) = (slots[0].to_string(), slots[1].to_string());
+    let say = async |task: i64, state: &str| say_at(task, state, &right).await;
     let locked = async || -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM facade_lock WHERE agent_id = ANY($1)")
             .bind([holder, bench])
@@ -1720,10 +1726,11 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     };
     let put_back = async || {
         sqlx::query(
-            "UPDATE facade_placement SET state = 'PLACED', slot_id = $2 WHERE agent_id = $1",
+            "UPDATE facade_placement SET state = 'PLACED', slot_id = $2, on_id = $3 WHERE agent_id = $1",
         )
         .bind(holder)
         .bind(slots[0])
+        .bind(bench)
         .execute(&ctx.db)
         .await
         .unwrap();
@@ -1734,7 +1741,7 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     say(first, "MOVING").await;
     assert_eq!(placed(&ctx, holder).await, None);
     assert_eq!(lock(first).await, None);
-    assert_eq!(locked().await, 2);
+    assert_eq!(locked().await, 3);
     say(first, "MOVING").await;
     assert_eq!(placed(&ctx, holder).await, at("MOVING", "left"));
     say(first, "PLACED").await;
@@ -1755,6 +1762,45 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     say(second, "MOVING").await;
     report(second, "FAILED").await;
     assert_eq!(placed(&ctx, holder).await, at("UNSURE", "left"));
+    assert_eq!(locked().await, 0);
+    put_back().await;
+
+    // In two steps, by way of its gripper: the source is free while it carries. It fails with the
+    // holder in its gripper, which is where it was last seen.
+    sqlx::query("INSERT INTO facade_slot (name, agent_id, anchor) VALUES ('gripper', $1, 'tcp')")
+        .bind(arm)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let (moving, grip) = (
+        json!({"agent": holder.to_string(), "key": "moving"}),
+        json!({"slot": "self.gripper"}),
+    );
+    let two = carried(ask()).await;
+    queued(&ctx, arm).await;
+    report(two, "STARTED").await;
+    let all = json!([moving, {"slot": left}, grip]);
+    let homeless = asking(two, all.clone()).await.1.unwrap();
+    assert!(homeless.contains("is in no room yet"), "{homeless}");
+    sqlx::query("INSERT INTO facade_placement (role, agent_id, space_id) VALUES ('place', $1, $2)")
+        .bind(arm)
+        .bind(space)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let (taking, refused) = asking(two, all).await;
+    assert_eq!(refused, None);
+    say_at(two, "MOVING", "self.gripper").await;
+    assert_eq!(placed(&ctx, holder).await, at("MOVING", "left"));
+    say_at(two, "PLACED", "self.gripper").await;
+    assert_eq!(asking(two, json!([moving, grip])).await.1, None);
+    let back = json!({"type": "REQUEST_UNLOCK", "task": two.to_string(), "request": taking});
+    route(&ctx, arm, &frame(back), None).await.unwrap();
+    assert_eq!(locked().await, 1);
+    assert_eq!(asking(two, json!([{"slot": right}])).await.1, None);
+    assert_eq!(placed(&ctx, holder).await, at("PLACED", "gripper"));
+    report(two, "FAILED").await;
+    assert_eq!(placed(&ctx, holder).await, at("UNSURE", "gripper"));
     assert_eq!(locked().await, 0);
     put_back().await;
 

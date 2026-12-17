@@ -235,8 +235,9 @@ def run_protocol(protocol: str) -> None: ...
 - **`with route.moving(thing)` is the move**, and whoever does the moving opens it: the robot in its
   own action, so nothing is read off a signature. On entry the thing departs; on exit it is placed
   at `to`; on an exception, or when the task ends without saying, it is unsure. It takes the
-  thing's `moving` lock and the target slot, and waits for both (Part 6c). `route.stayed()` (optional) says the thing never left its
-  slot (the grip failed): it is where it was, not unsure.
+  thing's `moving` lock and both slots, and waits for all three (Part 6c). `route.stayed()`
+  (optional) says the thing never left the slot it was in (the grip failed): it is there, not
+  unsure. A robot with a gripper slot can split it: `taking` and `putting` (Part 6c).
 - **A workflow opens the block itself** only for a move several devices share; the calls inside
   run under its lock.
 - **What the robot is handed is ready.** The workflow sends names (`holder`, `bench.holder →
@@ -361,7 +362,21 @@ for another agent's sake (the stage must stay put while the arm reaches in).
   say where it is.
 - **Only where the code says so.** No lock follows from a signature. A robot's action takes them at
   `with route.moving(thing)`: the thing's `moving`, that of whatever stands on it (a rack's
-  plates), and the target slot. Not the source: the thing still sits in it.
+  plates), the source slot and the target slot.
+- **A slot's lock is access, not occupancy.** It says who may reach into the slot; what is in it
+  is the thing's place. So whoever wants a slot waits while somebody reaches in, and only then is
+  it checked that the thing is in the source and nothing in the target. A task asks for the slots
+  of its route and its agent's own (`self.gripper`); locking a full slot only to work on what is
+  in it (a pipette) cannot be asked for yet.
+- **A gripper is a slot** of the robot, at an `anchor`: it moves with it, and no route ends there.
+  A robot that declares one can carry in two steps: `with route.taking(thing, into="gripper")`
+  takes the thing, the source and the gripper, and gives the source back when the thing is in the
+  gripper; `with route.putting(thing)` takes the target, and gives everything back when it is
+  there. The thing is in one slot all along, its `moving` is the task's all along. `moving` is the
+  default: it has the target before it grips. `putting` may have to wait with the thing in the
+  gripper, or is refused because something is in the target; the action can catch that and the
+  thing is still in the gripper. Both belong to one action: a task that fails with the thing in
+  its gripper leaves it unsure, last seen there.
 - **Keyed by dependency.** A workflow names a lock as it names a place: `'<dependency>.<lock>'`
   (`microscope.motion`), resolved over what the run is bound to. In a robot's action `moving` names
   what the task was handed. A task can ask for nothing else.
@@ -474,8 +489,8 @@ pair. When, and whether as majors, is the maintainer's decision.
 12. Names and routes filled in before a task is sent, and taking over a held move. **Built** (not
     released).
 13. Things' and slots' locks, granted by the server (`REQUEST_LOCKS`); `route.moving(thing)` in the
-    robot's action; unsure holds; breaking a lock. **Built** (not released), not yet run with a
-    robot.
+    robot's action, or `taking` and `putting` by way of its gripper; unsure holds; breaking a
+    lock. **Built** (not released), not yet run with a robot.
 14. Agents' locks for others (`REQUEST_LOCK`), running under a caller's locks, circles. **Built**
     with 13; one carry by a real robot comes before either is released.
 15. Part 7, as workflows need it.

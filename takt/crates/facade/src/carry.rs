@@ -298,7 +298,8 @@ pub async fn ready(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error>
 }
 
 /// `task` became `kind`, in the same transaction. A thing it was moving when it ended without
-/// saying where it left it: nobody is sure. A person's move is told for them.
+/// saying where it left it, or still had in its own hand (a gripper) when it failed: nobody is
+/// sure. A person's move is told for them.
 pub async fn follow(
     conn: &mut PgConnection,
     task: i64,
@@ -312,24 +313,32 @@ pub async fn follow(
         return Ok(());
     }
     // A `depart` runs on the thing itself, and ends with the thing on the way.
-    let carried: Option<(i64, Option<i64>, bool)> = sqlx::query_as(
+    let carried: Vec<(i64, Option<i64>, bool)> = sqlx::query_as(
         "SELECT p.agent_id, p.moving_to_id, a.kind = 'HUMAN' FROM facade_placement p
            JOIN facade_task t ON t.id = p.state_task_id JOIN facade_agent a ON a.id = t.agent_id
-          WHERE t.id = $1 AND p.state = 'MOVING' AND t.agent_id <> p.agent_id",
+          WHERE t.id = $1 AND t.agent_id <> p.agent_id
+            AND (p.state = 'MOVING'
+              OR ($2 AND p.state = 'PLACED' AND p.on_id = t.agent_id
+                  AND EXISTS (SELECT 1 FROM facade_lock l
+                               WHERE l.agent_id = p.agent_id AND l.key = $3 AND l.hold_by_id = t.id)))",
     )
     .bind(task)
-    .fetch_optional(&mut *conn)
+    .bind(kind != "COMPLETED")
+    .bind(locks::MOVING)
+    .fetch_all(&mut *conn)
     .await?;
-    let Some((thing, target, person)) = carried else {
-        return Ok(());
-    };
-    if let (true, true, Some(target)) = (person, kind == "COMPLETED", target) {
-        match put_in_slot(conn, thing, target, Some(task)).await? {
-            Ok(()) => return Ok(()),
-            Err(why) => tracing::warn!(task, thing, "a carried thing could not be placed: {why}"),
+    for (thing, target, person) in carried {
+        if let (true, true, Some(target)) = (person, kind == "COMPLETED", target) {
+            match put_in_slot(conn, thing, target, Some(task)).await? {
+                Ok(()) => continue,
+                Err(why) => {
+                    tracing::warn!(task, thing, "a carried thing could not be placed: {why}")
+                }
+            }
         }
+        unsure_in(conn, thing, task).await?;
     }
-    unsure_in(conn, thing, task).await
+    Ok(())
 }
 
 /// A person started their move: the thing sets off, theirs alone to move until they are done.
@@ -353,19 +362,18 @@ async fn by_hand(conn: &mut PgConnection, task: i64) -> Result<(), sqlx::Error> 
     let (Some(source), Some(target)) = (id("source"), id("target")) else {
         return Ok(());
     };
-    let slot: Option<(i64, String)> =
-        sqlx::query_as("SELECT agent_id, name FROM facade_slot WHERE id = $1")
+    let slots: Vec<(i64, String)> =
+        sqlx::query_as("SELECT agent_id, name FROM facade_slot WHERE id IN ($1, $2)")
+            .bind(source)
             .bind(target)
-            .fetch_optional(&mut *conn)
+            .fetch_all(&mut *conn)
             .await?;
-    let Some(slot) = slot else {
+    if slots.len() < 2 {
         return Ok(());
-    };
+    }
     // Who watches a person's move sees the task itself: nothing to tell beside it.
-    let wants = vec![
-        Want::moving(thing, Some(source)),
-        Want::slot(slot.0, &slot.1),
-    ];
+    let mut wants = vec![Want::moving(thing, Some(source))];
+    wants.extend(slots.iter().map(|(owner, name)| Want::slot(*owner, name)));
     let moved = match locks::take_now(conn, task, "by hand", wants, &mut vec![]).await? {
         Ok(()) => set_off(conn, thing, Some(source), target, Some(task)).await?,
         Err(why) => Err(why),
@@ -376,8 +384,9 @@ async fn by_hand(conn: &mut PgConnection, task: i64) -> Result<(), sqlx::Error> 
     Ok(())
 }
 
-/// `PLACEMENT`: where `task` of `agent` says a thing is. Only whoever has its `moving` lock says
-/// so: one whose lock was broken since is too late. `Err`: why not.
+/// `PLACEMENT`: where `task` of `agent` says a thing is, in a slot by id or one of its own
+/// (`self.gripper`). Only whoever has the thing's `moving` lock and that slot's says so: one whose
+/// lock was broken since is too late. `Err`: why not.
 pub async fn placed(
     ctx: &Context,
     agent: i64,
@@ -387,20 +396,33 @@ pub async fn placed(
     slot: Option<&str>,
 ) -> Result<Result<(), String>, sqlx::Error> {
     let refuse = |why: &str| Ok(Err(why.to_owned()));
-    let own: Option<(i64, Value)> =
-        sqlx::query_as("SELECT id, args FROM facade_task WHERE id = $1 AND agent_id = $2")
+    let own: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM facade_task WHERE id = $1 AND agent_id = $2")
             .bind(task.parse::<i64>().unwrap_or_default())
             .bind(agent)
             .fetch_optional(&ctx.db)
             .await?;
-    let (Some((task, args)), Ok(thing)) = (own, thing.parse::<i64>()) else {
+    let (Some(task), Ok(thing)) = (own, thing.parse::<i64>()) else {
         return refuse("It says so of no thing and task of its own.");
     };
-    let slot: Option<i64> = slot.and_then(|s| s.parse().ok());
+    let slot: Option<(i64, i64, String)> = sqlx::query_as(
+        "SELECT id, agent_id, name FROM facade_slot WHERE id = $1 OR (agent_id = $2 AND name = $3)",
+    )
+    .bind(slot.and_then(|s| s.parse::<i64>().ok()))
+    .bind(agent)
+    .bind(slot.and_then(locks::own_slot))
+    .fetch_optional(&ctx.db)
+    .await?;
     let mut tx = ctx.db.begin().await?;
     if !locks::has(&mut tx, task, thing, locks::MOVING).await? {
         return refuse("The task does not have the thing's `moving` lock (any more).");
     }
+    if let Some((_, owner, name)) = &slot {
+        if !locks::has(&mut tx, task, *owner, &Want::slot(*owner, name).key).await? {
+            return refuse("The task does not have that slot's lock.");
+        }
+    }
+    let slot = slot.map(|(id, ..)| id);
     let outcome = match (state, slot) {
         (PoseState::Unsure, _) => {
             unsure_in(&mut tx, thing, task).await?;
@@ -408,29 +430,10 @@ pub async fn placed(
         }
         (_, None) => Err("Where to?".into()),
         (PoseState::Moving, Some(slot)) => {
-            set_off(
-                &mut tx,
-                thing,
-                locks::source_of(&args, slot),
-                slot,
-                Some(task),
-            )
-            .await?
+            let from = locks::taken_from(&mut tx, task, thing).await?;
+            set_off(&mut tx, thing, from, slot, Some(task)).await?
         }
-        (PoseState::Placed, Some(slot)) => {
-            // Where it went, or where it still is.
-            let at: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM facade_placement WHERE agent_id = $1 AND $2 IN (slot_id, moving_to_id))",
-            )
-            .bind(thing)
-            .bind(slot)
-            .fetch_one(&mut *tx)
-            .await?;
-            match at {
-                true => put_in_slot(&mut tx, thing, slot, Some(task)).await?,
-                false => Err("It was not on its way there.".into()),
-            }
-        }
+        (PoseState::Placed, Some(slot)) => put_in_slot(&mut tx, thing, slot, Some(task)).await?,
     };
     if outcome.is_ok() {
         tx.commit().await?;

@@ -454,12 +454,59 @@ async fn respond(
     .await
 }
 
+/// What another request of the same task needs as well stays its own, in that one's name: a robot
+/// gives the source slot back and keeps the thing.
+async fn hand_over(
+    conn: &mut PgConnection,
+    request: &Request,
+) -> Result<HashSet<(i64, String)>, sqlx::Error> {
+    let others: Vec<Request> = sqlx::query_as(&format!(
+        "SELECT {REQUEST} FROM facade_lockrequest r
+          WHERE r.task_id = $1 AND r.id <> $2 AND r.granted_at IS NOT NULL ORDER BY r.id"
+    ))
+    .bind(request.task_id)
+    .bind(request.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut kept = HashSet::new();
+    for mut other in others {
+        for at in 0..other.wants.len() {
+            let want = other.wants[at].clone();
+            let agents = match !want.own && want.key == MOVING {
+                true => stack(conn, want.agent, true).await?,
+                false => vec![want.agent],
+            };
+            let moved = sqlx::query(
+                "UPDATE facade_lock SET request_id = $2
+                  WHERE request_id = $1 AND key = $3 AND agent_id = ANY($4)",
+            )
+            .bind(request.id)
+            .bind(other.id)
+            .bind(&want.key)
+            .bind(&agents)
+            .execute(&mut *conn)
+            .await?;
+            if moved.rows_affected() > 0 {
+                kept.insert((want.agent, want.key));
+                other.wants[at].asked = want.own;
+            }
+        }
+        sqlx::query("UPDATE facade_lockrequest SET wants = $2 WHERE id = $1")
+            .bind(other.id)
+            .bind(&other.wants)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(kept)
+}
+
 /// Let go of a request's locks: the server's are free now, an agent's once it says so.
 async fn drop_request(
     conn: &mut PgConnection,
     request: &Request,
     after: &mut Vec<After>,
 ) -> Result<(), sqlx::Error> {
+    let kept = hand_over(conn, request).await?;
     let freed: Vec<i64> = sqlx::query_scalar(
         "DELETE FROM facade_lock l USING facade_agent a
           WHERE l.request_id = $1 AND a.id = l.agent_id
@@ -471,7 +518,8 @@ async fn drop_request(
     .fetch_all(&mut *conn)
     .await?;
     after.extend(freed.into_iter().map(After::AgentSaved));
-    for want in request.wants.iter().filter(|w| w.own && w.asked) {
+    let back = |w: &&Want| w.own && w.asked && !kept.contains(&(w.agent, w.key.clone()));
+    for want in request.wants.iter().filter(back) {
         command(
             conn,
             after,
@@ -535,24 +583,36 @@ fn handed(args: &Value, things: &mut HashSet<i64>, routes: &mut Vec<(i64, i64)>)
     }
 }
 
-/// What `refs` name for `task`: its dependencies' locks, and the things and slots it was
-/// handed. Nothing else is its to ask for.
+/// The slot of the agent itself a name like `self.gripper` means.
+pub fn own_slot(slot: &str) -> Option<&str> {
+    slot.strip_prefix("self.")
+}
+
+/// Where a move that asks for `slots` starts: the source of the route it was handed.
+fn start_of(slots: &[i64], routes: &[(i64, i64)]) -> Option<i64> {
+    slots.iter().find_map(|slot| {
+        let starts = routes.iter().find(|(source, _)| source == slot);
+        let ends = routes.iter().find(|(_, target)| target == slot);
+        starts.or(ends).map(|(source, _)| *source)
+    })
+}
+
+/// What `refs` name for `task` of `by`: its dependencies' locks, the things it was handed, the
+/// slots of its routes, and slots of `by` itself. Nothing else is its to ask for.
 async fn resolve(
     db: &PgPool,
+    by: i64,
     task: i64,
     args: &Value,
     refs: &[LockRef],
 ) -> Result<Result<Vec<Want>, String>, sqlx::Error> {
     let (mut things, mut routes) = (HashSet::new(), vec![]);
     handed(args, &mut things, &mut routes);
-    let targets: Vec<i64> = refs
+    let slots: Vec<i64> = refs
         .iter()
         .filter_map(|r| r.slot.as_deref()?.parse().ok())
         .collect();
-    let from = routes
-        .iter()
-        .find(|(_, target)| targets.contains(target))
-        .map(|(source, _)| *source);
+    let from = start_of(&slots, &routes);
     let mut wants: Vec<Want> = vec![];
     for asked in refs {
         let want = match (
@@ -586,18 +646,36 @@ async fn resolve(
                 _ => return Ok(Err("A task locks only things it was handed.".into())),
             },
             (None, None, Some(slot)) => {
-                let slot: i64 = slot.parse().unwrap_or_default();
-                if !routes.iter().any(|(_, target)| *target == slot) {
-                    return Ok(Err("A task locks only the slot its route goes to.".into()));
+                let id: i64 = slot.parse().unwrap_or_default();
+                let own = own_slot(slot);
+                if own.is_none() && !routes.iter().any(|(s, t)| *s == id || *t == id) {
+                    return Ok(Err(
+                        "A task locks only its route's slots, and its own.".into()
+                    ));
                 }
-                let found: Option<(i64, String)> =
-                    sqlx::query_as("SELECT agent_id, name FROM facade_slot WHERE id = $1")
-                        .bind(slot)
-                        .fetch_optional(db)
-                        .await?;
-                let Some((owner, name)) = found else {
-                    return Ok(Err("The slot it goes to is gone.".into()));
+                let found: Option<(i64, String, String, bool)> = sqlx::query_as(
+                    "SELECT a.id, a.name, s.name,
+                            EXISTS (SELECT 1 FROM facade_placement p WHERE p.agent_id = a.id)
+                       FROM facade_slot s JOIN facade_agent a ON a.id = s.agent_id
+                      WHERE s.id = $1 OR (s.agent_id = $2 AND s.name = $3)",
+                )
+                .bind(id)
+                .bind(by)
+                .bind(own)
+                .fetch_optional(db)
+                .await?;
+                let Some((owner, owner_name, name, placed)) = found else {
+                    return Ok(Err(match own {
+                        Some(own) => format!("It has no slot {own:?}."),
+                        None => "A slot of its route is gone.".into(),
+                    }));
                 };
+                // Nothing could be said to be in it.
+                if !placed {
+                    return Ok(Err(format!(
+                        "{owner_name} is in no room yet: place it first."
+                    )));
+                }
                 Want::slot(owner, &name)
             }
             _ => {
@@ -662,7 +740,7 @@ pub async fn asked(
         Err(_) => None,
     };
     let wants = match &row {
-        Some((id, args)) => resolve(&ctx.db, *id, args, refs).await?,
+        Some((id, args)) => resolve(&ctx.db, agent, *id, args, refs).await?,
         None => Err("The task is over: it can lock nothing.".into()),
     };
     let mut tx = ctx.db.begin().await?;
@@ -1405,14 +1483,24 @@ pub async fn break_lock(
     Ok(holder)
 }
 
-/// Where the route to `target` a task was handed starts: one never placed sets off from there.
-pub fn source_of(args: &Value, target: i64) -> Option<i64> {
-    let mut routes = vec![];
-    handed(args, &mut HashSet::new(), &mut routes);
-    routes
-        .into_iter()
-        .find(|(_, to)| *to == target)
-        .map(|(from, _)| from)
+/// Where `task` takes `thing` from, as its request found it: one never placed sets off there.
+pub async fn taken_from(
+    conn: &mut PgConnection,
+    task: i64,
+    thing: i64,
+) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT (w ->> 'from')::bigint FROM facade_lockrequest r
+           CROSS JOIN LATERAL jsonb_array_elements(r.wants) w
+          WHERE r.task_id = $1 AND r.granted_at IS NOT NULL AND w ->> 'from' IS NOT NULL
+            AND w @> jsonb_build_object('agent', $2::bigint, 'key', $3::text)
+          ORDER BY r.id LIMIT 1",
+    )
+    .bind(task)
+    .bind(thing)
+    .bind(MOVING)
+    .fetch_optional(conn)
+    .await
 }
 
 #[cfg(test)]
@@ -1430,6 +1518,10 @@ mod tests {
         let (mut things, mut routes) = (HashSet::new(), vec![]);
         handed(&args, &mut things, &mut routes);
         assert_eq!((things, routes), (HashSet::from([12, 13]), vec![(3, 7)]));
-        assert_eq!(source_of(&args, 7), Some(3));
+        // A swap's slots are the one route's source and the other's target.
+        let swap = [(3, 7), (7, 3)];
+        assert_eq!(start_of(&[3, 7], &swap), Some(3));
+        assert_eq!(start_of(&[7, 3], &swap), Some(7));
+        assert_eq!(start_of(&[7], &[(3, 7)]), Some(3));
     }
 }
