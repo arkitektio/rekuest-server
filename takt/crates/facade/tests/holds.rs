@@ -1764,6 +1764,9 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
 
     // The holder is not where the route starts: held, until somebody put it back.
     let second = carried(ask()).await;
+    facade::persist::reconcile::dispatch_due_tasks(&ctx, 100)
+        .await
+        .unwrap();
     assert_eq!(row(&ctx, second).await.latest_event_kind, "HELD");
     put_back().await;
     facade::persist::reconcile::release_met(&ctx, 100)
