@@ -32,6 +32,7 @@
 //! | `decide` | `{"principal", "task", "approved", "answer"?, "values"?, "remember"?}` (a person answers a held task; see `facade::holds`) | `{"task"}` |
 //! | `task/reschedule` | `{"principal", "task", "not_before", "duration_seconds"?}` (a scheduled task not yet dispatched; its caller or a coordinator; see `facade::scheduling`) | `{"task"}` |
 //! | `task/reassign` | `{"principal", "task", "agent"?, "implementation"?}` (likewise, to another agent, checked as an assign) | `{"task"}` |
+//! | `lock/break` | `{"principal", "lock", "confirmed"?}` (stop the task that has a lock, so it goes; `confirmed`: nothing moves any more; see `facade::locks`) | `{"task"}` |
 //! | `task/take-over` | `{"principal", "task", "rest"?}` (a person does a held move themselves, or the dependency for the rest of the run; see `facade::takeover`) | `{"task"}` |
 //! | `bounce`, `unblock` | `{"principal", "agent"}` | `{"agent"}` |
 //! | `kick`, `block` | `{"principal", "agent", "reason"?}` (the reason goes to the agent in its Kick frame) | `{"agent"}` |
@@ -100,6 +101,7 @@ pub fn routes() -> Router<Shared> {
         .route("/internal/task/reschedule", post(reschedule))
         .route("/internal/task/reassign", post(reassign))
         .route("/internal/task/take-over", post(take_over))
+        .route("/internal/lock/break", post(break_lock))
         .route("/internal/human/report", post(human_report))
         .route("/internal/human/token", post(human_token))
         .route(
@@ -509,6 +511,26 @@ internal!(take_over, TakeOverRequest, |state, request| {
     let task =
         facade::takeover::take_over(&state.facade, &principal, request.task.get()?, request.rest)
             .await?;
+    Ok(Json(json!({"task": task.to_string()})))
+});
+
+#[derive(Debug, Deserialize)]
+struct BreakLockRequest {
+    principal: Principal,
+    lock: Id,
+    #[serde(default)]
+    confirmed: bool,
+}
+
+internal!(break_lock, BreakLockRequest, |state, request| {
+    let principal = request.principal.context(&state).await?;
+    let task = facade::locks::break_lock(
+        &state.facade,
+        &principal,
+        request.lock.get()?,
+        request.confirmed,
+    )
+    .await?;
     Ok(Json(json!({"task": task.to_string()})))
 });
 

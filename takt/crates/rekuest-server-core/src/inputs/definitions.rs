@@ -290,6 +290,9 @@ pub struct AgentDependencyInputModel {
     /// Slots the bound agent must have.
     #[serde(default)]
     pub slots: Option<Vec<SlotDemandInputModel>>,
+    /// Locks of the bound agent a run may take (RFC-2, Part 6c).
+    #[serde(default)]
+    pub locks: Option<Vec<String>>,
 }
 
 impl AgentDependencyInputModel {

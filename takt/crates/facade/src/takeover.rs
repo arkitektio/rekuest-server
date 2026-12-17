@@ -100,7 +100,7 @@ pub async fn take_over(
         "SELECT t.parent_id AS parent, t.dependency, t.dependency_method AS method,
                 a.organization_id AS organization, rc.user_id AS root_user, a.id AS agent,
                 a.name AS agent_name, a.kind = 'THING' AS is_thing,
-                d.manual, d.action_demands, d.state_demands, d.slots
+                d.manual, d.action_demands, d.state_demands, COALESCE(d.slots, d.locks) AS slots
            FROM facade_task t
            JOIN facade_agent a ON a.id = t.agent_id
            JOIN facade_task p ON p.id = t.parent_id

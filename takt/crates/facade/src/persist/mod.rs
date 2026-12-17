@@ -79,6 +79,8 @@ pub enum After {
     Patch(i64),
     /// An agent's locks changed (`signals::agent_saved`).
     AgentSaved(i64),
+    /// A command was queued for an agent (`agent_queue::wake`).
+    Wake(i64),
 }
 
 /// Tell whoever follows, in the order things were written.
@@ -92,6 +94,7 @@ pub async fn run_after(ctx: &crate::context::Context, after: Vec<After>) {
             After::TaskSaved(task) => crate::signals::task_saved(ctx, task, false).await,
             After::Patch(patch) => crate::signals::patch_created(ctx, patch).await,
             After::AgentSaved(agent) => crate::signals::agent_saved(ctx, agent, false).await,
+            After::Wake(agent) => crate::consumers::agent_queue::wake(ctx, agent).await,
         }
     }
 }

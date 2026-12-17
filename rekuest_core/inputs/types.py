@@ -598,6 +598,7 @@ class AgentDependencyInput:
     manual: bool | None = None
     thing: ThingDesignInput | None = None
     slots: list[SlotDemandInput] | None = None
+    locks: list[str] | None = None
 
 
 @pydantic.input(

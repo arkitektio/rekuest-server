@@ -207,6 +207,8 @@ async fn finalize_from_agent(
         event.value = Some(serde_json::json!({ "code": code }));
     }
     if row.is_done {
+        // However late, it says that the work stopped: the locks over it can go.
+        crate::locks::stopped(ctx, row.id).await?;
         if row.latest_event_kind == "LOST" {
             return record_late_report(ctx, row.id, kind, &event).await;
         }
@@ -229,6 +231,7 @@ async fn finalize_from_agent(
         row.id,
         Claim {
             mark_done: true,
+            by_agent: true,
             event: Some(event),
             ..Claim::to(kind)
         },
@@ -242,6 +245,7 @@ async fn finalize_from_agent(
         if let Err(error) = crate::teaching::record(&ctx.db, row.id).await {
             tracing::warn!(task = row.id, %error, "the route it taught could not be recorded");
         }
+        crate::carry::flag_unmoved(ctx, row.id).await?;
     }
     transitions::unfold_to_higher_order(
         ctx,

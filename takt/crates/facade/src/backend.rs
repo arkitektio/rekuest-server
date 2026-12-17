@@ -724,6 +724,7 @@ struct DependencyRow {
     manual: bool,
     /// Slots each bound agent must have (`[{name, extent?, family}]`).
     slots: Option<Value>,
+    locks: Option<Value>,
 }
 
 /// The full set of available agents matching one dependency, by id
@@ -924,7 +925,7 @@ impl<'a> Resolve<'a> {
     ) -> BackendResult<Level> {
         let dependencies: Vec<DependencyRow> = sqlx::query_as(
             "SELECT id, key, action_demands, state_demands, auto_resolvable, optional, app_filter, version_filter,
-                    min_viable_instances, max_viable_instances, manual, slots
+                    min_viable_instances, max_viable_instances, manual, slots, locks
                FROM facade_dependency WHERE implementation_id = $1 ORDER BY id",
         )
         .bind(implementation)
@@ -950,7 +951,11 @@ impl<'a> Resolve<'a> {
                     dependency.manual,
                     &dependency.action_demands,
                     &dependency.state_demands,
-                    dependency.slots.as_ref().unwrap_or(&Value::Null),
+                    dependency
+                        .slots
+                        .as_ref()
+                        .or(dependency.locks.as_ref())
+                        .unwrap_or(&Value::Null),
                 );
                 level.meta.insert(
                     dependency.key.clone(),
@@ -992,7 +997,25 @@ impl<'a> Resolve<'a> {
         }
         self.states_met(dependency, &agents).await?;
         self.slots_met(dependency, &agents).await?;
+        self.locks_met(dependency, &agents).await?;
         self.entries(dependency, &agents, matched, overwrite).await
+    }
+
+    /// Refuse an agent bound to `dependency` that cannot lend a lock it demands (a protocol's
+    /// `Lock`).
+    async fn locks_met(&self, dependency: &DependencyRow, agents: &[i64]) -> BackendResult<()> {
+        let keys = dependency.locks.as_ref().and_then(Value::as_array);
+        for key in keys.into_iter().flatten().filter_map(Value::as_str) {
+            for &agent in agents {
+                if let Some(why) = crate::locks::has_no(&self.ctx.db, agent, key).await? {
+                    return Err(BackendError::Refused(format!(
+                        "Dependency {}: {why}",
+                        dependency.key
+                    )));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Refuse an agent bound to `dependency` without a slot it demands (a protocol's `Slot`),
@@ -1960,14 +1983,14 @@ async fn assign_traced(
             }
         };
 
-    // A carry names its thing and its route as the workflow does: bound here.
-    let carry = crate::carry::ports(&action.args).map_err(BackendError::Refused)?;
+    // What moves a thing is given it and its route as the workflow names them: bound here.
+    let carry = crate::carry::ports(&action.args);
     let called_with = args_hash(&input.args);
     let mut bound_input = None;
     if let Some(ports) = &carry {
         if implementation.higher_order_for_id.is_some() {
             return Err(BackendError::Refused(
-                "A higher-order implementation carries nothing.".into(),
+                "A higher-order implementation moves nothing.".into(),
             ));
         }
         let parent = input.parent.as_deref().map(parse_id).transpose()?;
@@ -2207,15 +2230,10 @@ async fn assign_traced(
                         .fetch_one(&ctx.db)
                         .await?;
                 kind == "THING"
-                    && crate::routes::bind(
-                        &ctx.db,
-                        depart.parent,
-                        depart.mover,
-                        depart.source,
-                        depart.target,
-                    )
-                    .await?
-                    .is_err()
+                    && depart
+                        .unmet(&ctx.db, implementation.agent_id)
+                        .await?
+                        .is_some()
             }
             _ => match (&carry, parent) {
                 (Some(ports), Some(parent)) => {
@@ -2223,7 +2241,7 @@ async fn assign_traced(
                         .await?
                     {
                         Ok(bound) if !unconfirmed && !unmet => {
-                            crate::carry::fill(&mut args, ports, &bound);
+                            crate::carry::fill(&mut args, &bound);
                             false
                         }
                         Ok(_) => false, // bound when it is handed over
@@ -2362,6 +2380,7 @@ async fn assign_traced(
         });
     }
 
+    let held_locks = crate::locks::under(&ctx.db, parent, implementation.agent_id).await?;
     dispatch(
         ctx,
         task,
@@ -2391,6 +2410,7 @@ async fn assign_traced(
             traceparent,
             resume: None,
             state_requires,
+            held_locks,
         },
     )
     .await;
@@ -2500,7 +2520,7 @@ async fn assign_higher_order(
     )
     .await?;
     let lower_action = action_row(&ctx.db, lower.action_id).await?;
-    if !matches!(crate::carry::ports(&lower_action.args), Ok(None)) {
+    if crate::carry::ports(&lower_action.args).is_some() {
         return Err(BackendError::Refused(
             "An action that carries a thing is called by a workflow itself, not through another."
                 .into(),
@@ -2663,6 +2683,7 @@ async fn assign_higher_order(
             resume: None,
             // Refused on a higher-order assign (see `assign_with_status`).
             state_requires: vec![],
+            held_locks: crate::locks::under(&ctx.db, parent, lower.agent_id).await?,
         },
     )
     .await;

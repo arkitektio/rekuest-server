@@ -147,6 +147,7 @@ struct AssignSource {
     capture: bool,
     step: bool,
     resolution_id: Option<i64>,
+    agent_id: i64,
     parent_id: Option<i64>,
     root_id: Option<i64>,
     implementation_id: Option<i64>,
@@ -167,7 +168,7 @@ pub async fn build_redispatch_assign(
     task: i64,
 ) -> Result<Option<Assign>, sqlx::Error> {
     let source: Option<AssignSource> = sqlx::query_as(
-        "SELECT t.args, t.reference, t.capture, t.step, t.resolution_id, t.parent_id, t.root_id,
+        "SELECT t.args, t.reference, t.capture, t.step, t.resolution_id, t.parent_id, t.root_id, t.agent_id,
                 t.implementation_id, i.interface, i.execution, a.hash AS action_hash,
                 u.sub AS user_sub, o.identifier AS org_identifier, t.state_requires,
                 t.traceparent
@@ -231,6 +232,7 @@ pub async fn build_redispatch_assign(
         // Sent again with every dispatch: a held, delayed or redelivered task is tested as
         // its first send would have been.
         state_requires: source.state_requires.map(|r| r.0).unwrap_or_default(),
+        held_locks: crate::locks::under(&ctx.db, source.parent_id, source.agent_id).await?,
     }))
 }
 
@@ -427,6 +429,9 @@ async fn send_again(ctx: &Context, task: i64, again: Again) -> Result<bool, sqlx
     )
     .await?;
     if won {
+        if matches!(again, Again::Resume) {
+            crate::locks::resumed(&mut *ctx.db.acquire().await?, task).await?;
+        }
         // The assign it was first given may still wait unacknowledged: only the new one counts.
         if let Err(e) = crate::consumers::agent_queue::withdraw_assigns(&ctx.db, agent, task).await
         {

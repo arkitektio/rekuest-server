@@ -6,6 +6,7 @@
 use serde_json::{json, Map, Value};
 use sqlx::PgPool;
 
+use crate::locks::Want;
 use crate::place_requires::{bindings_of, resolve, split, Bindings, Found};
 use crate::reach::out_of_reach;
 use rekuest_core::inputs::RouteStateRequirementInputModel as Requirement;
@@ -22,15 +23,24 @@ pub struct Bound {
 }
 
 impl Bound {
-    /// What `depart` returns: everything the mover's action needs.
-    pub fn trajectory(&self, thing: i64) -> Value {
+    /// What the mover is handed.
+    pub fn trajectory(&self) -> Value {
         json!({
             "handle": self.handle,
             "mover": self.mover.to_string(),
             "source": self.source.id.to_string(),
             "target": self.target.id.to_string(),
-            "thing": thing.to_string(),
         })
+    }
+}
+
+impl Bound {
+    /// The locks a move of `thing` along it takes: it, and where it goes.
+    pub fn wants(&self, thing: i64) -> Vec<Want> {
+        vec![
+            Want::moving(thing, Some(self.source.id)),
+            Want::slot(self.target.owner, &self.target.slot),
+        ]
     }
 }
 
@@ -348,12 +358,23 @@ impl<'a> Depart<'a> {
             target: text(args, "target")?,
         })
     }
+
+    /// What keeps `thing` from setting off now: its route, or whoever has it or the place it
+    /// goes to.
+    pub async fn unmet(&self, db: &PgPool, thing: i64) -> Result<Option<Unmet>, sqlx::Error> {
+        Ok(
+            match bind(db, self.parent, self.mover, self.source, self.target).await? {
+                Ok(bound) => crate::locks::in_the_way(db, self.parent, &bound.wants(thing)).await?,
+                Err(unmet) => Some(unmet),
+            },
+        )
+    }
 }
 
 /// What keeps a task from running, if it is a thing's `depart` whose route is not usable yet.
 pub async fn unmet_for_task(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error> {
-    let row: Option<(Option<i64>, Value)> = sqlx::query_as(
-        "SELECT t.parent_id, t.args FROM facade_task t
+    let row: Option<(i64, Option<i64>, Value)> = sqlx::query_as(
+        "SELECT t.agent_id, t.parent_id, t.args FROM facade_task t
            JOIN facade_implementation i ON i.id = t.implementation_id
            JOIN facade_agent a ON a.id = t.agent_id
           WHERE t.id = $1 AND a.kind = 'THING' AND i.interface = 'depart'",
@@ -361,21 +382,13 @@ pub async fn unmet_for_task(db: &PgPool, task: i64) -> Result<Option<Unmet>, sql
     .bind(task)
     .fetch_optional(db)
     .await?;
-    let Some((parent, Value::Object(args))) = row else {
+    let Some((thing, parent, Value::Object(args))) = row else {
         return Ok(None);
     };
     let Some(depart) = Depart::of(parent, &args) else {
         return Ok(None);
     };
-    Ok(bind(
-        db,
-        depart.parent,
-        depart.mover,
-        depart.source,
-        depart.target,
-    )
-    .await?
-    .err())
+    depart.unmet(db, thing).await
 }
 
 /// The members of a family place (`opentrons.rack[*]`): `opentrons.rack[0]`, … as its owner has them.

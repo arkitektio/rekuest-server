@@ -30,7 +30,8 @@ use crate::consumers::connections::Control;
 use crate::context::Context;
 use crate::message_router;
 use crate::messages::{
-    AgentFrame, Diagnostic, FromAgent, ToAgent, ToAgentFrame, FEATURE_POSE, FEATURE_PROTOCOL_2,
+    AgentFrame, Diagnostic, FromAgent, ToAgent, ToAgentFrame, FEATURE_LOCKS, FEATURE_POSE,
+    FEATURE_PROTOCOL_2,
 };
 use crate::persist::positions;
 use crate::persist::{caller_ops, leases, reconcile};
@@ -437,6 +438,9 @@ async fn register(
             ),
             Err(e) => tracing::error!(agent, "dropping a previous process's commands failed: {e}"),
         }
+        if let Err(e) = crate::locks::new_process(ctx, agent).await {
+            tracing::error!(agent, "asking a new process for its locks failed: {e}");
+        }
     }
     // Its predecessor's in-flight work is orphaned. It ends LOST (a workflow is sent again,
     // among the commands the drain is about to deliver) before `INIT`.
@@ -468,6 +472,14 @@ async fn register(
             {
                 tracing::error!(agent, task, "ending a task its agent lost failed: {e}");
             }
+            // The process that had it says it has it no more: nothing of it runs.
+            if let Err(e) = crate::locks::stopped(ctx, task).await {
+                tracing::error!(
+                    agent,
+                    task,
+                    "freeing the locks over a lost task failed: {e}"
+                );
+            }
         }
     }
 
@@ -495,13 +507,23 @@ async fn register(
             return Err(fail(&e));
         }
     };
+    let locks = match crate::locks::lent(&ctx.db, agent).await {
+        Ok(locks) => locks,
+        Err(e) => {
+            if let Err(e) = leases::release_lease(&ctx.db, agent, connection_id).await {
+                tracing::error!(agent, "releasing the lease failed: {e}");
+            }
+            return Err(fail(&e));
+        }
+    };
     sender.send(ToAgent::Init {
+        locks,
         nonce: handshake.nonce,
         positions,
         agent: agent.to_string(),
         hash: Some(hash).filter(|hash| !hash.is_empty()),
         diagnostics,
-        features: vec![FEATURE_POSE.into()],
+        features: vec![FEATURE_POSE.into(), FEATURE_LOCKS.into()],
     });
     Ok(Registered {
         agent,

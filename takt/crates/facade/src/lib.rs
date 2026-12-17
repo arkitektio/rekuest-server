@@ -31,6 +31,7 @@ pub mod inference;
 pub mod inquiry;
 pub mod live_implementations;
 pub mod liveness;
+pub mod locks;
 pub mod message_router;
 pub mod messages;
 pub mod mutations;

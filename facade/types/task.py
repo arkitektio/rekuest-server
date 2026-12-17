@@ -69,6 +69,34 @@ class TaskDependencyAgent:
     )
 
 
+@strawberry.type(description="A lock a task waits for (RFC-2, Part 6c).")
+class AwaitedLock:
+    key: str = strawberry.field(
+        description="`moving` (a thing), `slot:<name>`, or an agent's own lock."
+    )
+    agent: Agent
+    held_by: Task | None = strawberry.field(
+        description="Who has it; null where its agent uses it itself and does not say for what."
+    )
+
+
+def awaited_locks(task: models.Task) -> list[AwaitedLock]:
+    waits = (task.waiting_for or {}).get("locks", [])
+    agents = models.Agent.objects.in_bulk([int(w["agent"]) for w in waits])
+    tasks = models.Task.objects.in_bulk(
+        [int(w["held_by"]) for w in waits if w.get("held_by")]
+    )
+    return [
+        AwaitedLock(
+            key=w["key"],
+            agent=cast("Agent", agents[int(w["agent"])]),
+            held_by=cast("Task | None", tasks.get(int(w.get("held_by") or 0))),
+        )
+        for w in waits
+        if int(w["agent"]) in agents
+    ]
+
+
 def dependency_agents(task: models.Task) -> list[TaskDependencyAgent]:
     """The top level of the dependency tree frozen on ``task`` (``Task.dependencies``): per key, the agents it got, in order."""
     level = DependencyLevel.model_validate({"dependencies": task.dependencies or {}})
@@ -320,6 +348,23 @@ class Task:
         return _agents_of(
             task, [(k, by["agent"]) for k, by in (task.taken_over or {}).items()]
         )
+
+    end_unconfirmed: bool = strawberry_django.field(
+        description="The server ended it by itself and its agent has not said that its work stopped: locks over it stay."
+    )
+
+    @strawberry_django.field(
+        description="The locks it waits for right now, while it runs."
+    )
+    def waiting_for(self) -> list[AwaitedLock]:
+        return awaited_locks(row_of(self, models.Task))
+
+    @strawberry_django.field(
+        description="The tasks that wait for each other, this one among them: none can go on until one is stopped."
+    )
+    def waits_in_circle(self) -> list[Task]:
+        circle = (row_of(self, models.Task).waiting_for or {}).get("circle", [])
+        return cast("list[Task]", list(models.Task.objects.filter(pk__in=circle)))
 
     @strawberry_django.field(
         description="Whether this is a held move of your run you could do yourself (`takeOver`)."

@@ -156,6 +156,7 @@ pub async fn probe(
                 traceparent: None,
                 resume: None,
                 state_requires: vec![],
+                held_locks: vec![],
             })),
             true,
         )

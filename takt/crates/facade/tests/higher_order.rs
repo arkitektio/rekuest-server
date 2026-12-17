@@ -278,11 +278,11 @@ async fn required_locks_are_the_agents_and_their_holder_is_tracked() {
         .await
         .unwrap()
     };
-    facade::persist::state::on_agent_lock(&ctx, agent, "stage", &task.to_string())
+    facade::locks::given(&ctx, agent, "stage", task)
         .await
         .unwrap();
     assert_eq!(holder().await, Some(task));
-    facade::persist::state::on_agent_unlock(&ctx, agent, "stage")
+    facade::locks::taken_back(&ctx, agent, "stage", None)
         .await
         .unwrap();
     assert_eq!(holder().await, None);

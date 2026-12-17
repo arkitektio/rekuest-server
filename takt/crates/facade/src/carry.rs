@@ -1,46 +1,42 @@
-//! Carrying a thing (RFC-2): an action that takes one `@rekuest/thing` and one
-//! `@rekuest/trajectory` is a whole move. A workflow calls it with its names (`arm.carry(holder,
-//! to_stage)`: `holder`, `bench.left` → `scope.stage`); the server binds them, holding the task
-//! while the route is not usable, and the thing is where the task says: on the way once it
-//! started, in the target slot when it completed, unsure when it ended any other way.
+//! What a robot that moves things is handed (RFC-2): an action that takes a trajectory beside a
+//! thing is called by a workflow with its names (`arm.carry(holder, to_stage)`: `holder`,
+//! `bench.left` → `scope.stage`). The server binds them, holding the task while the route is not
+//! usable. Moving is the robot's own business: it takes the thing's lock and says where the thing
+//! is (`PLACEMENT`). A person has no code to say it, so for them the server does: the thing sets
+//! off when they start, and is there when they are done.
 
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, PgPool};
 
 use crate::backend::{BackendError, BackendResult};
+use crate::context::Context;
+use crate::locks::{self, Want};
+use crate::messages::PoseState;
+use crate::persist::transitions::{insert_event, NewEvent};
+use crate::persist::{run_after, After};
 use crate::place_requires::{bindings_of, split};
 use crate::routes::{bind_now, Bound, Unmet};
-use crate::things::{put_in_slot, set_off};
+use crate::things::{put_in_slot, set_off, unsure_in};
 
-const THING: &str = "@rekuest/thing";
+pub const THING: &str = "@rekuest/thing";
 pub const TRAJECTORY: &str = "@rekuest/trajectory";
 const LABEL: &str = "@rekuest/label";
 
-/// The two arguments of an action that carries.
+/// The arguments of an action that moves things: each thing, with the one label it must have if
+/// the action says, and each route.
 #[derive(Debug, PartialEq)]
 pub struct Ports {
-    pub thing: String,
-    pub route: String,
-    /// The one label of things it carries, if it says.
-    label: Option<String>,
+    pub things: Vec<(String, Option<String>)>,
+    pub routes: Vec<String>,
 }
 
-/// `args` (an action's ports) as a carry's; `None` when the action does not carry. `Err`: it
-/// takes a trajectory but not exactly one thing.
-pub fn ports(args: &Value) -> Result<Option<Ports>, String> {
-    let of = |identifier: &str| -> Vec<&Value> {
+/// `args` (an action's ports) as a mover's; `None` when it takes no trajectory.
+pub fn ports(args: &Value) -> Option<Ports> {
+    let of = |identifier: &'static str| {
         args.as_array()
             .into_iter()
             .flatten()
-            .filter(|p| p.get("identifier").and_then(Value::as_str) == Some(identifier))
-            .collect()
-    };
-    let (things, routes) = (of(THING), of(TRAJECTORY));
-    if routes.is_empty() {
-        return Ok(None);
-    }
-    let ([thing], [route]) = (&things[..], &routes[..]) else {
-        return Err("An action carries one thing along one trajectory.".into());
+            .filter(move |p| p.get("identifier").and_then(Value::as_str) == Some(identifier))
     };
     let key = |port: &Value| {
         port.get("key")
@@ -48,28 +44,29 @@ pub fn ports(args: &Value) -> Result<Option<Ports>, String> {
             .unwrap_or_default()
             .to_owned()
     };
-    let label = thing
-        .get("requires")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .find(|r| r.get("key").and_then(Value::as_str) == Some(LABEL))
-        .and_then(|r| r.get("value"))
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    Ok(Some(Ports {
-        thing: key(thing),
-        route: key(route),
-        label,
-    }))
+    let label = |port: &Value| {
+        port.get("requires")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|r| r.get("key").and_then(Value::as_str) == Some(LABEL))
+            .and_then(|r| r.get("value"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    let routes: Vec<String> = of(TRAJECTORY).map(key).collect();
+    (!routes.is_empty()).then(|| Ports {
+        things: of(THING).map(|port| (key(port), label(port))).collect(),
+        routes,
+    })
 }
 
 fn part<'a>(args: &'a Map<String, Value>, port: &str, key: &str) -> Option<&'a str> {
     args.get(port)?.get(key)?.as_str()
 }
 
-/// The args of a carry `dependency` of `parent` is asked for, its thing bound (the workflow
-/// named it by its own key); the route stays named until it can be used.
+/// The args of a move `dependency` of `parent` is asked for, its things bound (the workflow
+/// named them by its own keys); the routes stay named until they can be used.
 pub async fn asked(
     db: &PgPool,
     ports: &Ports,
@@ -78,97 +75,162 @@ pub async fn asked(
     args: &Map<String, Value>,
 ) -> BackendResult<Map<String, Value>> {
     let refuse = |why: String| Err(BackendError::Refused(why));
-    let named = |key: &str| part(args, &ports.route, key).unwrap_or_default();
-    let (mover, source, target) = (named("mover"), named("source"), named("target"));
     let (Some(parent), Some(dependency)) = (parent, dependency.filter(|d| !d.is_empty())) else {
-        return refuse("A thing is carried from a workflow, along one of its routes.".into());
+        return refuse("A thing is moved from a workflow, along one of its routes.".into());
     };
-    if split(source).is_none() || split(target).is_none() {
-        return refuse(
-            "A carry takes a route of the workflow itself (not one its thing is `moving` along)."
-                .into(),
+    let mut filled = args.clone();
+    for route in &ports.routes {
+        if args.get(route).is_none_or(Value::is_null) {
+            continue;
+        }
+        let named = |key: &str| part(args, route, key).unwrap_or_default();
+        let (mover, source, target) = (named("mover"), named("source"), named("target"));
+        if split(source).is_none() || split(target).is_none() {
+            return refuse(
+                "It takes a route of the workflow itself (not one its thing is `moving` along)."
+                    .into(),
+            );
+        }
+        if mover != dependency {
+            return refuse(format!(
+                "The route {source} → {target} is {mover:?}'s, not {dependency:?}'s."
+            ));
+        }
+        filled.insert(
+            route.clone(),
+            json!({"__identifier": TRAJECTORY, "mover": mover, "source": source, "target": target}),
         );
     }
-    if mover != dependency {
-        return refuse(format!(
-            "The route {source} → {target} is {mover:?}'s, not {dependency:?}'s."
-        ));
+    let bindings = bindings_of(db, parent).await?.unwrap_or_default();
+    for (port, wanted) in &ports.things {
+        let Some(value) = args.get(port).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let key = value
+            .as_str()
+            .or_else(|| value.get("object")?.as_str())
+            .unwrap_or_default();
+        let Some(&thing) = bindings.agents.get(key) else {
+            return refuse(format!("{key:?} is no thing bound in this run."));
+        };
+        let (name, kind, label): (String, String, Option<String>) = sqlx::query_as(
+            "SELECT a.name, a.kind, t.label FROM facade_agent a
+               LEFT JOIN facade_thing t ON t.agent_id = a.id WHERE a.id = $1",
+        )
+        .bind(thing)
+        .fetch_one(db)
+        .await?;
+        if kind != "THING" {
+            return refuse(format!("{key:?} is no thing: only things are moved."));
+        }
+        if wanted.is_some() && *wanted != label {
+            return refuse(format!(
+                "{name} is labelled {:?}; {dependency:?} moves only {:?}.",
+                label.unwrap_or_default(),
+                wanted.as_deref().unwrap_or_default()
+            ));
+        }
+        filled.insert(
+            port.clone(),
+            json!({"__identifier": THING, "object": thing.to_string()}),
+        );
     }
-    let key = args
-        .get(&ports.thing)
-        .and_then(|v| v.as_str().or_else(|| v.get("object")?.as_str()))
-        .unwrap_or_default();
-    let bound = bindings_of(db, parent)
-        .await?
-        .and_then(|b| b.agents.get(key).copied());
-    let Some(thing) = bound else {
-        return refuse(format!("{key:?} is no thing bound in this run."));
-    };
-    let (name, kind, label): (String, String, Option<String>) = sqlx::query_as(
-        "SELECT a.name, a.kind, t.label FROM facade_agent a
-           LEFT JOIN facade_thing t ON t.agent_id = a.id WHERE a.id = $1",
-    )
-    .bind(thing)
-    .fetch_one(db)
-    .await?;
-    if kind != "THING" {
-        return refuse(format!("{key:?} is no thing: only things are carried."));
-    }
-    if ports.label.is_some() && ports.label != label {
-        return refuse(format!(
-            "{name} is labelled {:?}; {dependency:?} carries only {:?}.",
-            label.unwrap_or_default(),
-            ports.label.as_deref().unwrap_or_default()
-        ));
-    }
-    let mut args = args.clone();
-    args.insert(
-        ports.thing.clone(),
-        json!({"__identifier": THING, "object": thing.to_string()}),
-    );
-    args.insert(
-        ports.route.clone(),
-        json!({"__identifier": TRAJECTORY, "mover": mover, "source": source, "target": target}),
-    );
-    Ok(args)
+    Ok(filled)
 }
 
-/// The route `args` name, for `agent` to carry along now. The agent called is the mover,
-/// whoever the workflow planned: a person who took the move over carries by hand.
+/// The one thing and the one route of `args`, when there is no question which moves along which.
+fn only(ports: &Ports, args: &Map<String, Value>) -> Option<(i64, String)> {
+    let given: Vec<i64> = ports
+        .things
+        .iter()
+        .filter_map(|(key, _)| part(args, key, "object")?.parse().ok())
+        .collect();
+    let routes: Vec<&String> = ports
+        .routes
+        .iter()
+        .filter(|key| args.get(*key).is_some_and(|v| !v.is_null()))
+        .collect();
+    match (&given[..], &routes[..]) {
+        ([thing], [route]) => Some((*thing, (*route).clone())),
+        _ => None,
+    }
+}
+
+/// The routes `args` name, for `agent` to go along now. The agent called is the mover, whoever
+/// the workflow planned: a person who took the move over carries by hand.
+///
+/// Where one thing goes along one route, it is there to be fetched and its place is free. A
+/// person waits for whoever moves it, here; a robot does so itself, when it gets there.
 pub async fn bind(
     db: &PgPool,
     ports: &Ports,
     parent: i64,
     agent: i64,
     args: &Map<String, Value>,
-) -> Result<Result<Bound, Unmet>, sqlx::Error> {
-    let named = |key: &str| part(args, &ports.route, key).unwrap_or_default();
-    let Some(mut bindings) = bindings_of(db, parent).await? else {
+) -> Result<Result<Vec<(String, Bound)>, Unmet>, sqlx::Error> {
+    let Some(bindings) = bindings_of(db, parent).await? else {
         return Ok(Err("The workflow it belongs to is gone.".into()));
     };
-    bindings.agents.insert(named("mover").to_owned(), agent);
-    bind_now(
-        db,
-        &bindings,
-        named("mover"),
-        named("source"),
-        named("target"),
-    )
-    .await
+    let mut found = vec![];
+    for route in &ports.routes {
+        if args.get(route).is_none_or(Value::is_null) {
+            continue;
+        }
+        let named = |key: &str| part(args, route, key).unwrap_or_default();
+        let mut bindings = bindings.clone();
+        bindings.agents.insert(named("mover").to_owned(), agent);
+        match bind_now(
+            db,
+            &bindings,
+            named("mover"),
+            named("source"),
+            named("target"),
+        )
+        .await?
+        {
+            Ok(bound) => found.push((route.clone(), bound)),
+            Err(unmet) => return Ok(Err(unmet)),
+        }
+    }
+    if let (Some((thing, _)), [(_, bound)]) = (only(ports, args), &found[..]) {
+        let by_hand: bool =
+            sqlx::query_scalar("SELECT kind = 'HUMAN' FROM facade_agent WHERE id = $1")
+                .bind(agent)
+                .fetch_one(db)
+                .await?;
+        let unmet = if by_hand {
+            locks::in_the_way(db, parent, &bound.wants(thing)).await?
+        } else {
+            let mut conn = db.acquire().await?;
+            let already = locks::has(&mut conn, parent, thing, locks::MOVING).await?;
+            match already {
+                true => None,
+                false => match locks::misplaced(&mut conn, thing, Some(bound.source.id)).await? {
+                    Some(why) => Some(why),
+                    None => {
+                        locks::taken(&mut conn, bound.target.owner, &bound.target.slot, &[thing])
+                            .await?
+                    }
+                },
+            }
+        };
+        if let Some(unmet) = unmet {
+            return Ok(Err(unmet));
+        }
+    }
+    Ok(Ok(found))
 }
 
-/// Put the bound route into `args`: what the mover is handed.
-pub fn fill(args: &mut Map<String, Value>, ports: &Ports, bound: &Bound) {
-    let thing = args
-        .get(&ports.thing)
-        .and_then(|v| v.get("object")?.as_str()?.parse().ok())
-        .unwrap_or_default();
-    let mut trajectory = bound.trajectory(thing);
-    trajectory["__identifier"] = json!(TRAJECTORY);
-    args.insert(ports.route.clone(), trajectory);
+/// Put the bound routes into `args`: what the mover is handed.
+pub fn fill(args: &mut Map<String, Value>, bound: &[(String, Bound)]) {
+    for (key, bound) in bound {
+        let mut trajectory = bound.trajectory();
+        trajectory["__identifier"] = json!(TRAJECTORY);
+        args.insert(key.clone(), trajectory);
+    }
 }
 
-/// A carry not handed over yet: its route is still named.
+/// A move not handed over yet: its routes are still named.
 struct Waiting {
     ports: Ports,
     parent: i64,
@@ -189,17 +251,18 @@ async fn waiting(db: &PgPool, task: i64) -> Result<Option<Waiting>, sqlx::Error>
     let Some((Some(parent), agent, Value::Object(args), action)) = row else {
         return Ok(None);
     };
-    let Ok(Some(ports)) = ports(&action) else {
+    let Some(ports) = ports(&action) else {
         return Ok(None);
     };
-    Ok(part(&args, &ports.route, "thing")
-        .is_none()
-        .then_some(Waiting {
-            ports,
-            parent,
-            agent,
-            args,
-        }))
+    let named = ports.routes.iter().any(|route| {
+        args.get(route).is_some_and(|v| !v.is_null()) && part(&args, route, "handle").is_none()
+    });
+    Ok(named.then_some(Waiting {
+        ports,
+        parent,
+        agent,
+        args,
+    }))
 }
 
 /// Whether `task` is a carry whose route is not bound yet: it cannot be sent as it is.
@@ -224,7 +287,7 @@ pub async fn ready(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error>
         Ok(bound) => bound,
         Err(unmet) => return Ok(Some(unmet)),
     };
-    fill(&mut w.args, &w.ports, &bound);
+    fill(&mut w.args, &bound);
     // `args_hash` stays the call's: a resend names the same route.
     sqlx::query("UPDATE facade_task SET args = $2 WHERE id = $1 AND is_done = false")
         .bind(task)
@@ -234,8 +297,8 @@ pub async fn ready(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error>
     Ok(None)
 }
 
-/// `task` became `kind`, in the same transaction: the thing it carries set off, or is where it
-/// left it. One a person placed meanwhile stays where they put it.
+/// `task` became `kind`, in the same transaction. A thing it was moving when it ended without
+/// saying where it left it: nobody is sure. A person's move is told for them.
 pub async fn follow(
     conn: &mut PgConnection,
     task: i64,
@@ -243,56 +306,167 @@ pub async fn follow(
     done: bool,
 ) -> Result<(), sqlx::Error> {
     if kind == "STARTED" {
-        let row: Option<(Value, Value)> = sqlx::query_as(
-            "SELECT t.args, ac.args FROM facade_task t JOIN facade_action ac ON ac.id = t.action_id
-              WHERE t.id = $1 AND ac.args @> '[{\"identifier\": \"@rekuest/trajectory\"}]'",
-        )
-        .bind(task)
-        .fetch_optional(&mut *conn)
-        .await?;
-        let Some((Value::Object(args), action)) = row else {
-            return Ok(());
-        };
-        let Ok(Some(ports)) = ports(&action) else {
-            return Ok(());
-        };
-        let id = |key: &str| part(&args, &ports.route, key).and_then(|v| v.parse::<i64>().ok());
-        if let (Some(thing), Some(source), Some(target)) = (id("thing"), id("source"), id("target"))
-        {
-            if let Err(why) = set_off(conn, thing, source, target, Some(task)).await? {
-                tracing::warn!(task, thing, "a carried thing could not be followed: {why}");
-            }
-        }
-        return Ok(());
+        return by_hand(conn, task).await;
     }
     if !done {
         return Ok(());
     }
     // A `depart` runs on the thing itself, and ends with the thing on the way.
-    let carried: Option<(i64, Option<i64>)> = sqlx::query_as(
-        "SELECT p.agent_id, p.moving_to_id FROM facade_placement p
-           JOIN facade_task t ON t.id = p.state_task_id
+    let carried: Option<(i64, Option<i64>, bool)> = sqlx::query_as(
+        "SELECT p.agent_id, p.moving_to_id, a.kind = 'HUMAN' FROM facade_placement p
+           JOIN facade_task t ON t.id = p.state_task_id JOIN facade_agent a ON a.id = t.agent_id
           WHERE t.id = $1 AND p.state = 'MOVING' AND t.agent_id <> p.agent_id",
     )
     .bind(task)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((thing, target)) = carried else {
+    let Some((thing, target, person)) = carried else {
         return Ok(());
     };
-    if let (true, Some(target)) = (kind == "COMPLETED", target) {
+    if let (true, true, Some(target)) = (person, kind == "COMPLETED", target) {
         match put_in_slot(conn, thing, target, Some(task)).await? {
             Ok(()) => return Ok(()),
             Err(why) => tracing::warn!(task, thing, "a carried thing could not be placed: {why}"),
         }
     }
-    sqlx::query(
-        "UPDATE facade_placement SET state = 'UNSURE', moving_to_id = NULL, updated_at = now()
-          WHERE agent_id = $1",
+    unsure_in(conn, thing, task).await
+}
+
+/// A person started their move: the thing sets off, theirs alone to move until they are done.
+async fn by_hand(conn: &mut PgConnection, task: i64) -> Result<(), sqlx::Error> {
+    let row: Option<(Value, Value)> = sqlx::query_as(
+        "SELECT t.args, ac.args FROM facade_task t JOIN facade_action ac ON ac.id = t.action_id
+           JOIN facade_agent a ON a.id = t.agent_id
+          WHERE t.id = $1 AND a.kind = 'HUMAN'
+            AND ac.args @> '[{\"identifier\": \"@rekuest/trajectory\"}]'",
     )
-    .bind(thing)
-    .execute(&mut *conn)
+    .bind(task)
+    .fetch_optional(&mut *conn)
     .await?;
+    let Some((Value::Object(args), action)) = row else {
+        return Ok(());
+    };
+    let Some((thing, route)) = ports(&action).and_then(|ports| only(&ports, &args)) else {
+        return Ok(());
+    };
+    let id = |key: &str| part(&args, &route, key).and_then(|v| v.parse::<i64>().ok());
+    let (Some(source), Some(target)) = (id("source"), id("target")) else {
+        return Ok(());
+    };
+    let slot: Option<(i64, String)> =
+        sqlx::query_as("SELECT agent_id, name FROM facade_slot WHERE id = $1")
+            .bind(target)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some(slot) = slot else {
+        return Ok(());
+    };
+    // Who watches a person's move sees the task itself: nothing to tell beside it.
+    let wants = vec![
+        Want::moving(thing, Some(source)),
+        Want::slot(slot.0, &slot.1),
+    ];
+    let moved = match locks::take_now(conn, task, "by hand", wants, &mut vec![]).await? {
+        Ok(()) => set_off(conn, thing, Some(source), target, Some(task)).await?,
+        Err(why) => Err(why),
+    };
+    if let Err(why) = moved {
+        tracing::warn!(task, thing, "a carried thing could not be followed: {why}");
+    }
+    Ok(())
+}
+
+/// `PLACEMENT`: where `task` of `agent` says a thing is. Only whoever has its `moving` lock says
+/// so: one whose lock was broken since is too late. `Err`: why not.
+pub async fn placed(
+    ctx: &Context,
+    agent: i64,
+    task: &str,
+    thing: &str,
+    state: PoseState,
+    slot: Option<&str>,
+) -> Result<Result<(), String>, sqlx::Error> {
+    let refuse = |why: &str| Ok(Err(why.to_owned()));
+    let own: Option<(i64, Value)> =
+        sqlx::query_as("SELECT id, args FROM facade_task WHERE id = $1 AND agent_id = $2")
+            .bind(task.parse::<i64>().unwrap_or_default())
+            .bind(agent)
+            .fetch_optional(&ctx.db)
+            .await?;
+    let (Some((task, args)), Ok(thing)) = (own, thing.parse::<i64>()) else {
+        return refuse("It says so of no thing and task of its own.");
+    };
+    let slot: Option<i64> = slot.and_then(|s| s.parse().ok());
+    let mut tx = ctx.db.begin().await?;
+    if !locks::has(&mut tx, task, thing, locks::MOVING).await? {
+        return refuse("The task does not have the thing's `moving` lock (any more).");
+    }
+    let outcome = match (state, slot) {
+        (PoseState::Unsure, _) => {
+            unsure_in(&mut tx, thing, task).await?;
+            Ok(())
+        }
+        (_, None) => Err("Where to?".into()),
+        (PoseState::Moving, Some(slot)) => {
+            set_off(
+                &mut tx,
+                thing,
+                locks::source_of(&args, slot),
+                slot,
+                Some(task),
+            )
+            .await?
+        }
+        (PoseState::Placed, Some(slot)) => {
+            // Where it went, or where it still is.
+            let at: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM facade_placement WHERE agent_id = $1 AND $2 IN (slot_id, moving_to_id))",
+            )
+            .bind(thing)
+            .bind(slot)
+            .fetch_one(&mut *tx)
+            .await?;
+            match at {
+                true => put_in_slot(&mut tx, thing, slot, Some(task)).await?,
+                false => Err("It was not on its way there.".into()),
+            }
+        }
+    };
+    if outcome.is_ok() {
+        tx.commit().await?;
+        run_after(ctx, vec![After::AgentSaved(thing)]).await;
+    }
+    Ok(outcome)
+}
+
+/// A robot that was handed a route and never moved anything along it: the server cannot know
+/// where the thing is, and says so on the task.
+pub async fn flag_unmoved(ctx: &Context, task: i64) -> Result<(), sqlx::Error> {
+    let unmoved: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM facade_task t JOIN facade_action ac ON ac.id = t.action_id
+                          JOIN facade_agent a ON a.id = t.agent_id
+                         WHERE t.id = $1 AND a.kind <> 'HUMAN'
+                           AND ac.args @> '[{\"identifier\": \"@rekuest/trajectory\"}]'
+                           AND ac.args @> '[{\"identifier\": \"@rekuest/thing\"}]'
+                           AND NOT EXISTS (SELECT 1 FROM facade_placement p WHERE p.state_task_id = t.id))",
+    )
+    .bind(task)
+    .fetch_one(&ctx.db)
+    .await?;
+    if !unmoved {
+        return Ok(());
+    }
+    let event = NewEvent {
+        level: Some("WARN".into()),
+        ..NewEvent::default()
+    }
+    .with_message(Some(
+        "It was handed a route and moved nothing along it (`with route.moving(thing)`): where \
+         the thing is now is as it was said before."
+            .into(),
+    ));
+    let event = insert_event(&ctx.db, task, "LOG", &event).await?;
+    crate::signals::task_event_created(ctx, event).await;
     Ok(())
 }
 
@@ -301,23 +475,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_thing_and_one_trajectory_make_a_carry() {
+    fn what_takes_a_trajectory_moves_things() {
         let thing = json!({"key": "plate", "identifier": THING,
             "requires": [{"key": LABEL, "operator": "EQUALS", "value": "plate"}]});
         let route = json!({"key": "route", "identifier": TRAJECTORY});
-        let carry = ports(&json!([thing, {"key": "speed"}, route]))
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            (
-                carry.thing.as_str(),
-                carry.route.as_str(),
-                carry.label.as_deref()
-            ),
-            ("plate", "route", Some("plate"))
+        let found = ports(&json!([thing, {"key": "speed"}, route])).unwrap();
+        assert_eq!(found.things, [("plate".into(), Some("plate".into()))]);
+        assert_eq!(found.routes, ["route"]);
+        assert_eq!(ports(&json!([thing])), None);
+
+        let (plate, way) = (
+            json!({"object": "7"}),
+            json!({"source": "1", "target": "2"}),
         );
-        assert_eq!(ports(&json!([thing])), Ok(None));
-        assert!(ports(&json!([route])).is_err());
-        assert!(ports(&json!([thing, thing, route])).is_err());
+        let args = json!({"plate": plate, "route": way});
+        assert_eq!(
+            only(&found, args.as_object().unwrap()),
+            Some((7, "route".into()))
+        );
+        let two = ports(&json!([thing, {"key": "lid", "identifier": THING}, route])).unwrap();
+        let args = json!({"plate": plate, "lid": plate, "route": way});
+        assert_eq!(only(&two, args.as_object().unwrap()), None);
     }
 }

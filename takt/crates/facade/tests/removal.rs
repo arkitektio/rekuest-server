@@ -121,7 +121,7 @@ async fn work(ctx: &Context, agent: i64) -> i64 {
         .fetch_one(&ctx.db)
         .await
         .unwrap();
-    facade::persist::state::on_agent_lock(ctx, agent, "stage", &task.to_string())
+    facade::locks::given(ctx, agent, "stage", task)
         .await
         .unwrap();
     facade::persist::positions::get_or_create_session(&ctx.db, agent, "session-1")

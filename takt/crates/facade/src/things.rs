@@ -14,8 +14,10 @@ use serde_json::{json, Map, Value};
 use sqlx::PgConnection;
 
 use crate::context::Context;
+use crate::locks::{self, Want};
 use crate::message_router;
 use crate::messages::{AgentFrame, Assign};
+use crate::persist::{run_after, After};
 
 /// The interface of the `place` builtin.
 pub const PLACE: &str = "place";
@@ -53,12 +55,14 @@ async fn run_inner(ctx: Context, agent: i64, assign: Assign) {
     let task_id: Option<i64> = task.parse().ok();
     let parent: Option<i64> = assign.parent.as_deref().and_then(|p| p.parse().ok());
     let outcome = match assign.interface.as_str() {
-        PLACE => place(&ctx, agent, &assign.args).await.map(|()| None),
+        PLACE => place(&ctx, agent, task_id, &assign.args)
+            .await
+            .map(|()| None),
         DEPART => depart(&ctx, agent, parent, task_id, &assign.args)
             .await
             .map(|trajectory| Some(json!({"return0": trajectory}))),
-        ARRIVE => arrive(&ctx, agent, task_id).await.map(|()| None),
-        UNSURE => unsure(&ctx, agent, task_id).await.map(|()| None),
+        ARRIVE => arrive(&ctx, agent, parent, task_id).await.map(|()| None),
+        UNSURE => unsure(&ctx, agent, parent, task_id).await.map(|()| None),
         other => Err(format!(
             "A thing does nothing but place and move, not {other:?}."
         )),
@@ -108,7 +112,12 @@ fn pose_of(args: &Map<String, Value>) -> Result<Option<Matrix>, String> {
     }
 }
 
-async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(), String> {
+async fn place(
+    ctx: &Context,
+    agent: i64,
+    task: Option<i64>,
+    args: &Map<String, Value>,
+) -> Result<(), String> {
     let db = |e: sqlx::Error| format!("The place could not be kept: {e}");
     let organization: i64 =
         sqlx::query_scalar("SELECT organization_id FROM facade_agent WHERE id = $1")
@@ -126,6 +135,7 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
     // In a slot of an agent or of another thing (its pose from the slot's origin, the origin
     // itself when none is given); or standing in a room itself, at a pose: a bench, a frame,
     // what a person put down there (the room's stage records it so).
+    let mut wants = vec![Want::moving(agent, None)];
     let (space, slot_id, on, pose): (i64, Option<i64>, Option<i64>, Matrix) = match carrier {
         Some(carrier) => {
             let name = text(args, "slot").ok_or("`slot` is the slot of `on` it is in.")?;
@@ -139,6 +149,7 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
                     .await
                     .map_err(db)?
                     .ok_or(format!("Agent {carrier} has no slot {name:?}."))?;
+            wants.push(Want::slot(carrier, &name));
             (
                 space,
                 Some(slot_id),
@@ -163,6 +174,15 @@ async fn place(ctx: &Context, agent: i64, args: &Map<String, Value>) -> Result<(
         }
     };
 
+    // Whoever is moving it says where it is, nobody else.
+    if let Some(task) = task {
+        if let Some(why) = locks::held_by_others(&ctx.db, task, &wants)
+            .await
+            .map_err(db)?
+        {
+            return Err(why);
+        }
+    }
     let mut tx = ctx.db.begin().await.map_err(db)?;
     put(&mut tx, agent, space, slot_id, on, pose)
         .await
@@ -274,12 +294,12 @@ pub async fn put_in_slot(
     Ok(Ok(()))
 }
 
-/// `agent` is on its way to `target`, carried by `task`: from where it is now, the source slot
-/// unless it was placed elsewhere since.
+/// `agent` is on its way to `target`, carried by `task`: from where it is now, or from the
+/// `source` slot when it was never placed.
 pub async fn set_off(
     conn: &mut PgConnection,
     agent: i64,
-    source: i64,
+    source: Option<i64>,
     target: i64,
     task: Option<i64>,
 ) -> Result<Result<(), String>, sqlx::Error> {
@@ -289,6 +309,11 @@ pub async fn set_off(
             .fetch_one(&mut *conn)
             .await?;
     if !placed {
+        let Some(source) = source else {
+            return Ok(Err(
+                "It was never placed: nobody knows where it sets off from.".into(),
+            ));
+        };
         if let Err(why) = put_in_slot(conn, agent, source, task).await? {
             return Ok(Err(why));
         }
@@ -328,15 +353,52 @@ async fn depart(
     .map_err(db)?
     .map_err(|unmet| format!("The route cannot be used: {unmet}"))?;
     let mut tx = ctx.db.begin().await.map_err(db)?;
-    set_off(&mut tx, agent, bound.source.id, bound.target.id, task)
+    let mut after = vec![];
+    // The run has the thing until it arrives: what it calls meanwhile runs under that.
+    locks::take_now(
+        &mut tx,
+        route.parent,
+        &departed(agent),
+        bound.wants(agent),
+        &mut after,
+    )
+    .await
+    .map_err(db)??;
+    set_off(&mut tx, agent, Some(bound.source.id), bound.target.id, task)
         .await
         .map_err(db)??;
     tx.commit().await.map_err(db)?;
-    Ok(bound.trajectory(agent))
+    run_after(ctx, after).await;
+    let mut trajectory = bound.trajectory();
+    trajectory["thing"] = json!(agent.to_string());
+    Ok(trajectory)
+}
+
+/// What a run takes a thing's locks for while it moves it (`route.moving(thing)`).
+fn departed(thing: i64) -> String {
+    format!("depart:{thing}")
+}
+
+/// The run's move of `agent` is over: its locks are free.
+async fn landed(
+    conn: &mut PgConnection,
+    agent: i64,
+    parent: Option<i64>,
+) -> Result<Vec<After>, sqlx::Error> {
+    let mut after = vec![];
+    if let Some(parent) = parent {
+        locks::release_in(conn, parent, &departed(agent), &mut after).await?;
+    }
+    Ok(after)
 }
 
 /// The move ended well: it is in the slot it was carried to.
-async fn arrive(ctx: &Context, agent: i64, task: Option<i64>) -> Result<(), String> {
+async fn arrive(
+    ctx: &Context,
+    agent: i64,
+    parent: Option<i64>,
+    task: Option<i64>,
+) -> Result<(), String> {
     let db = |e: sqlx::Error| format!("The move could not be kept: {e}");
     let target: Option<i64> = sqlx::query_scalar(
         "SELECT moving_to_id FROM facade_placement
@@ -351,7 +413,10 @@ async fn arrive(ctx: &Context, agent: i64, task: Option<i64>) -> Result<(), Stri
     put_in_slot(&mut tx, agent, target, task)
         .await
         .map_err(db)??;
-    tx.commit().await.map_err(db)
+    let after = landed(&mut tx, agent, parent).await.map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    run_after(ctx, after).await;
+    Ok(())
 }
 
 /// A run ended with its thing on the way (cancelled, crashed, or it never said): it is unsure
@@ -372,7 +437,25 @@ pub async fn left_moving(ctx: &Context, run: i64) -> Result<(), sqlx::Error> {
 }
 
 /// The move failed: it is last known where it was, unsure.
-async fn unsure(ctx: &Context, agent: i64, task: Option<i64>) -> Result<(), String> {
+async fn unsure(
+    ctx: &Context,
+    agent: i64,
+    parent: Option<i64>,
+    task: Option<i64>,
+) -> Result<(), String> {
+    let db = |e: sqlx::Error| format!("The move could not be kept: {e}");
+    let mut tx = ctx.db.begin().await.map_err(db)?;
+    if let Some(task) = task {
+        unsure_in(&mut tx, agent, task).await.map_err(db)?;
+    }
+    let after = landed(&mut tx, agent, parent).await.map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    run_after(ctx, after).await;
+    Ok(())
+}
+
+/// [`unsure`] inside a transaction of the caller's, as `task` says.
+pub async fn unsure_in(conn: &mut PgConnection, agent: i64, task: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE facade_placement SET state = 'UNSURE', moving_to_id = NULL, state_task_id = $2,
                 updated_at = now()
@@ -380,8 +463,7 @@ async fn unsure(ctx: &Context, agent: i64, task: Option<i64>) -> Result<(), Stri
     )
     .bind(agent)
     .bind(task)
-    .execute(&ctx.db)
-    .await
-    .map_err(|e| format!("The move could not be kept: {e}"))?;
+    .execute(conn)
+    .await?;
     Ok(())
 }

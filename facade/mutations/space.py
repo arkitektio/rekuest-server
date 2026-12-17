@@ -16,6 +16,7 @@ from kante.types import Info
 
 from facade import enums, inputs, models, types
 from facade.extent import extent_of, is_placeable
+from facade.locks import refuse_while_moved
 from facade.types.threed import misfit, occupants
 
 #: How many carriers deep a thing may sit (a plate on a holder on a rack on a robot), as takt counts.
@@ -222,6 +223,7 @@ def save_placement(info: Info, input: inputs.SavePlacementInput) -> types.Placem
         elif data.on is not None:
             slot = _spot(info, space, agent, data.on, pose)
             pose = IDENTITY  # at its slot's origin, which is where it landed
+        refuse_while_moved(agent, slot)
         was = models.Placement.objects.filter(agent=agent).first()
         moved = was is not None and (
             was.space_id != space.pk
@@ -289,6 +291,7 @@ def reset_placement(
     if placement is None:
         return None
     placement_id = placement.pk
+    refuse_while_moved(placement.agent)
     with transaction.atomic():
         # What sits on it, however deep, leaves the room with it.
         carried, frontier = set(), {placement.agent_id}

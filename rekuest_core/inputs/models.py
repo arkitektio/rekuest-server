@@ -1812,6 +1812,10 @@ class AgentDependencyInputModel(BaseModel):
     slots: list[SlotDemandInputModel] | None = Field(
         default=None, description="Slots the bound agent must have"
     )
+    locks: list[str] | None = Field(
+        default=None,
+        description="Locks of the bound agent a run may take, by key: it must have them, and lend them",
+    )
 
     mutually_exclusive_keys: list[str] | None = Field(
         default=None,

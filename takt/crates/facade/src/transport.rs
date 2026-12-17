@@ -214,6 +214,7 @@ mod tests {
             traceparent: None,
             resume: None,
             state_requires: vec![],
+            held_locks: vec![],
         })));
         assert_eq!(text.matches("\"id\"").count(), 1);
         let value: Value = serde_json::from_str(&text).unwrap();

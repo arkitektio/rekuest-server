@@ -211,6 +211,7 @@ pub async fn inquire(ctx: &Context, task: &str) -> BackendResult<Inquiry> {
             false,
         )
         .await?;
+        crate::locks::stopped(ctx, id).await?;
     }
     Ok(Inquiry {
         task: task.to_owned(),

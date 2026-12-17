@@ -87,6 +87,11 @@ class Dependency(models.Model):
         blank=True,
         help_text="Slots the bound agent must have (RFC-2): [{name, extent?, family}]; a family is named 'rack' and matches 'rack[0]', 'rack[1]', …",
     )
+    locks = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Locks of the bound agent a run may take (RFC-2, Part 6c): their keys",
+    )
     created_at = models.DateTimeField(
         auto_created=True, auto_now_add=True, db_default=Now()
     )

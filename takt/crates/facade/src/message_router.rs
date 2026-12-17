@@ -45,6 +45,7 @@ use crate::backend::{BackendError, Control};
 use crate::consumers::agent_queue;
 use crate::context::Context;
 use crate::guards;
+use crate::locks;
 use crate::messages::{is_probe_task, AgentFrame, FromAgent, ToAgent};
 use crate::persist::positions::{self, is_numbered, Position};
 use crate::persist::{caller_ops, reports, run_after, state, After, InTxError, PersistError};
@@ -499,9 +500,48 @@ async fn project(
         | FromAgent::StatePatch { .. }
         | FromAgent::StateSnapshot { .. }
         | FromAgent::SessionInit { .. }
-        | FromAgent::Lock { .. }
-        | FromAgent::Unlock { .. }
         | FromAgent::Pose { .. } => state::on_state(ctx, agent, frame).await.map(|_| None),
+        FromAgent::RequestLocks { task, locks } => {
+            locks::asked(ctx, agent, &frame.id, task, locks).await?;
+            Ok(None)
+        }
+        FromAgent::RequestUnlock { task, request } => {
+            locks::released(ctx, agent, task, request).await?;
+            Ok(None)
+        }
+        FromAgent::Waiting {
+            task,
+            lock,
+            held_by,
+        } => {
+            locks::reported_waiting(ctx, agent, task, lock.as_deref(), held_by.as_deref()).await?;
+            Ok(None)
+        }
+        FromAgent::Placement {
+            task,
+            thing,
+            state,
+            slot,
+        } => {
+            let said =
+                crate::carry::placed(ctx, agent, task, thing, *state, slot.as_deref()).await?;
+            // Too late to say, or not its to say: the agent goes on, nobody believes it.
+            if let Err(why) = said {
+                tracing::warn!(agent, task, thing, "PLACEMENT not taken: {why}");
+            }
+            Ok(None)
+        }
+        FromAgent::Lock { key, task } => {
+            if let Ok(task) = task.parse() {
+                locks::given(ctx, agent, key, task).await?;
+            }
+            Ok(None)
+        }
+        FromAgent::Unlock { key, task } => {
+            let task = task.as_deref().and_then(|t| t.parse().ok());
+            locks::taken_back(ctx, agent, key, task).await?;
+            Ok(None)
+        }
         _ => reports::on_report(ctx, agent, frame).await.map(|_| None),
     };
     match handled {
@@ -669,11 +709,21 @@ async fn route_probe(
             );
             return Ok(None);
         }
+        FromAgent::RequestLocks { task, .. } => {
+            return Ok(Some(ToAgent::LocksResponse {
+                request: frame.id.clone(),
+                task: task.clone(),
+                error: Some("A probe cannot hold locks: assign a task instead.".into()),
+            }))
+        }
         FromAgent::Effect { .. } => return Ok(None),
         // Nothing is kept for a probe, so these have nothing to change. They are not refused:
         // a refusal closes the socket, and an agent whose probed action holds a lock or
         // shelves a value sends them.
         FromAgent::Unlock { .. }
+        | FromAgent::RequestUnlock { .. }
+        | FromAgent::Waiting { .. }
+        | FromAgent::Placement { .. }
         | FromAgent::Shelve { .. }
         | FromAgent::Held { .. }
         | FromAgent::Inform { .. } => return Ok(None),

@@ -831,6 +831,11 @@ class Mutation:
         resolver=mutations.take_over,
         description="Do a held move of your run yourself instead of the robot it waits for: it goes to your inbox, and the workflow carries on when you complete it. With `restOfRun`, you are that dependency until the run ends. Refused as `doItMyself` is.",
     )
+    break_lock = mutation(
+        scope="rekuest_root_call",
+        resolver=mutations.break_lock,
+        description="Stop the task that has a lock it asked for (of a thing, a slot, an agent), so that the lock goes once it ended. Where its agent never said that it stopped, only with `confirmed`. For the user whose run it is, and coordinators. Returns the task.",
+    )
     forget_by_hand = mutation(
         scope="rekuest_root_call",
         resolver=mutations.forget_by_hand,

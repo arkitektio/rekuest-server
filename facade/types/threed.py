@@ -13,12 +13,13 @@ from kante.types import Info
 
 from facade import filters, models, scalars
 from facade.extent import extent_of
+from facade.locks import slot_key
 from facade.types.agent import range_of
 from facade.types.base import build_prescoped_queryset
 
 if TYPE_CHECKING:
     # Named in annotations only: strawberry resolves them when it builds the schema.
-    from facade.types.agent import Agent, AgentRange
+    from facade.types.agent import Agent, AgentRange, Lock
     from facade.types.auth import User
     from facade.types.task import Task
 
@@ -89,6 +90,18 @@ class Slot:
             )
             .order_by("-filled_at")
             .first(),
+        )
+
+    @strawberry_django.field(
+        description="Set while a task brings something there: the lock it has on it."
+    )
+    def lock(self) -> Lock | None:
+        slot = cast("models.Slot", self)
+        return cast(
+            "Lock | None",
+            models.Lock.objects.filter(
+                agent_id=slot.agent_id, key=slot_key(slot.name), hold_by__isnull=False
+            ).first(),
         )
 
     @strawberry_django.field(description="Whether more than one occupant is in it.")

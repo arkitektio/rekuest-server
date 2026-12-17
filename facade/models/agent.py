@@ -38,6 +38,14 @@ class Lock(models.Model):
         related_name="held_locks",
         help_text="The assigniation that currently holds this lock",
     )
+    request = models.ForeignKey(
+        "LockRequest",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="locks",
+        help_text="What it was asked for with. NULL while held: an older agent's report about a task of its own",
+    )
 
     class Meta:
         constraints = [
@@ -47,6 +55,43 @@ class Lock(models.Model):
             # row makes every later upsert raise ``MultipleObjectsReturned``, permanently.
             models.UniqueConstraint(
                 fields=["agent", "key"], name="lock_unique_key_per_agent"
+            ),
+        ]
+
+
+class LockRequest(models.Model):
+    """Locks a task asked for (RFC-2, Part 6c): granted all together, gone when released.
+
+    A thing's ``moving`` and a slot (``slot:<name>``, on its owner) are the server's to grant;
+    any other lock is its agent's, which is asked.
+    """
+
+    task = models.ForeignKey(
+        "Task",
+        on_delete=models.CASCADE,
+        related_name="lock_requests",
+        help_text="The task that is to have them",
+    )
+    request = models.CharField(
+        max_length=200,
+        help_text="The id of the REQUEST_LOCKS, or what the server took them for",
+    )
+    answer = models.BooleanField(
+        default=False, help_text="Whether the task's agent waits for an answer"
+    )
+    wants = models.JSONField(
+        default=list,
+        help_text="[{agent, key, from?, asked?}]: `from` the slot a thing must be in, `asked` once its agent was",
+    )
+    granted_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the task got them all; NULL: it waits"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task", "request"], name="lock_request_once_per_task"
             ),
         ]
 

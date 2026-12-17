@@ -153,7 +153,9 @@ pub fn manual_refusal(
         return Some("It must not be done by hand".into());
     }
     if slots.as_array().is_some_and(|s| !s.is_empty()) {
-        return Some("It needs slots on the agent that does it, and a person has none".into());
+        return Some(
+            "It needs slots or locks of the agent that does it, and a person has none".into(),
+        );
     }
     let reads_state = state_demands.as_array().into_iter().flatten().any(|slot| {
         !slot
@@ -229,7 +231,7 @@ pub async fn dependency_implementations(
     dependency: i64,
 ) -> BackendResult<Vec<ImplementationInputModel>> {
     let row: Option<DependencyRow> = sqlx::query_as(
-        "SELECT d.manual, d.action_demands, d.state_demands, d.slots
+        "SELECT d.manual, d.action_demands, d.state_demands, COALESCE(d.slots, d.locks) AS slots
            FROM facade_dependency d
            JOIN facade_implementation i ON i.id = d.implementation_id
            JOIN facade_agent a ON a.id = i.agent_id

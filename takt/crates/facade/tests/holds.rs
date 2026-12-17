@@ -1578,10 +1578,10 @@ async fn placed(ctx: &Context, holder: i64) -> Option<(String, Option<String>)> 
     .unwrap()
 }
 
-/// `arm.carry(holder, route)` in a workflow: held until the arm is taught the route, then the
-/// holder is where the arm's task says.
+/// `arm.carry(holder, route)` in a workflow: held until the arm is taught the route. Then the arm
+/// takes the holder's lock and says where it is; for a person, the server does.
 #[tokio::test]
-async fn a_carry_waits_for_its_route_and_its_thing_follows_it() {
+async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     let Some(ctx) = context().await else { return };
     let person = Person::new();
     let desk = person.at_a_desk(&ctx).await;
@@ -1697,18 +1697,66 @@ async fn a_carry_waits_for_its_route_and_its_thing_follows_it() {
         }
         route(&ctx, arm, &frame(body), None).await.unwrap();
     };
-    report(first, "STARTED").await;
+    let lock = async |task: i64| {
+        let locks = json!([{"agent": holder.to_string(), "key": "moving"},
+                           {"slot": slots[1].to_string()}]);
+        let body = json!({"type": "REQUEST_LOCKS", "task": task.to_string(), "locks": locks});
+        route(&ctx, arm, &frame(body), None).await.unwrap();
+        let answer = queued(&ctx, arm).await.pop().unwrap();
+        assert_eq!(answer["type"], "LOCKS_RESPONSE");
+        answer["error"].as_str().map(str::to_owned)
+    };
+    let say = async |task: i64, state: &str| {
+        let body = json!({"type": "PLACEMENT", "task": task.to_string(), "state": state,
+                          "thing": holder.to_string(), "slot": slots[1].to_string()});
+        route(&ctx, arm, &frame(body), None).await.unwrap();
+    };
+    let locked = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM facade_lock WHERE agent_id = ANY($1)")
+            .bind([holder, bench])
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap()
+    };
+    let put_back = async || {
+        sqlx::query(
+            "UPDATE facade_placement SET state = 'PLACED', slot_id = $2 WHERE agent_id = $1",
+        )
+        .bind(holder)
+        .bind(slots[0])
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    };
     let at = |state: &str, slot: &str| Some((state.to_owned(), Some(slot.to_owned())));
+    report(first, "STARTED").await;
+    // Without the lock nobody believes it.
+    say(first, "MOVING").await;
+    assert_eq!(placed(&ctx, holder).await, None);
+    assert_eq!(lock(first).await, None);
+    assert_eq!(locked().await, 2);
+    say(first, "MOVING").await;
     assert_eq!(placed(&ctx, holder).await, at("MOVING", "left"));
-    report(first, "COMPLETED").await;
+    say(first, "PLACED").await;
     assert_eq!(placed(&ctx, holder).await, at("PLACED", "right"));
+    report(first, "COMPLETED").await;
+    assert_eq!(locked().await, 0);
 
-    // Taught: it is sent at once. It fails, and nobody knows where the holder is.
+    // The holder is not where the route starts: held, until somebody put it back.
     let second = carried(ask()).await;
-    assert_eq!(queued(&ctx, arm).await.len(), 2);
+    assert_eq!(row(&ctx, second).await.latest_event_kind, "HELD");
+    put_back().await;
+    facade::persist::reconcile::release_met(&ctx, 100)
+        .await
+        .unwrap();
+    // It fails on the way, and nobody knows where the holder is.
     report(second, "STARTED").await;
+    assert_eq!(lock(second).await, None);
+    say(second, "MOVING").await;
     report(second, "FAILED").await;
-    assert_eq!(placed(&ctx, holder).await, at("UNSURE", "right"));
+    assert_eq!(placed(&ctx, holder).await, at("UNSURE", "left"));
+    assert_eq!(locked().await, 0);
+    put_back().await;
 
     // The route goes stale, the person does the next one by hand, and is the arm from then on.
     sqlx::query("DELETE FROM facade_taughtroute WHERE mover_id = $1")
@@ -1770,5 +1818,85 @@ async fn a_carry_waits_for_its_route_and_its_thing_follows_it() {
         .await
         .unwrap();
     assert_eq!(placed(&ctx, holder).await, at("PLACED", "right"));
+    assert_eq!(locked().await, 0);
+    put_back().await;
     assert_eq!(mine(carried(ask()).await).await.0, me);
+}
+
+/// A task borrows another agent's lock: that agent is asked and answers. A task the server gave
+/// up on keeps it, until a person sees that nothing moves.
+#[tokio::test]
+async fn a_lock_of_another_agent_is_asked_for_and_outlives_a_lost_task() {
+    let Some(ctx) = context().await else { return };
+    let person = Person::new();
+    let desk = person.at_a_desk(&ctx).await;
+    let [arm, scope] = [person.agent(&ctx).await, person.agent(&ctx).await];
+    sqlx::query("UPDATE facade_agent SET features = '[\"locks\"]' WHERE id = $1")
+        .bind(scope)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let motion: i64 = sqlx::query_scalar(
+        "INSERT INTO facade_lock (agent_id, key) VALUES ($1, 'motion') RETURNING id",
+    )
+    .bind(scope)
+    .fetch_one(&ctx.db)
+    .await
+    .unwrap();
+    let (_, load) = action(&ctx, arm).await;
+    let task = root(&ctx, &desk, load, "AUTO").await;
+    sqlx::query("UPDATE facade_task SET dependencies = $2, picked_up_at = now() WHERE id = $1")
+        .bind(task)
+        .bind(json!({"scope": [{"agent": scope.to_string(), "actions": {}}]}))
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let say = async |agent: i64, body: Value| {
+        route(&ctx, agent, &frame(body), None).await.unwrap();
+    };
+    let holder = async || -> Option<i64> {
+        sqlx::query_scalar("SELECT hold_by_id FROM facade_lock WHERE id = $1")
+            .bind(motion)
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap()
+    };
+
+    let id = task.to_string();
+    say(
+        arm,
+        json!({"type": "REQUEST_LOCKS", "task": id,
+               "locks": [{"dependency": "scope", "key": "motion"}]}),
+    )
+    .await;
+    let asked = queued(&ctx, scope).await.pop().unwrap();
+    assert_eq!(
+        (&asked["type"], &asked["key"], &asked["task"]),
+        (&json!("REQUEST_LOCK"), &json!("motion"), &json!(id))
+    );
+    assert_eq!(holder().await, None);
+    say(scope, json!({"type": "LOCK", "key": "motion", "task": id})).await;
+    let answer = queued(&ctx, arm).await.pop().unwrap();
+    assert_eq!(answer["type"], "LOCKS_RESPONSE");
+    assert_eq!(holder().await, Some(task));
+
+    facade::persist::transitions::finalize_lost(&ctx, task, "gone", true, None, false)
+        .await
+        .unwrap();
+    assert_eq!(holder().await, Some(task));
+    assert!(facade::locks::break_lock(&ctx, &desk, motion, false)
+        .await
+        .is_err());
+    facade::locks::break_lock(&ctx, &desk, motion, true)
+        .await
+        .unwrap();
+    let told = queued(&ctx, scope).await.pop().unwrap();
+    assert_eq!(told["type"], "REQUEST_UNLOCK");
+    // Free once the agent says so.
+    say(
+        scope,
+        json!({"type": "UNLOCK", "key": "motion", "task": id}),
+    )
+    .await;
+    assert_eq!(holder().await, None);
 }

@@ -19,6 +19,7 @@ from .agent import (
     Command,
     CommandCursor,
     Lock,
+    LockRequest,
     MemoryDrawer,
     MemoryShelve,
 )
@@ -117,6 +118,7 @@ __all__ = [
     "ReturnPort",
     # agent
     "Lock",
+    "LockRequest",
     "Agent",
     "Command",
     "CommandCursor",

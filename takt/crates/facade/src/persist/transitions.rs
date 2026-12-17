@@ -233,6 +233,7 @@ pub async fn update_task_kind(
             SET latest_event_kind = $2,
                 is_done = CASE WHEN $3 THEN true ELSE is_done END,
                 finished_at = CASE WHEN $3 THEN now() ELSE finished_at END,
+                waiting_for = CASE WHEN $3 THEN NULL ELSE waiting_for END,
                 revision = revision + 1, updated_at = now()
           WHERE id = $1",
     )
@@ -256,6 +257,8 @@ pub struct Claim<'a> {
     pub event: Option<NewEvent>,
     /// Step over a row another backend holds instead of waiting for it (sweeps).
     pub skip_locked: bool,
+    /// Its agent says so itself: an end the server decides may not be the work's.
+    pub by_agent: bool,
     /// More columns to set with the transition (`extra`), as a SQL `SET` list; `$2` in it is
     /// the application clock's now, the clock every deadline is measured by.
     pub extra: Option<&'a str>,
@@ -270,6 +273,7 @@ impl<'a> Claim<'a> {
             only_if: None,
             event: Some(NewEvent::default()),
             skip_locked: false,
+            by_agent: false,
             extra: None,
         }
     }
@@ -291,6 +295,7 @@ pub async fn claim(ctx: &Context, task: i64, claim: Claim<'_>) -> Result<bool, s
     if claim.mark_done {
         crate::holds::settle_held_children(ctx, task).await?;
         crate::things::left_moving(ctx, task).await?;
+        crate::locks::settle(ctx).await?;
     }
     Ok(true)
 }
@@ -327,6 +332,9 @@ pub async fn claim_in(
         return Ok(None);
     }
     update_task_kind(&mut *conn, task, claim.to_kind, claim.mark_done).await?;
+    if claim.mark_done && !claim.by_agent {
+        crate::locks::ended_unconfirmed(&mut *conn, task).await?;
+    }
     if let Some(extra) = claim.extra {
         sqlx::query(&format!("UPDATE facade_task SET {extra} WHERE id = $1"))
             .bind(task)

@@ -136,68 +136,7 @@ async fn on_agent_snapshots(
     Ok(())
 }
 
-/// Record that `task` holds lock `key` on this agent (`on_agent_lock`). An unknown task is
-/// ignored: a stray lock must not tear down the transport.
-async fn lock_in(
-    conn: &mut PgConnection,
-    after: &mut Vec<After>,
-    agent: i64,
-    key: &str,
-    task: &str,
-) -> InTxResult<()> {
-    let Ok(task_id) = task.parse::<i64>() else {
-        return Err(InTxError::Refused(format!(
-            "Field 'id' expected a number but got {task:?}"
-        )));
-    };
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM facade_task WHERE id = $1)")
-            .bind(task_id)
-            .fetch_one(&mut *conn)
-            .await?;
-    if !exists {
-        tracing::warn!(
-            agent,
-            key,
-            task,
-            "lock requested by an unknown task: ignored"
-        );
-        return Ok(());
-    }
-    sqlx::query(
-        "INSERT INTO facade_lock (agent_id, key, hold_by_id) VALUES ($1, $2, $3)
-         ON CONFLICT (agent_id, key) DO UPDATE SET hold_by_id = EXCLUDED.hold_by_id, updated_at = now()",
-    )
-    .bind(agent)
-    .bind(key)
-    .bind(task_id)
-    .execute(&mut *conn)
-    .await?;
-    // The agent's feed carries its locks: who holds what is visible the moment it changes.
-    after.push(After::AgentSaved(agent));
-    Ok(())
-}
-
-/// Release: clear the holder, a no-op if the lock is absent or already free (`on_agent_unlock`).
-async fn unlock_in(
-    conn: &mut PgConnection,
-    after: &mut Vec<After>,
-    agent: i64,
-    key: &str,
-) -> InTxResult<()> {
-    let released = sqlx::query("UPDATE facade_lock SET hold_by_id = NULL, updated_at = now() WHERE agent_id = $1 AND key = $2 AND hold_by_id IS NOT NULL")
-        .bind(agent)
-        .bind(key)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
-    if released > 0 {
-        after.push(After::AgentSaved(agent));
-    }
-    Ok(())
-}
-
-/// Whether a frame is one of the agent's state or lock reports: what [`on_state_in`] projects.
+/// Whether a frame is one of the agent's state reports: what [`on_state_in`] projects.
 pub fn is_state_report<D>(message: &FromAgent<D>) -> bool {
     matches!(
         message,
@@ -205,13 +144,11 @@ pub fn is_state_report<D>(message: &FromAgent<D>) -> bool {
             | FromAgent::StatePatch { .. }
             | FromAgent::StateSnapshot { .. }
             | FromAgent::SessionInit { .. }
-            | FromAgent::Lock { .. }
-            | FromAgent::Unlock { .. }
             | FromAgent::Pose { .. }
     )
 }
 
-/// Project one of the agent's state or lock reports inside a transaction of the caller's.
+/// Project one of the agent's state reports inside a transaction of the caller's.
 /// What to tell whoever follows is left in `after`, for once that is committed.
 pub async fn on_state_in(
     conn: &mut PgConnection,
@@ -287,8 +224,6 @@ pub async fn on_state_in(
         FromAgent::SessionInit { session_id, states } => {
             on_agent_snapshots(conn, agent, session_id, 0, states).await
         }
-        FromAgent::Lock { key, task } => lock_in(conn, after, agent, key, task).await,
-        FromAgent::Unlock { key, .. } => unlock_in(conn, after, agent, key).await,
         FromAgent::Pose {
             pose,
             state,
@@ -345,7 +280,7 @@ async fn pose_in(
     Ok(())
 }
 
-/// Route one of the agent's state or lock reports, in a transaction of its own (a frame without
+/// Route one of the agent's state reports, in a transaction of its own (a frame without
 /// a position). Returns whether it was one.
 pub async fn on_state(ctx: &Context, agent: i64, frame: &AgentFrame) -> PersistResult<bool> {
     if !is_state_report(&frame.message) {
@@ -357,24 +292,4 @@ pub async fn on_state(ctx: &Context, agent: i64, frame: &AgentFrame) -> PersistR
     tx.commit().await?;
     run_after(ctx, after).await;
     Ok(true)
-}
-
-/// Record a lock report in a transaction of its own (`on_agent_lock`).
-pub async fn on_agent_lock(ctx: &Context, agent: i64, key: &str, task: &str) -> PersistResult<()> {
-    let mut tx = ctx.db.begin().await?;
-    let mut after = vec![];
-    lock_in(&mut tx, &mut after, agent, key, task).await?;
-    tx.commit().await?;
-    run_after(ctx, after).await;
-    Ok(())
-}
-
-/// Record a release in a transaction of its own (`on_agent_unlock`).
-pub async fn on_agent_unlock(ctx: &Context, agent: i64, key: &str) -> PersistResult<()> {
-    let mut tx = ctx.db.begin().await?;
-    let mut after = vec![];
-    unlock_in(&mut tx, &mut after, agent, key).await?;
-    tx.commit().await?;
-    run_after(ctx, after).await;
-    Ok(())
 }

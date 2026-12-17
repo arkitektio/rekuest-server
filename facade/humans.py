@@ -294,7 +294,7 @@ def can_take_over(context: CallerContext, task: models.Task) -> bool:
         ),
         None,
     )
-    if route is None or route.get("thing"):
+    if route is None or route.get("handle"):
         return False
     run = (task.root or task).caller
     mine = run is not None and run.user_id == context.user.pk
@@ -306,7 +306,7 @@ def can_take_over(context: CallerContext, task: models.Task) -> bool:
     return (
         dependency is not None
         and dependency.manual
-        and not dependency.slots
+        and not (dependency.slots or dependency.locks)
         and all(state.get("optional") for state in dependency.state_demands or ())
     )
 

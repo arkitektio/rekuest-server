@@ -378,5 +378,6 @@ pub fn self_dependency(
         manual: None,
         thing: None,
         slots: None,
+        locks: None,
     }))
 }

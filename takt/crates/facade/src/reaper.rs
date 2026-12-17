@@ -13,6 +13,7 @@
 //! | `remind_upcoming_tasks`           | `Task.not_before`    | `remind_before_seconds` |
 //! | `dispatch_due_tasks`              | `Task.not_before`    | (the task's own)      |
 //! | `release_met`                     | a task held for a wait | —                   |
+//! | `locks::settle`                   | a lock of a task that is over | —            |
 //! | `reconcile_unpicked_tasks`        | `Task.dispatched_at` | `pickup_deadline`     |
 //! | `reconcile_unreachable_assigns`   | `Task.dispatched_at` | `pickup_deadline`     |
 //! | `escalate_due_controls`           | `Task.interrupt_at`  | `control_deadline`    |
@@ -45,7 +46,7 @@ const PLAN_LIMIT: i64 = 100;
 
 /// The ordered sweeps (`_sweeps`). Agents before tasks: healing a stuck-connected agent is what
 /// makes its work visible to the task sweeps of the same tick.
-pub const SWEEPS: [&str; 14] = [
+pub const SWEEPS: [&str; 15] = [
     "stale agents",
     "disconnected agents",
     // After the agent sweeps, whose revokes it counts; normally a notice drained it already.
@@ -57,6 +58,7 @@ pub const SWEEPS: [&str; 14] = [
     "upcoming tasks",
     "due tasks",
     "met waits",
+    "locks",
     "unpicked tasks",
     "unreachable assigns",
     "due controls",
@@ -83,6 +85,7 @@ pub async fn run_sweep(ctx: &Context, name: &str) -> Result<usize, sqlx::Error> 
         "upcoming tasks" => crate::reminders::remind_upcoming_tasks(ctx, SWEEP_LIMIT).await,
         "due tasks" => reconcile::dispatch_due_tasks(ctx, SWEEP_LIMIT).await,
         "met waits" => reconcile::release_met(ctx, SWEEP_LIMIT).await,
+        "locks" => crate::locks::settle(ctx).await,
         "unpicked tasks" => reconcile::reconcile_unpicked_tasks(ctx, SWEEP_LIMIT).await,
         "unreachable assigns" => reconcile::reconcile_unreachable_assigns(ctx, SWEEP_LIMIT).await,
         "due controls" => reconcile::escalate_due_controls(ctx, SWEEP_LIMIT).await,

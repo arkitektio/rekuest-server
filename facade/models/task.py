@@ -346,6 +346,16 @@ class Task(models.Model):
         blank=True,
         help_text="Deadline after which an unconfirmed cancel is escalated to an interrupt (auto_interrupt / control deadline).",
     )
+    end_unconfirmed = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="The server ended it by itself and its agent has not said it stopped: the locks over it stay.",
+    )
+    waiting_for = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="What it waits for while it runs: {locks: [{agent, key, held_by}], circle?: [task]}",
+    )
 
     def __str__(self) -> str:
         return f"{self.latest_event_kind} for {self.action_id}"

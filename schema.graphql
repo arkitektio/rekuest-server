@@ -941,6 +941,11 @@ input AgentDependencyInput {
   slots: [SlotDemandInput!] = null
 
   """
+  Locks of the bound agent a run may take, by key: it must have them, and lend them
+  """
+  locks: [String!] = null
+
+  """
   A list of keys of other agent dependencies that are mutually exclusive with this one. This means two agent dependencies with mutually exclusive keys cannot be assigned to the same implementing agent. This is used to identify the demand in the system.
   """
   mutuallyExclusiveKeys: [String!] = null
@@ -1838,6 +1843,18 @@ input AutoResolveInput {
   implementation: ID!
 }
 
+"""A lock a task waits for (RFC-2, Part 6c)."""
+type AwaitedLock {
+  """`moving` (a thing), `slot:<name>`, or an agent's own lock."""
+  key: String!
+  agent: Agent!
+
+  """
+  Who has it; null where its agent uses it itself and does not say for what.
+  """
+  heldBy: Task
+}
+
 """
 The built-in base catalog: the pure operations and control-flow components every UI implements, applied to every definition and blok before any registered UI catalog. Virtual: shipped with the server, not registered, identical in every organization.
 """
@@ -2526,6 +2543,16 @@ type Booking {
 input BounceInput {
   """The agent ID to bounce."""
   agent: ID!
+}
+
+"""Break a lock a task asked for."""
+input BreakLockInput {
+  lock: ID!
+
+  """
+  You see that nothing moves any more: needed where an agent never said that it stopped.
+  """
+  confirmed: Boolean! = false
 }
 
 """A span someone is busy, nothing else."""
@@ -5149,6 +5176,19 @@ type Lock {
 
   """When the lock was last taken, released or redeclared."""
   updatedAt: DateTime!
+
+  """
+  Whether its task asked for it across agents (RFC-2): a thing's `moving`, a slot (`slot:<name>`), or another agent's own lock.
+  """
+  requested: Boolean!
+
+  """
+  The task that has it is over, but an agent never said that its work stopped: a person has to look and confirm (`breakLock`).
+  """
+  unconfirmed: Boolean!
+
+  """Whether you may break it (`breakLock`)."""
+  canBreak: Boolean!
 }
 
 """Which locks does the agent provide in general"""
@@ -5673,6 +5713,11 @@ type Mutation {
   Do a held move of your run yourself instead of the robot it waits for: it goes to your inbox, and the workflow carries on when you complete it. With `restOfRun`, you are that dependency until the run ends. Refused as `doItMyself` is.
   """
   takeOver(input: TakeOverInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
+
+  """
+  Stop the task that has a lock it asked for (of a thing, a slot, an agent), so that the lock goes once it ended. Where its agent never said that it stopped, only with `confirmed`. For the user whose run it is, and coordinators. Returns the task.
+  """
+  breakLock(input: BreakLockInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
   """Drop something you took on by hand. Review and to-do stay."""
   forgetByHand(input: ForgetByHandInput!): Agent! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
@@ -8451,6 +8496,9 @@ type Slot {
   """What fills it now, when a label does."""
   fill: Occupancy
 
+  """Set while a task brings something there: the lock it has on it."""
+  lock: Lock
+
   """Whether more than one occupant is in it."""
   crowded: Boolean!
 }
@@ -9244,6 +9292,11 @@ type Task @identified(by: "@rekuest/task") {
   deadmanSeconds: Int
 
   """
+  The server ended it by itself and its agent has not said that its work stopped: locks over it stay.
+  """
+  endUnconfirmed: Boolean!
+
+  """
   The space the caller started this run in (the assign's `space`): where a client draws the action's overlay. Null when none was named, or the space is gone.
   """
   space: Space
@@ -9326,6 +9379,14 @@ type Task @identified(by: "@rekuest/task") {
   The dependencies a person does by hand for the rest of this run (`takeOver`), each with their agent. `dependencyAgents` keeps who was planned.
   """
   takenOver: [TaskDependencyAgent!]!
+
+  """The locks it waits for right now, while it runs."""
+  waitingFor: [AwaitedLock!]!
+
+  """
+  The tasks that wait for each other, this one among them: none can go on until one is stopped.
+  """
+  waitsInCircle: [Task!]!
 
   """
   Whether this is a held move of your run you could do yourself (`takeOver`).

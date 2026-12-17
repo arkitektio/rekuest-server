@@ -21,6 +21,7 @@ from .blok import (
 )
 from .catalog import register_module
 from .human import (
+    break_lock,
     complete_human_task,
     decline_human_task,
     do_it_myself,
@@ -94,6 +95,7 @@ __all__ = [
     "complete_human_task",
     "decline_human_task",
     "do_it_myself",
+    "break_lock",
     "take_over",
     "ensure_human_agent",
     "forget_by_hand",

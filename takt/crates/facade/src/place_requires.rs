@@ -74,6 +74,8 @@ pub struct Found {
     pub id: i64,
     /// What it is called: `opentrons.tips`, `fake-ot2.tips`.
     pub name: String,
+    /// Its own name: `tips`.
+    pub slot: String,
     /// The agent or thing that owns it.
     pub owner: i64,
 }
@@ -108,6 +110,7 @@ pub async fn resolve(
             } else {
                 format!("{owner}.{name}")
             },
+            slot: name.to_owned(),
             owner: agent,
         })),
         None => Err(format!(
@@ -156,19 +159,22 @@ pub async fn unmet(
                 else {
                     continue;
                 };
-                let there: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM facade_placement WHERE agent_id = $1 AND slot_id = $2)",
+                let state: Option<String> = sqlx::query_scalar(
+                    "SELECT state FROM facade_placement WHERE agent_id = $1 AND slot_id = $2",
                 )
                 .bind(thing)
                 .bind(slot.id)
-                .fetch_one(db)
+                .fetch_optional(db)
                 .await?;
-                if !there {
-                    unmet.push(format!(
-                        "Put {} in {}.",
-                        name_of(db, thing).await?,
-                        slot.name
-                    ));
+                if state.as_deref() != Some("PLACED") {
+                    let name = name_of(db, thing).await?;
+                    unmet.push(match state.as_deref() {
+                        Some("UNSURE") => format!(
+                            "It is unsure whether {name} is in {}: look, and say so.",
+                            slot.name
+                        ),
+                        _ => format!("Put {name} in {}.", slot.name),
+                    });
                 }
             }
             "FILLED" => {

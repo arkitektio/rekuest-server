@@ -5,7 +5,7 @@ from typing import cast
 import strawberry
 from kante.types import Info
 
-from facade import humans, scalars, types
+from facade import humans, locks, scalars, types
 from facade.caller_context import CallerContext
 from facade.json_types import JSONObject
 
@@ -62,6 +62,24 @@ def take_over(info: Info, input: TakeOverInput) -> types.Task:
         "types.Task",
         humans.take_over(
             CallerContext.from_info(info), str(input.task), input.rest_of_run
+        ),
+    )
+
+
+@strawberry.input(description="Break a lock a task asked for.")
+class BreakLockInput:
+    lock: strawberry.ID
+    confirmed: bool = strawberry.field(
+        default=False,
+        description="You see that nothing moves any more: needed where an agent never said that it stopped.",
+    )
+
+
+def break_lock(info: Info, input: BreakLockInput) -> types.Task:
+    return cast(
+        "types.Task",
+        locks.break_lock(
+            CallerContext.from_info(info), str(input.lock), input.confirmed
         ),
     )
 

@@ -142,6 +142,14 @@ class TakeOverRequest(Request):
     rest: bool = False
 
 
+class BreakLockRequest(Request):
+    """Stop the task that has a lock; ``confirmed``: the person sees that nothing moves."""
+
+    principal: Principal
+    lock: str
+    confirmed: bool = False
+
+
 class InquireRequest(Request):
     """Ask about a task. With a principal, only a task they assigned."""
 
@@ -497,6 +505,7 @@ DECIDE = Route("decide", TaskAnswer, DecideRequest)
 RESCHEDULE = Route("task/reschedule", TaskAnswer, RescheduleRequest)
 REASSIGN = Route("task/reassign", TaskAnswer, ReassignRequest)
 TAKE_OVER = Route("task/take-over", TaskAnswer, TakeOverRequest)
+BREAK_LOCK = Route("lock/break", TaskAnswer, BreakLockRequest)
 INQUIRE = Route("inquire", InquireAnswer, InquireRequest)
 BOUNCE = Route("bounce", AgentAnswer, AgentRequest)
 KICK = Route("kick", AgentAnswer, AgentRequest)

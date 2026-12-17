@@ -10,7 +10,7 @@ import strawberry_django
 from django.db.models import QuerySet
 from kante.types import Info
 
-from facade import enums, filters, liveness, models
+from facade import enums, filters, liveness, locks, models
 from facade.caller_context import CallerContext
 from facade.extent import extent_of, is_placeable
 from facade.types.base import build_prescoped_queryset, row_of
@@ -113,6 +113,22 @@ class Lock:
     updated_at: datetime.datetime = strawberry_django.field(
         description="When the lock was last taken, released or redeclared."
     )
+
+    @strawberry_django.field(
+        description="Whether its task asked for it across agents (RFC-2): a thing's `moving`, a slot (`slot:<name>`), or another agent's own lock."
+    )
+    def requested(self) -> bool:
+        return row_of(self, models.Lock).request_id is not None
+
+    @strawberry_django.field(
+        description="The task that has it is over, but an agent never said that its work stopped: a person has to look and confirm (`breakLock`)."
+    )
+    def unconfirmed(self) -> bool:
+        return locks.is_unconfirmed(row_of(self, models.Lock))
+
+    @strawberry_django.field(description="Whether you may break it (`breakLock`).")
+    def can_break(self, info: Info) -> bool:
+        return locks.may_break(CallerContext.from_info(info), row_of(self, models.Lock))
 
     @classmethod
     def get_queryset(
