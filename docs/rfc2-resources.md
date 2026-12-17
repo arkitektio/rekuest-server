@@ -102,7 +102,7 @@ wherever that is.
     is never a route's end.
   - Both: reachable at its pose only while `reachable_when` holds, a list of requirements on the
     owner's own state (`stage.position == "load"`). Without one it is anchor-only.
-    `depart` checks them with the route, on what the owner last reported; unmet holds the move
+    A move checks them with the route, on what the owner last reported; unmet holds the move
     ("microscope.stage is out of reach: Stage/position must be "load" (now "imaging")."). The
     forecast leaves them out: the workflow brings the owner there first. Holding them through the
     move is a lock on the owner (Part 6c). It holds a person's
@@ -192,13 +192,14 @@ def image(
 ) -> None:
     arm.carry(holder, to_deck)
     opentrons.run_protocol("stain")
-    with microscope.motion:
-        microscope.to_load_position()
-        arm.carry(holder, to_stage)
-    ...  # image it
-    with microscope.motion:
-        microscope.to_load_position()
-        arm.carry(holder, back)
+    with holder.moving:  # nobody else fetches it in between
+        with microscope.motion:
+            microscope.to_load_position()
+            arm.carry(holder, to_stage)
+        ...  # image it
+        with microscope.motion:
+            microscope.to_load_position()
+            arm.carry(holder, back)
 ```
 
 On the arm's app, carrying is an ordinary action, which says itself what it moves:
@@ -232,14 +233,14 @@ def run_protocol(protocol: str) -> None: ...
   there". A move binds it: the bound mover's taught route between the bound slots, its conditions
   the server can see (a neighbouring slot empty), its handle. Missing or stale holds that move
   only. A resumed run replays moves it finished and binds only those it had not started.
-- **`with route.moving(thing)` is the move**, and whoever does the moving opens it: the robot in its
-  own action, so nothing is read off a signature. On entry the thing departs; on exit it is placed
+- **`with route.moving(thing)` is the move**, and the robot opens it, in its own action, so nothing
+  is read off a signature. On entry the thing sets off; on exit it is placed
   at `to`; on an exception, or when the task ends without saying, it is unsure. It takes the
   thing's `moving` lock and both slots, and waits for all three (Part 6c). `route.stayed()`
   (optional) says the thing never left the slot it was in (the grip failed): it is there, not
   unsure. A robot with a gripper slot can split it: `taking` and `putting` (Part 6c).
-- **A workflow opens the block itself** only for a move several devices share; the calls inside
-  run under its lock.
+- **A workflow moves nothing itself.** It hands the thing to the robot (`arm.carry(holder,
+  to_stage)`): handing it over is what lets the robot move it.
 - **What the robot is handed is ready.** The workflow sends names (`holder`, `bench.holder →
   opentrons.sample`); the server fills in the thing and the taught route, and holds the task until
   the route is usable, as for any argument that is not there yet. `thing: Plate` limits a robot
@@ -328,8 +329,8 @@ Neither a booking nor an attendee ends a task.
   latest pose and the task that set it.
 - **No built-in `set_pose`.** An agent that can be moved on request (it may need to re-orient)
   declares its own action for it; Orkestrator offers it only then. A frame moves freely.
-- **Every move calls the moved object's agent.** Things: the server's builtins
-  (`place`, `depart`/`arrive`/`unsure`), under its `moving` lock. Agents: their own `POSE`. A carried holder and the robot
+- **Every move calls the moved object's agent.** Things: the server's builtin
+  `place`, or their mover's report (`PLACEMENT`), under its `moving` lock. Agents: their own `POSE`. A carried holder and the robot
   carrying it each report only themselves; the room composes them.
 - **Slot poses hang off the frame only**, never off a movable agent's pose: a pose is a contract.
   A mobile robot's tray or gripper is an anchor-only slot: it carries what sits in it, drawn
@@ -358,8 +359,8 @@ for another agent's sake (the stage must stay put while the arm reaches in).
 - **An agent owns its locks; others ask.** For a thing the server is the agent, and what sits in a
   slot is the server's record too: it grants a thing's `moving` and any slot itself. Every other
   lock it passes on to its agent.
-- **A lock is permission, never a position.** It says who may move the thing; `depart` and `place`
-  say where it is.
+- **A lock is permission, never a position.** It says who may move the thing; `PLACEMENT` and
+  `place` say where it is.
 - **Only where the code says so.** No lock follows from a signature. A robot's action takes them at
   `with route.moving(thing)`: the thing's `moving`, that of whatever stands on it (a rack's
   plates), the source slot and the target slot.
@@ -400,6 +401,11 @@ UNLOCK
   for what. `LOCK` and `UNLOCK` are answers to a request (older agents' reports are still read).
 - **A task runs under the locks of those that called it.** An assign says which; the agent lets it
   pass. Calls of one run that need the same lock still take turns.
+- **A run keeps a thing** with `with holder.moving:`, also while it is stained or imaged: no other
+  run fetches it in between. What it calls and hands the thing to borrows the lock, one after the
+  other: two robots sent for the same holder take turns, and the lock goes back to the run, not to
+  who waits outside it. Each move still checks that the thing is where it starts. While nobody is
+  moving it, a person may still say where it is.
 - **Circles.** A robot takes its own locks first and the thing's inside its action, so moves alone
   never wait in a circle. A workflow that keeps a lock while it calls can: the server sees who
   waits for whom and asks a person, and fails neither run, since one may be halfway.
@@ -412,7 +418,7 @@ UNLOCK
   once a person confirms that nothing moves. So a person who puts the holder back themselves is
   asked "The arm is moving this. Stop it and set the place?"; their place then stands, and a late
   report of the arm's is refused. The user whose run it is may break it, and a coordinator.
-- **Unsure holds.** A thing whose place is unsure meets no `At` and departs on no move, nor does one
+- **Unsure holds.** A thing whose place is unsure meets no `At` and sets off on no move, nor does one
   that is not in the route's source slot, until a person says where it is.
 - **Who has it is shown**: on the thing, the slot and the agent, and a waiting task says for whom.
 - **An agent that takes requests says so** when it connects. Demanding a lock of one that does not
@@ -479,7 +485,7 @@ pair. When, and whether as majors, is the maintainer's decision.
    `place(on, slot)`, footprints and fit, anonymous occupancy (`fill`, `empty`), `at` and
    `filled` with their holds. **Built.**
 8. Slots in protocols and families, `At` on parameters, `place_requires`,
-   taught routes and their staleness, `Route`/`MultiRoute` bound late through `moving`, the
+   taught routes and their staleness, `Route`/`MultiRoute` bound late, the
    forecast. **Built.**
 9. Reach: declared, in the forecast and the Teach offer, drawn when placing. **Built**
    (not released).
@@ -491,6 +497,8 @@ pair. When, and whether as majors, is the maintainer's decision.
 13. Things' and slots' locks, granted by the server (`REQUEST_LOCKS`); `route.moving(thing)` in the
     robot's action, or `taking` and `putting` by way of its gripper; unsure holds; breaking a
     lock. **Built** (not released), not yet run with a robot.
+    A run keeping a thing (`holder.moving`), its robots borrowing it. **Built** (not released).
+    The workflow's own move (`depart`, `arrive`, `unsure`) is gone.
 14. Agents' locks for others (`REQUEST_LOCK`), running under a caller's locks, circles. **Built**
     with 13; one carry by a real robot comes before either is released.
 15. Part 7, as workflows need it.

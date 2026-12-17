@@ -7,7 +7,7 @@ from facade import enums, models, thing_blok, things
 
 
 class Command(BaseCommand):
-    help = "Upsert the current builtins (place, depart, arrive, unsure) and the model blok on every thing."
+    help = "Upsert the current builtin (place) and the model blok on every thing."
 
     def handle(self, *args: object, **options: object) -> None:
         refreshed = 0

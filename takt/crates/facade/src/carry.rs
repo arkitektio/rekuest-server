@@ -202,16 +202,12 @@ pub async fn bind(
             locks::in_the_way(db, parent, &bound.wants(thing)).await?
         } else {
             let mut conn = db.acquire().await?;
-            let already = locks::has(&mut conn, parent, thing, locks::MOVING).await?;
-            match already {
-                true => None,
-                false => match locks::misplaced(&mut conn, thing, Some(bound.source.id)).await? {
-                    Some(why) => Some(why),
-                    None => {
-                        locks::taken(&mut conn, bound.target.owner, &bound.target.slot, &[thing])
-                            .await?
-                    }
-                },
+            match locks::misplaced(&mut conn, thing, Some(bound.source.id)).await? {
+                Some(why) => Some(why),
+                None => {
+                    locks::taken(&mut conn, bound.target.owner, &bound.target.slot, &[thing])
+                        .await?
+                }
             }
         };
         if let Some(unmet) = unmet {
@@ -312,11 +308,10 @@ pub async fn follow(
     if !done {
         return Ok(());
     }
-    // A `depart` runs on the thing itself, and ends with the thing on the way.
     let carried: Vec<(i64, Option<i64>, bool)> = sqlx::query_as(
         "SELECT p.agent_id, p.moving_to_id, a.kind = 'HUMAN' FROM facade_placement p
            JOIN facade_task t ON t.id = p.state_task_id JOIN facade_agent a ON a.id = t.agent_id
-          WHERE t.id = $1 AND t.agent_id <> p.agent_id
+          WHERE t.id = $1
             AND (p.state = 'MOVING'
               OR ($2 AND p.state = 'PLACED' AND p.on_id = t.agent_id
                   AND EXISTS (SELECT 1 FROM facade_lock l

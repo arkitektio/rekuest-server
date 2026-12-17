@@ -1,13 +1,13 @@
-//! A workflow's routes (RFC-2): `with route.moving(thing)` departs the thing along a route named
-//! over the workflow's bindings (`mover`, `opentrons.sample` → `bench.holder`). It is bound here, when it
-//! is used: the mover's taught route between the two slots, fresh, its conditions met. Unmet holds
-//! that move until a person sees to it.
+//! A workflow's routes (RFC-2), named over its bindings (`mover`, `opentrons.sample` →
+//! `bench.holder`) and handed to the robot that moves something along one ([`crate::carry`]). One
+//! is bound here, when it is used: the mover's taught route between the two slots, fresh, its
+//! conditions met. Unmet holds that move until a person sees to it.
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use sqlx::PgPool;
 
 use crate::locks::Want;
-use crate::place_requires::{bindings_of, resolve, split, Bindings, Found};
+use crate::place_requires::{resolve, split, Bindings, Found};
 use crate::reach::out_of_reach;
 use rekuest_core::inputs::RouteStateRequirementInputModel as Requirement;
 
@@ -63,22 +63,6 @@ async fn slot(
     })
 }
 
-/// Bind the route `mover`, `source` → `target` of the workflow task `parent`.
-pub async fn bind(
-    db: &PgPool,
-    parent: i64,
-    mover: &str,
-    source: &str,
-    target: &str,
-) -> Result<Result<Bound, Unmet>, sqlx::Error> {
-    let Some(bindings) = bindings_of(db, parent).await? else {
-        return Ok(Err(
-            "A route is used from within the workflow that declares it.".into(),
-        ));
-    };
-    bind_now(db, &bindings, mover, source, target).await
-}
-
 /// Bind a route under these bindings, to be used right away: its slots are at their pose.
 pub async fn bind_now(
     db: &PgPool,
@@ -98,7 +82,7 @@ pub async fn bind_now(
 }
 
 /// Why a slot of the route is not at its pose now (its owner's `reachable_when`). Asked when the
-/// thing departs, never in a forecast: the workflow may bring the owner there first. Whoever
+/// thing sets off, never in a forecast: the workflow may bring the owner there first. Whoever
 /// carries it: a person reaches into a device that is not ready no better.
 async fn not_at_its_pose(db: &PgPool, bound: &Bound) -> Result<Option<Unmet>, sqlx::Error> {
     let mut unmet = vec![];
@@ -336,60 +320,6 @@ async fn teachable(
             "target": target.name,
         })
     }))
-}
-
-fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
-    args.get(key).and_then(Value::as_str)
-}
-
-/// The `depart` of a task, if it is one: its thing, the route's three names, its workflow.
-pub struct Depart<'a> {
-    pub parent: i64,
-    pub mover: &'a str,
-    pub source: &'a str,
-    pub target: &'a str,
-}
-
-impl<'a> Depart<'a> {
-    pub fn of(parent: Option<i64>, args: &'a Map<String, Value>) -> Option<Self> {
-        Some(Self {
-            parent: parent?,
-            mover: text(args, "mover")?,
-            source: text(args, "source")?,
-            target: text(args, "target")?,
-        })
-    }
-
-    /// What keeps `thing` from setting off now: its route, or whoever has it or the place it
-    /// goes to.
-    pub async fn unmet(&self, db: &PgPool, thing: i64) -> Result<Option<Unmet>, sqlx::Error> {
-        Ok(
-            match bind(db, self.parent, self.mover, self.source, self.target).await? {
-                Ok(bound) => crate::locks::in_the_way(db, self.parent, &bound.wants(thing)).await?,
-                Err(unmet) => Some(unmet),
-            },
-        )
-    }
-}
-
-/// What keeps a task from running, if it is a thing's `depart` whose route is not usable yet.
-pub async fn unmet_for_task(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error> {
-    let row: Option<(i64, Option<i64>, Value)> = sqlx::query_as(
-        "SELECT t.agent_id, t.parent_id, t.args FROM facade_task t
-           JOIN facade_implementation i ON i.id = t.implementation_id
-           JOIN facade_agent a ON a.id = t.agent_id
-          WHERE t.id = $1 AND a.kind = 'THING' AND i.interface = 'depart'",
-    )
-    .bind(task)
-    .fetch_optional(db)
-    .await?;
-    let Some((thing, parent, Value::Object(args))) = row else {
-        return Ok(None);
-    };
-    let Some(depart) = Depart::of(parent, &args) else {
-        return Ok(None);
-    };
-    depart.unmet(db, thing).await
 }
 
 /// The members of a family place (`opentrons.rack[*]`): `opentrons.rack[0]`, … as its owner has them.

@@ -216,11 +216,10 @@ pub async fn bindings_of(db: &PgPool, task: i64) -> Result<Option<Bindings>, sql
     }))
 }
 
-/// [`unmet`] for an existing task: its implementation's requirements over its bindings, and the
-/// route it departs on if it is a thing's `depart` ([`crate::routes`]) or a [`crate::carry`].
+/// [`unmet`] for an existing task: its implementation's requirements over its bindings, and what
+/// keeps it from setting off if it is a [`crate::carry`].
 pub async fn unmet_for_task(db: &PgPool, task: i64) -> Result<Vec<String>, sqlx::Error> {
     let mut found = requirements_unmet(db, task).await?;
-    found.extend(crate::routes::unmet_for_task(db, task).await?);
     found.extend(crate::carry::unmet_for_task(db, task).await?);
     Ok(found)
 }

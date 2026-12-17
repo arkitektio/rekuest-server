@@ -2196,7 +2196,7 @@ class ImplementationInputModel(BaseModel):
     )
     routes: list[RouteDeclarationInputModel] | None = Field(
         default=None,
-        description="The routes it moves things along: bound when used (a thing's `depart`), shown as a forecast.",
+        description="The routes it moves things along: bound when the action that moves it is called, shown as a forecast.",
     )
     teaches: TeachingInputModel | None = Field(
         default=None,

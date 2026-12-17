@@ -4782,7 +4782,7 @@ input ImplementationInput {
   placeRequires: [PlaceRequirementInput!] = null
 
   """
-  The routes it moves things along: bound when used (a thing's `depart`), shown as a forecast.
+  The routes it moves things along: bound when the action that moves it is called, shown as a forecast.
   """
   routes: [RouteDeclarationInput!] = null
 

@@ -294,7 +294,6 @@ pub async fn claim(ctx: &Context, task: i64, claim: Claim<'_>) -> Result<bool, s
     }
     if claim.mark_done {
         crate::holds::settle_held_children(ctx, task).await?;
-        crate::things::left_moving(ctx, task).await?;
         crate::locks::settle(ctx).await?;
     }
     Ok(true)

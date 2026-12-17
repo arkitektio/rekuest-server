@@ -17,14 +17,9 @@ use crate::context::Context;
 use crate::locks::{self, Want};
 use crate::message_router;
 use crate::messages::{AgentFrame, Assign};
-use crate::persist::{run_after, After};
 
 /// The interface of the `place` builtin.
 pub const PLACE: &str = "place";
-/// A workflow's move begins (`route.moving(thing)`), ends well, or fails ([`crate::routes`]).
-pub const DEPART: &str = "depart";
-pub const ARRIVE: &str = "arrive";
-pub const UNSURE: &str = "unsure";
 /// How many carriers deep a placement may sit (a plate on a holder on a rack on a robot).
 const MAX_DEPTH: usize = 16;
 
@@ -53,28 +48,13 @@ pub fn run(ctx: Context, agent: i64, assign: Assign) -> BoxFuture<'static, ()> {
 async fn run_inner(ctx: Context, agent: i64, assign: Assign) {
     let task = assign.task.clone();
     let task_id: Option<i64> = task.parse().ok();
-    let parent: Option<i64> = assign.parent.as_deref().and_then(|p| p.parse().ok());
     let outcome = match assign.interface.as_str() {
-        PLACE => place(&ctx, agent, task_id, &assign.args)
-            .await
-            .map(|()| None),
-        DEPART => depart(&ctx, agent, parent, task_id, &assign.args)
-            .await
-            .map(|trajectory| Some(json!({"return0": trajectory}))),
-        ARRIVE => arrive(&ctx, agent, parent, task_id).await.map(|()| None),
-        UNSURE => unsure(&ctx, agent, parent, task_id).await.map(|()| None),
-        other => Err(format!(
-            "A thing does nothing but place and move, not {other:?}."
-        )),
+        PLACE => place(&ctx, agent, task_id, &assign.args).await,
+        other => Err(format!("A thing does nothing but `place`, not {other:?}.")),
     };
     let mut frames = vec![json!({"type": "STARTED", "task": task})];
     match outcome {
-        Ok(returns) => {
-            if let Some(returns) = returns {
-                frames.push(json!({"type": "YIELD", "task": task, "returns": returns}));
-            }
-            frames.push(json!({"type": "COMPLETED", "task": task}));
-        }
+        Ok(()) => frames.push(json!({"type": "COMPLETED", "task": task})),
         Err(error) => frames.push(json!({"type": "FAILED", "task": task, "error": error})),
     }
     for mut frame in frames {
@@ -331,130 +311,7 @@ pub async fn set_off(
     Ok(Ok(()))
 }
 
-/// Bind the route the thing departs on and mark it moving; the mover's trajectory is returned.
-async fn depart(
-    ctx: &Context,
-    agent: i64,
-    parent: Option<i64>,
-    task: Option<i64>,
-    args: &Map<String, Value>,
-) -> Result<Value, String> {
-    let db = |e: sqlx::Error| format!("The move could not be kept: {e}");
-    let route = crate::routes::Depart::of(parent, args)
-        .ok_or("A move is made from a workflow, along one of its routes.")?;
-    let bound = crate::routes::bind(
-        &ctx.db,
-        route.parent,
-        route.mover,
-        route.source,
-        route.target,
-    )
-    .await
-    .map_err(db)?
-    .map_err(|unmet| format!("The route cannot be used: {unmet}"))?;
-    let mut tx = ctx.db.begin().await.map_err(db)?;
-    let mut after = vec![];
-    // The run has the thing until it arrives: what it calls meanwhile runs under that.
-    locks::take_now(
-        &mut tx,
-        route.parent,
-        &departed(agent),
-        bound.wants(agent),
-        &mut after,
-    )
-    .await
-    .map_err(db)??;
-    set_off(&mut tx, agent, Some(bound.source.id), bound.target.id, task)
-        .await
-        .map_err(db)??;
-    tx.commit().await.map_err(db)?;
-    run_after(ctx, after).await;
-    let mut trajectory = bound.trajectory();
-    trajectory["thing"] = json!(agent.to_string());
-    Ok(trajectory)
-}
-
-/// What a run takes a thing's locks for while it moves it (`route.moving(thing)`).
-fn departed(thing: i64) -> String {
-    format!("depart:{thing}")
-}
-
-/// The run's move of `agent` is over: its locks are free.
-async fn landed(
-    conn: &mut PgConnection,
-    agent: i64,
-    parent: Option<i64>,
-) -> Result<Vec<After>, sqlx::Error> {
-    let mut after = vec![];
-    if let Some(parent) = parent {
-        locks::release_in(conn, parent, &departed(agent), &mut after).await?;
-    }
-    Ok(after)
-}
-
-/// The move ended well: it is in the slot it was carried to.
-async fn arrive(
-    ctx: &Context,
-    agent: i64,
-    parent: Option<i64>,
-    task: Option<i64>,
-) -> Result<(), String> {
-    let db = |e: sqlx::Error| format!("The move could not be kept: {e}");
-    let target: Option<i64> = sqlx::query_scalar(
-        "SELECT moving_to_id FROM facade_placement
-          WHERE agent_id = $1 AND state = 'MOVING' AND moving_to_id IS NOT NULL LIMIT 1",
-    )
-    .bind(agent)
-    .fetch_optional(&ctx.db)
-    .await
-    .map_err(db)?;
-    let target = target.ok_or("It is not being moved: depart first.")?;
-    let mut tx = ctx.db.begin().await.map_err(db)?;
-    put_in_slot(&mut tx, agent, target, task)
-        .await
-        .map_err(db)??;
-    let after = landed(&mut tx, agent, parent).await.map_err(db)?;
-    tx.commit().await.map_err(db)?;
-    run_after(ctx, after).await;
-    Ok(())
-}
-
-/// A run ended with its thing on the way (cancelled, crashed, or it never said): it is unsure
-/// where that is. What it finished says so itself ([`arrive`], [`unsure`]), as a carry's own end
-/// does ([`crate::carry::follow`]).
-pub async fn left_moving(ctx: &Context, run: i64) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE facade_placement p
-            SET state = 'UNSURE', moving_to_id = NULL, updated_at = now()
-           FROM facade_task t
-          WHERE p.state = 'MOVING' AND t.id = p.state_task_id AND t.parent_id = $1
-            AND t.agent_id = p.agent_id",
-    )
-    .bind(run)
-    .execute(&ctx.db)
-    .await?;
-    Ok(())
-}
-
-/// The move failed: it is last known where it was, unsure.
-async fn unsure(
-    ctx: &Context,
-    agent: i64,
-    parent: Option<i64>,
-    task: Option<i64>,
-) -> Result<(), String> {
-    let db = |e: sqlx::Error| format!("The move could not be kept: {e}");
-    let mut tx = ctx.db.begin().await.map_err(db)?;
-    if let Some(task) = task {
-        unsure_in(&mut tx, agent, task).await.map_err(db)?;
-    }
-    let after = landed(&mut tx, agent, parent).await.map_err(db)?;
-    tx.commit().await.map_err(db)?;
-    run_after(ctx, after).await;
-    Ok(())
-}
-
-/// [`unsure`] inside a transaction of the caller's, as `task` says.
+/// Nobody is sure where `agent` is, as `task` says: it is last known where it was.
 pub async fn unsure_in(conn: &mut PgConnection, agent: i64, task: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE facade_placement SET state = 'UNSURE', moving_to_id = NULL, state_task_id = $2,

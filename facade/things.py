@@ -1,8 +1,8 @@
 """Things (kind ``THING``, RFC-2): physical things that never act, a holder, a bench, a vibratome.
 
 Each is an agent under its own server client (``rekuest:thing:<uuid>``), so the agent's identity
-(client, user, organization) stays unique; its user is whoever made it. Its builtins (``place``, and
-``depart``/``arrive``/``unsure`` for a workflow's routes) are run by takt as soon as they are assigned (``takt/crates/facade/src/things.rs``).
+(client, user, organization) stays unique; its user is whoever made it. Its builtin ``place`` is run by takt as soon as it is
+assigned (``takt/crates/facade/src/things.rs``).
 """
 
 import hashlib
@@ -19,7 +19,6 @@ from rekuest_core.inputs.models import (
     ArgPortInputModel,
     DefinitionInputModel,
     ImplementationInputModel,
-    ReturnPortInputModel,
 )
 
 CLIENT_PREFIX = "rekuest:thing:"
@@ -81,57 +80,6 @@ BUILTINS = [
             ],
             returns=[],
         ),
-    ),
-    *(
-        ImplementationInputModel(
-            interface=key,
-            definition=DefinitionInputModel(
-                key=key,
-                name=name,
-                description=description,
-                kind=ActionKind.FUNCTION,
-                args=[
-                    ArgPortInputModel.model_validate(
-                        {"key": arg, "kind": "STRING", "label": arg.title()}
-                        | ({"nullable": True} if arg == "reason" else {})
-                    )
-                    for arg in args
-                ],
-                returns=returns,
-            ),
-        )
-        for key, name, description, args, returns in [
-            (
-                "depart",
-                "Depart",
-                "It is being carried along a route of the calling workflow: from `source` to `target` by `mover`, each named by the workflow's dependency keys ('opentrons.sample'). Returns the mover's taught route; held until it is taught.",
-                ["mover", "source", "target"],
-                [
-                    ReturnPortInputModel.model_validate(
-                        {
-                            "key": "return0",
-                            "kind": "DICT",
-                            "label": "Trajectory",
-                            "children": [{"key": "...", "kind": "STRING"}],
-                        }
-                    )
-                ],
-            ),
-            (
-                "arrive",
-                "Arrive",
-                "The move it departed on succeeded: it is in the target slot.",
-                [],
-                [],
-            ),
-            (
-                "unsure",
-                "Unsure",
-                "The move it departed on failed: it is last known where it was, unsure.",
-                ["reason"],
-                [],
-            ),
-        ]
     ),
 ]
 

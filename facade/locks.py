@@ -6,6 +6,7 @@ from facade import enums, models, takt, takt_api
 from facade.caller_context import CallerContext
 from facade.humans import _principal
 from rekuest.contract import ADMIN, COORDINATOR
+from rekuest_core.enums import Execution
 
 MOVING = "moving"
 
@@ -49,7 +50,8 @@ def break_lock(context: CallerContext, lock: str, confirmed: bool) -> models.Tas
 
 
 def refuse_while_moved(agent: models.Agent, slot: models.Slot | None = None) -> None:
-    """Nobody says where a thing is while a task moves it, what stands on it, or fills the slot."""
+    """Nobody says where a thing is while a task moves it, what stands on it, or fills the slot.
+    A workflow that only keeps it for a while moves nothing itself."""
     things, frontier = {agent.pk}, {agent.pk}
     while frontier:
         frontier = (
@@ -66,6 +68,10 @@ def refuse_while_moved(agent: models.Agent, slot: models.Slot | None = None) -> 
         wanted |= Q(agent_id=slot.agent_id, key=slot_key(slot.name))
     held = (
         models.Lock.objects.filter(wanted, hold_by__isnull=False)
+        .exclude(
+            key=MOVING,
+            hold_by__implementation__execution=Execution.WORKFLOW.value,
+        )
         .select_related("agent", "hold_by__action")
         .first()
     )

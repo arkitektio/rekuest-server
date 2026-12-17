@@ -2221,35 +2221,21 @@ async fn assign_traced(
                 .is_empty(),
             None => false,
         };
-        // A thing's move along a route not usable yet (untaught, stale, in the way).
-        let route_unmet = match crate::routes::Depart::of(parent, &input.args) {
-            Some(depart) if implementation.interface == crate::things::DEPART => {
-                let kind: String =
-                    sqlx::query_scalar("SELECT kind FROM facade_agent WHERE id = $1")
-                        .bind(implementation.agent_id)
-                        .fetch_one(&ctx.db)
-                        .await?;
-                kind == "THING"
-                    && depart
-                        .unmet(&ctx.db, implementation.agent_id)
-                        .await?
-                        .is_some()
-            }
-            _ => match (&carry, parent) {
-                (Some(ports), Some(parent)) => {
-                    match crate::carry::bind(&ctx.db, ports, parent, implementation.agent_id, &args)
-                        .await?
-                    {
-                        Ok(bound) if !unconfirmed && !unmet => {
-                            crate::carry::fill(&mut args, &bound);
-                            false
-                        }
-                        Ok(_) => false, // bound when it is handed over
-                        Err(_) => true,
+        // A move along a route not usable yet (untaught, stale, in the way).
+        let route_unmet = match (&carry, parent) {
+            (Some(ports), Some(parent)) => {
+                match crate::carry::bind(&ctx.db, ports, parent, implementation.agent_id, &args)
+                    .await?
+                {
+                    Ok(bound) if !unconfirmed && !unmet => {
+                        crate::carry::fill(&mut args, &bound);
+                        false
                     }
+                    Ok(_) => false, // bound when it is handed over
+                    Err(_) => true,
                 }
-                _ => false,
-            },
+            }
+            _ => false,
         };
         if unconfirmed || unmet || route_unmet {
             if !hooks.is_empty() {
