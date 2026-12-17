@@ -8,6 +8,7 @@
 //! Errors carry the Python server's messages: [`BackendError::Refused`] is its `ValueError` /
 //! `DoesNotExist`, [`BackendError::Forbidden`] its `PermissionError`.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
@@ -30,6 +31,7 @@ use crate::higher_order::{build_lower_args, build_lower_dependencies};
 use crate::holds::{self, HeldChild};
 use crate::messages::{Assign, AssignPrompt, StateRequirement, ToAgent};
 use crate::persist::transitions::{insert_event, NewEvent};
+use crate::place_requires::Names;
 use crate::provenance::canonical::args_hash;
 use crate::provenance::{assigner, mint_token_for_task, MintError, MintTask};
 use crate::{signals, transport};
@@ -88,7 +90,7 @@ pub struct HookInput {
 
 /// An agent a dependency is mapped to (`MappedAgentInputModel`). `dependencies` are the
 /// overwrites one level down: for the dependencies of what is bound on this agent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MappedAgentInput {
     pub key: String,
     pub agent: String,
@@ -97,6 +99,13 @@ pub struct MappedAgentInput {
     /// Its slots under other names than the implementation's (`SlotNameInputModel`).
     #[serde(default, deserialize_with = "null_as_empty")]
     pub slots: Vec<SlotNameInput>,
+    /// Its actions, states and locks under other names than the implementation's.
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub actions: Vec<ActionNameInput>,
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub states: Vec<StateNameInput>,
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub locks: Vec<LockNameInput>,
 }
 
 /// A slot of the bound agent under the name the implementation uses (`left` → `tray_a`).
@@ -106,18 +115,36 @@ pub struct SlotNameInput {
     pub slot: String,
 }
 
+/// An action of the bound agent, by its key, for the method the implementation calls.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActionNameInput {
+    pub name: String,
+    pub action: String,
+}
+
+/// A state of the bound agent, by its key or interface, for the name the implementation reads.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StateNameInput {
+    pub name: String,
+    pub state: String,
+}
+
+/// A lock of the bound agent, by its key, for the name the implementation asks for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LockNameInput {
+    pub name: String,
+    pub lock: String,
+}
+
 fn null_as_empty<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Vec<T>, D::Error> {
     Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-/// The slot names `overwrite` gives `agent`.
-fn slot_names(
-    overwrite: Option<&ResolvedDependencyInput>,
-    agent: i64,
-) -> crate::place_requires::SlotNames {
-    overwrite
+/// The names `overwrite` gives `agent`.
+fn names_of(overwrite: Option<&ResolvedDependencyInput>, agent: i64) -> Names {
+    let Some(mapped) = overwrite
         .filter(|overwrite| !overwrite.auto_resolve)
         .and_then(|overwrite| {
             overwrite
@@ -125,14 +152,70 @@ fn slot_names(
                 .iter()
                 .find(|mapped| mapped.agent.trim() == agent.to_string())
         })
-        .map(|mapped| {
+    else {
+        return Names::default();
+    };
+    let pairs = |pairs: Vec<(&String, &String)>| -> HashMap<String, String> {
+        pairs
+            .into_iter()
+            .map(|(name, to)| (name.clone(), to.clone()))
+            .collect()
+    };
+    Names {
+        slots: pairs(mapped.slots.iter().map(|n| (&n.name, &n.slot)).collect()),
+        actions: pairs(
             mapped
-                .slots
+                .actions
                 .iter()
-                .map(|named| (named.name.clone(), named.slot.clone()))
-                .collect()
+                .map(|n| (&n.name, &n.action))
+                .collect(),
+        ),
+        states: pairs(mapped.states.iter().map(|n| (&n.name, &n.state)).collect()),
+        locks: pairs(mapped.locks.iter().map(|n| (&n.name, &n.lock)).collect()),
+    }
+}
+
+/// The names a dependency declares of one kind: its action methods, its states, its locks.
+fn declared(list: &Value, field: Option<&str>) -> Vec<String> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| match field {
+            Some(field) => item.get(field).and_then(Value::as_str),
+            None => item.as_str(),
         })
-        .unwrap_or_default()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Refuse a name a binding gives that the dependency never uses: a typo would go unnoticed.
+fn names_declared(dependency: &DependencyRow, names: &Names, agent: i64) -> BackendResult<()> {
+    let kinds = [
+        (
+            "action",
+            &names.actions,
+            declared(&dependency.action_demands, Some("key")),
+        ),
+        (
+            "state",
+            &names.states,
+            declared(&dependency.state_demands, Some("key")),
+        ),
+        (
+            "lock",
+            &names.locks,
+            declared(dependency.locks.as_ref().unwrap_or(&Value::Null), None),
+        ),
+    ];
+    for (kind, given, known) in kinds {
+        if let Some(name) = given.keys().find(|name| !known.contains(name)) {
+            return Err(BackendError::Refused(format!(
+                "Dependency {}: it uses no {kind} {name:?}, so agent {agent} cannot be given one by that name",
+                dependency.key
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The caller's resolution of one dependency (`ResolvedDependencyInputModel`).
@@ -1034,18 +1117,28 @@ impl<'a> Resolve<'a> {
         if let Some(max) = dependency.max_viable_instances {
             agents.truncate(max.max(0) as usize);
         }
-        self.states_met(dependency, &agents).await?;
+        for &agent in &agents {
+            names_declared(dependency, &names_of(overwrite, agent), agent)?;
+        }
+        self.states_met(dependency, &agents, overwrite).await?;
         self.slots_met(dependency, &agents, overwrite).await?;
-        self.locks_met(dependency, &agents).await?;
+        self.locks_met(dependency, &agents, overwrite).await?;
         self.entries(dependency, &agents, matched, overwrite).await
     }
 
     /// Refuse an agent bound to `dependency` that cannot lend a lock it demands (a protocol's
     /// `Lock`).
-    async fn locks_met(&self, dependency: &DependencyRow, agents: &[i64]) -> BackendResult<()> {
+    async fn locks_met(
+        &self,
+        dependency: &DependencyRow,
+        agents: &[i64],
+        overwrite: Option<&ResolvedDependencyInput>,
+    ) -> BackendResult<()> {
         let keys = dependency.locks.as_ref().and_then(Value::as_array);
         for key in keys.into_iter().flatten().filter_map(Value::as_str) {
             for &agent in agents {
+                let names = names_of(overwrite, agent);
+                let key = names.locks.get(key).map_or(key, String::as_str);
                 if let Some(why) = crate::locks::has_no(&self.ctx.db, agent, key).await? {
                     return Err(BackendError::Refused(format!(
                         "Dependency {}: {why}",
@@ -1077,7 +1170,7 @@ impl<'a> Resolve<'a> {
             .filter_map(|demand| demand.get("name").and_then(Value::as_str))
             .collect();
         for &agent in agents {
-            let names = slot_names(overwrite, agent);
+            let names = names_of(overwrite, agent).slots;
             let kept: Vec<String> = demanded
                 .iter()
                 .filter(|name| !names.contains_key(**name))
@@ -1127,7 +1220,7 @@ impl<'a> Resolve<'a> {
                 .unwrap_or(false);
             let takes = crate::fit::box3(demand.get("extent"));
             for agent in agents {
-                let name = crate::place_requires::renamed(&slot_names(overwrite, *agent), name);
+                let name = crate::place_requires::renamed(&names_of(overwrite, *agent).slots, name);
                 let name = name.as_str();
                 let pattern = format!("{}[%", name.replace('%', "\\%").replace('_', "\\_"));
                 let slots: Vec<(Option<Value>, Option<f64>)> = sqlx::query_as(
@@ -1166,7 +1259,12 @@ impl<'a> Resolve<'a> {
 
     /// Refuse an agent bound to `dependency` that lacks a state it demands, or has it with
     /// other fields: the call would read a state that is not there.
-    async fn states_met(&self, dependency: &DependencyRow, agents: &[i64]) -> BackendResult<()> {
+    async fn states_met(
+        &self,
+        dependency: &DependencyRow,
+        agents: &[i64],
+        overwrite: Option<&ResolvedDependencyInput>,
+    ) -> BackendResult<()> {
         for slot in dependency.state_demands.as_array().into_iter().flatten() {
             let demand: StateDemandInputModel = slot
                 .get("demand")
@@ -1177,25 +1275,28 @@ impl<'a> Resolve<'a> {
                 .get("optional")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            let key = demand
+            let name = slot.get("key").and_then(Value::as_str).unwrap_or_default();
+            let pinned = demand
                 .key
                 .as_deref()
                 .filter(|key| !key.is_empty())
-                .or_else(|| slot.get("key").and_then(Value::as_str))
-                .unwrap_or_default();
-            // The state by its key, else by its interface: as a guard finds it.
-            let states: Vec<(i64, Option<Value>)> = sqlx::query_as(
-                "SELECT DISTINCT ON (s.agent_id) s.agent_id, d.ports
-                   FROM facade_state s JOIN facade_statedefinition d ON d.id = s.definition_id
-                  WHERE s.agent_id = ANY($1) AND (s.key = $2 OR s.interface = $2)
-                  ORDER BY s.agent_id, (s.key = $2) DESC, s.id",
-            )
-            .bind(agents)
-            .bind(key)
-            .fetch_all(&self.ctx.db)
-            .await?;
-            for agent in agents {
-                let Some((_, fields)) = states.iter().find(|(owner, _)| owner == agent) else {
+                .unwrap_or(name);
+            for &agent in agents {
+                // A binding may name the agent's state the implementation reads by `name`.
+                let names = names_of(overwrite, agent);
+                let key = names.states.get(name).map_or(pinned, String::as_str);
+                // The state by its key, else by its interface: as a guard finds it.
+                let fields: Option<Option<Value>> = sqlx::query_scalar(
+                    "SELECT d.ports FROM facade_state s
+                       JOIN facade_statedefinition d ON d.id = s.definition_id
+                      WHERE s.agent_id = $1 AND (s.key = $2 OR s.interface = $2)
+                      ORDER BY (s.key = $2) DESC, s.id LIMIT 1",
+                )
+                .bind(agent)
+                .bind(key)
+                .fetch_optional(&self.ctx.db)
+                .await?;
+                let Some(fields) = fields else {
                     if optional {
                         continue;
                     }
@@ -1281,7 +1382,16 @@ impl<'a> Resolve<'a> {
             bool,
         )> = vec![];
         if !agents.is_empty() && !action_keys.is_empty() {
-            let keys: Vec<&str> = action_keys.iter().map(|(key, _)| key.as_str()).collect();
+            // With the actions a binding names for its agents' methods.
+            let renamed: Vec<String> = agents
+                .iter()
+                .flat_map(|&agent| names_of(overwrite, agent).actions.into_values())
+                .collect();
+            let keys: Vec<&str> = action_keys
+                .iter()
+                .map(|(key, _)| key.as_str())
+                .chain(renamed.iter().map(String::as_str))
+                .collect();
             found = sqlx::query_as(
                 "SELECT i.agent_id, ac.key, ac.hash, i.id,
                         EXISTS (SELECT 1 FROM facade_dependency d WHERE d.implementation_id = i.id),
@@ -1312,11 +1422,17 @@ impl<'a> Resolve<'a> {
                 .map(|mapped| mapped.dependencies.as_slice())
                 .unwrap_or_default();
             let mut actions = Map::new();
+            let names = names_of(overwrite, *agent);
             for (action_key, slot) in &action_keys {
-                let by_hash = hashed.contains(action_key);
+                // A method the binding names an action for is that action, by its key.
+                let renamed = names.actions.get(slot);
+                let (looked_for, by_hash) = match renamed {
+                    Some(key) => (key, false),
+                    None => (action_key, hashed.contains(action_key)),
+                };
                 let Some((_, _, _, implementation, nested, wrapper, name, args, returns, stateful)) =
                     found.iter().rev().find(|(a, key, hash, ..)| {
-                        a == agent && (if by_hash { hash } else { key }) == action_key
+                        a == agent && (if by_hash { hash } else { key }) == looked_for
                     })
                 else {
                     return Err(BackendError::Refused(format!(
@@ -1334,8 +1450,11 @@ impl<'a> Resolve<'a> {
                 }
                 // The action is there by its key; it also has to take and return what is
                 // demanded, or the call made through this binding fails inside the agent.
-                for (_, demanding, demand) in demanded.iter().filter(|(key, ..)| key == action_key)
-                {
+                // Renamed, what this method demands is what is checked.
+                let applies = |(key, demanding, _): &&(String, String, ActionDemandInputModel)| {
+                    key == action_key && (renamed.is_none() || demanding == slot)
+                };
+                for (_, demanding, demand) in demanded.iter().filter(applies) {
                     if let Some(reason) = unmet_action_demand(
                         demand,
                         name,
@@ -1368,9 +1487,9 @@ impl<'a> Resolve<'a> {
                 actions.insert(slot.clone(), bound);
             }
             let mut entry = json!({"agent": agent.to_string(), "actions": actions});
-            let names = slot_names(overwrite, *agent);
+            let names = names_of(overwrite, *agent);
             if !names.is_empty() {
-                entry["slots"] = json!(names);
+                entry["names"] = json!(names);
             }
             entries.push(entry);
         }

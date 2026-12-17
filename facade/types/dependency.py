@@ -68,6 +68,30 @@ class SlotName:
     slot: str = strawberry.field(description="The agent's slot.")
 
 
+@strawberry.type(
+    description="The agent's action a method of the implementation means, when they differ."
+)
+class ActionName:
+    name: str = strawberry.field(description="The method the implementation calls.")
+    action: str = strawberry.field(description="The agent's action, by key.")
+
+
+@strawberry.type(
+    description="The agent's state a state name of the implementation means, when they differ."
+)
+class StateName:
+    name: str = strawberry.field(description="The implementation's name.")
+    state: str = strawberry.field(description="The agent's state, by key or interface.")
+
+
+@strawberry.type(
+    description="The agent's lock a lock name of the implementation means, when they differ."
+)
+class LockName:
+    name: str = strawberry.field(description="The implementation's name.")
+    lock: str = strawberry.field(description="The agent's lock, by key.")
+
+
 def _named(place: object, key: str) -> tuple[str, bool] | None:
     """The slot `place` names of dependency `key`, and whether it is a family."""
     if not isinstance(place, str):
@@ -182,6 +206,13 @@ class Dependency:
                     name=named[0], family=named[1], demanded=False
                 )
         return list(found.values())
+
+    @strawberry_django.field(
+        description="The locks of the bound agent its implementation may take, by the names it asks for them (protocol `Lock` attributes). Binding may map each to another lock of the agent."
+    )
+    def locks(self) -> list[str]:
+        locks = row_of(self, models.Dependency).locks
+        return [key for key in locks or [] if isinstance(key, str)]
 
     @strawberry_django.field(
         description="A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded)."
@@ -373,7 +404,35 @@ class AgentMapping:
     )
     def slots(self) -> list[SlotName]:
         return [
-            SlotName(name=name, slot=slot) for name, slot in self._value.slots.items()
+            SlotName(name=name, slot=slot)
+            for name, slot in self._value.names.slots.items()
+        ]
+
+    @strawberry_django.field(
+        description="Its actions for methods the implementation calls otherwise."
+    )
+    def actions(self) -> list[ActionName]:
+        return [
+            ActionName(name=name, action=action)
+            for name, action in self._value.names.actions.items()
+        ]
+
+    @strawberry_django.field(
+        description="Its states for names the implementation reads otherwise."
+    )
+    def states(self) -> list[StateName]:
+        return [
+            StateName(name=name, state=state)
+            for name, state in self._value.names.states.items()
+        ]
+
+    @strawberry_django.field(
+        description="Its locks for names the implementation asks for otherwise."
+    )
+    def locks(self) -> list[LockName]:
+        return [
+            LockName(name=name, lock=lock)
+            for name, lock in self._value.names.locks.items()
         ]
 
     @strawberry_django.field(description="Get a specific argument by key.")

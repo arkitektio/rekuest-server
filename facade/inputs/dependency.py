@@ -16,6 +16,23 @@ class SlotNameInputModel(BaseModel):
     )
 
 
+class ActionNameInputModel(BaseModel):
+    name: str = Field(description="The method the implementation calls: 'carry'.")
+    action: str = Field(description="The agent's action it means, by key: 'transport'.")
+
+
+class StateNameInputModel(BaseModel):
+    name: str = Field(description="The state the implementation reads: 'position'.")
+    state: str = Field(
+        description="The agent's state it means, by key or interface: 'stage_position'."
+    )
+
+
+class LockNameInputModel(BaseModel):
+    name: str = Field(description="The lock the implementation asks for: 'motion'.")
+    lock: str = Field(description="The agent's lock it means, by key: 'axes'.")
+
+
 class MappedAgentInputModel(BaseModel):
     key: str = Field(
         description="The key of the agent to map. This is used to identify the agent in the system."
@@ -31,6 +48,18 @@ class MappedAgentInputModel(BaseModel):
     slots: list[SlotNameInputModel] | None = Field(
         default=None,
         description="Slots of this agent under other names than the implementation's. A name left out means the agent's slot of that name.",
+    )
+    actions: list[ActionNameInputModel] | None = Field(
+        default=None,
+        description="Its actions for methods the implementation names otherwise. A method left out means the action it demands.",
+    )
+    states: list[StateNameInputModel] | None = Field(
+        default=None,
+        description="Its states for names the implementation reads otherwise. A name left out means the state it demands.",
+    )
+    locks: list[LockNameInputModel] | None = Field(
+        default=None,
+        description="Its locks for names the implementation asks for otherwise. A name left out means the lock of that key.",
     )
 
 
@@ -60,6 +89,33 @@ class SlotNameInput:
 
 
 @pydantic.input(
+    ActionNameInputModel,
+    description="An action of the bound agent, for a method the implementation calls by another name.",
+)
+class ActionNameInput:
+    name: str
+    action: str
+
+
+@pydantic.input(
+    StateNameInputModel,
+    description="A state of the bound agent, for a state the implementation reads by another name.",
+)
+class StateNameInput:
+    name: str
+    state: str
+
+
+@pydantic.input(
+    LockNameInputModel,
+    description="A lock of the bound agent, for a lock the implementation asks for by another name.",
+)
+class LockNameInput:
+    name: str
+    lock: str
+
+
+@pydantic.input(
     MappedAgentInputModel,
     description="The input for mapping actions to implementations in a agent.",
 )
@@ -75,6 +131,9 @@ class MappedAgentInput:
         | None
     ) = None
     slots: list[SlotNameInput] | None = None
+    actions: list[ActionNameInput] | None = None
+    states: list[StateNameInput] | None = None
+    locks: list[LockNameInput] | None = None
 
 
 @pydantic.input(

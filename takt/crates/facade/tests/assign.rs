@@ -875,7 +875,7 @@ async fn an_optional_dependency_may_stay_unbound() {
                 key: "stage".into(),
                 agent: executor.to_string(),
                 dependencies: vec![],
-                slots: vec![],
+                ..Default::default()
             }],
         }]),
         ..echo(optional, 2, None)
@@ -941,7 +941,7 @@ fn pin(
             key: key.into(),
             agent: agent.to_string(),
             dependencies: below,
-            slots: vec![],
+            ..Default::default()
         }],
     }
 }
@@ -2237,4 +2237,121 @@ async fn a_dependency_call_needs_its_own_task_and_the_scope_and_no_hooks() {
         .await
         .unwrap();
     assert!(error(reply).contains("hooks that start more work"));
+}
+
+#[tokio::test]
+async fn a_binding_names_the_agents_action_state_and_lock_the_implementation_calls_otherwise() {
+    let Some(ctx) = context().await else { return };
+    let organization = format!("o-{}", uuid::Uuid::new_v4().simple());
+    let runner = agent(&ctx, Some(&organization)).await;
+    let (_, flow) = action(&ctx, runner, false).await;
+    // The stage calls it `transport`, `stage_position` and `axes`; the flow `carry`, `position`, `motion`.
+    let stage = agent(&ctx, Some(&organization)).await;
+    let (transport, on_stage) = action(&ctx, stage, false).await;
+    sqlx::query("UPDATE facade_action SET key = 'transport' WHERE id = $1")
+        .bind(transport)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "WITH d AS (
+            INSERT INTO facade_statedefinition (name, hash, ports, description, organization_id)
+            SELECT 'position', $2, '[]', '', organization_id FROM facade_agent WHERE id = $1 RETURNING id)
+         INSERT INTO facade_state (interface, key, created_at, updated_at, agent_id, definition_id)
+         SELECT 'stage_position', 'stage_position', now(), now(), $1, d.id FROM d",
+    )
+    .bind(stage)
+    .bind(uuid::Uuid::new_v4().to_string())
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO facade_lock (agent_id, key) VALUES ($1, 'axes')")
+        .bind(stage)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE facade_agent SET features = '[\"locks\"]' WHERE id = $1")
+        .bind(stage)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO facade_dependency (key, action_demands, state_demands, locks, auto_resolvable,
+                                        optional, implementation_id)
+         VALUES ('stage', '[{\"key\": \"carry\"}]', '[{\"key\": \"position\"}]', '[\"motion\"]',
+                 false, false, $1)",
+    )
+    .bind(flow)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    let principal = principal(&ctx, runner).await;
+    let named = |name: &str, to: &str| (name.to_owned(), to.to_owned());
+    let bind = |actions: Vec<(String, String)>| {
+        let mut pinned = pin("stage", stage, vec![]);
+        let mapped = &mut pinned.mapped_agents[0];
+        mapped.actions = actions
+            .into_iter()
+            .map(|(name, action)| backend::ActionNameInput { name, action })
+            .collect();
+        mapped.states = vec![backend::StateNameInput {
+            name: "position".into(),
+            state: "stage_position".into(),
+        }];
+        mapped.locks = vec![backend::LockNameInput {
+            name: "motion".into(),
+            lock: "axes".into(),
+        }];
+        pinned
+    };
+
+    // By the names alone, the stage has none of them.
+    let mut plain = echo(flow, 1, None);
+    plain.dependencies = Some(vec![pin("stage", stage, vec![])]);
+    let refused = refusal(&ctx, &principal, &plain).await;
+    assert!(
+        refused.contains("stage_position") || refused.contains("position"),
+        "{refused}"
+    );
+
+    // A name the flow never uses is a typo, not ignored.
+    let mut typo = echo(flow, 2, None);
+    typo.dependencies = Some(vec![bind(vec![named("cary", "transport")])]);
+    let refused = refusal(&ctx, &principal, &typo).await;
+    assert!(refused.contains("uses no action \"cary\""), "{refused}");
+
+    let mut renamed = echo(flow, 3, None);
+    renamed.dependencies = Some(vec![bind(vec![named("carry", "transport")])]);
+    let assigned = backend::assign_with_status(&ctx, &principal, &renamed, AssignOrigin::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot(&ctx, assigned.task).await,
+        json!({"stage": [{"agent": stage.to_string(),
+                          "actions": {"carry": {"implementation": on_stage.to_string(), "dependencies": {}}},
+                          "names": {"actions": {"carry": "transport"},
+                                    "states": {"position": "stage_position"},
+                                    "locks": {"motion": "axes"}}}]})
+    );
+
+    // At run time the flow's guard and lock go to the stage's own.
+    let task = assigned.task.to_string();
+    facade::guards::state_revision(&ctx.db, runner, &task, "stage", "position", None, &[])
+        .await
+        .unwrap();
+    let motion = facade::messages::LockRef {
+        dependency: Some("stage".into()),
+        key: Some("motion".into()),
+        ..Default::default()
+    };
+    facade::locks::asked(&ctx, runner, "r1", &task, &[motion])
+        .await
+        .unwrap();
+    let asked: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM facade_lockrequest WHERE task_id = $1")
+            .bind(assigned.task)
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap();
+    assert_eq!(asked, 1, "the request for `motion` was refused");
 }

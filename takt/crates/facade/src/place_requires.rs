@@ -52,45 +52,85 @@ fn id(value: &Value) -> Option<i64> {
 pub struct Bindings {
     pub agents: HashMap<String, i64>,
     pub own: Option<i64>,
-    /// Per dependency key, the agent a binding gave slot names for, and those names.
-    pub slots: HashMap<String, (i64, SlotNames)>,
+    /// Per dependency key, the agent a binding gave names for, and those names.
+    pub names: HashMap<String, (i64, Names)>,
 }
 
-/// The implementation's slot names that mean another slot of the agent (`left` → `tray_a`).
+/// The implementation's names that mean another of the agent's (`left` → `tray_a`).
 pub type SlotNames = HashMap<String, String>;
+
+/// What a binding names otherwise, per kind: the implementation's name → the agent's.
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
+pub struct Names {
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub slots: SlotNames,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub actions: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub states: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub locks: HashMap<String, String>,
+}
+
+impl Names {
+    pub fn is_empty(&self) -> bool {
+        self.slots.is_empty()
+            && self.actions.is_empty()
+            && self.states.is_empty()
+            && self.locks.is_empty()
+    }
+
+    /// The names a frozen binding entry gives its agent.
+    pub fn of_entry(entry: &Value) -> Self {
+        entry
+            .get("names")
+            .and_then(|names| serde_json::from_value(names.clone()).ok())
+            .unwrap_or_default()
+    }
+}
 
 impl Bindings {
     pub fn of(dependencies: &Value, own: Option<i64>) -> Self {
-        let mut slots = HashMap::new();
+        let mut names = HashMap::new();
         for (key, entries) in dependencies.as_object().into_iter().flatten() {
             let Some(entry) = entries.as_array().and_then(|entries| entries.first()) else {
                 continue;
             };
-            let names: SlotNames = entry
-                .get("slots")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .filter_map(|(name, slot)| Some((name.clone(), slot.as_str()?.to_owned())))
-                .collect();
-            if let (Some(agent), false) = (entry.get("agent").and_then(id), names.is_empty()) {
-                slots.insert(key.clone(), (agent, names));
+            let given = Names::of_entry(entry);
+            if let (Some(agent), false) = (entry.get("agent").and_then(id), given.is_empty()) {
+                names.insert(key.clone(), (agent, given));
             }
         }
         Self {
             agents: bound(dependencies),
             own,
-            slots,
+            names,
         }
     }
 
-    /// The slot of `agent` that `name` means under dependency `key`. The names were given for
-    /// one agent: one bound in its stead (a person who took over) goes by the names as they are.
-    pub fn slot_of(&self, key: &str, agent: i64, name: &str) -> String {
-        match self.slots.get(key) {
-            Some((given, names)) if *given == agent => renamed(names, name),
-            _ => name.to_owned(),
+    /// The names given for `agent` under dependency `key`. They were given for one agent: one
+    /// bound in its stead (a person who took over) goes by the names as they are.
+    fn names_for(&self, key: &str, agent: i64) -> Option<&Names> {
+        match self.names.get(key) {
+            Some((given, names)) if *given == agent => Some(names),
+            _ => None,
         }
+    }
+
+    /// The slot of `agent` that `name` means under dependency `key`.
+    pub fn slot_of(&self, key: &str, agent: i64, name: &str) -> String {
+        match self.names_for(key, agent) {
+            Some(names) => renamed(&names.slots, name),
+            None => name.to_owned(),
+        }
+    }
+
+    /// The lock of `agent` that `name` means under dependency `key`.
+    pub fn lock_of(&self, key: &str, agent: i64, name: &str) -> String {
+        self.names_for(key, agent)
+            .and_then(|names| names.locks.get(name))
+            .cloned()
+            .unwrap_or_else(|| name.to_owned())
     }
 }
 
@@ -311,13 +351,16 @@ mod tests {
     fn a_slot_goes_by_the_name_its_binding_gives_it_for_that_agent_only() {
         let bindings = Bindings::of(
             &json!({"bench": [{"agent": "12", "actions": {},
-                               "slots": {"left": "tray_a", "rack": "positions"}}]}),
+                               "names": {"slots": {"left": "tray_a", "rack": "positions"},
+                                         "locks": {"motion": "stage_motion"}}}]}),
             None,
         );
         assert_eq!(bindings.slot_of("bench", 12, "left"), "tray_a");
         assert_eq!(bindings.slot_of("bench", 12, "rack[3]"), "positions[3]");
         assert_eq!(bindings.slot_of("bench", 12, "right"), "right");
+        assert_eq!(bindings.lock_of("bench", 12, "motion"), "stage_motion");
         // A person who took the bench over goes by the names as they are.
         assert_eq!(bindings.slot_of("bench", 13, "left"), "left");
+        assert_eq!(bindings.lock_of("bench", 13, "motion"), "motion");
     }
 }

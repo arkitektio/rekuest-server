@@ -183,6 +183,16 @@ async fn guarded_state(
         .filter(|key| !key.is_empty())
         .unwrap_or(slot)
         .to_owned();
+    // The state by the name the binding gives it, for the agent it was given for.
+    let names = crate::place_requires::Names::of_entry(&entries[0]);
+    let given = entries[0].get("agent").map(|agent| match agent {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    });
+    let identity = match names.states.get(slot) {
+        Some(state) if given.as_deref() == Some(agents[0].as_str()) => state.clone(),
+        _ => identity,
+    };
     let state: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM (
              (SELECT id, 0 AS rank FROM facade_state WHERE agent_id = $1 AND key = $2 ORDER BY id LIMIT 1)

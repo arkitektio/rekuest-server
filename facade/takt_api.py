@@ -229,11 +229,18 @@ class BoundImplementation(DependencyLevel):
     implementation: str | None = None
 
 
+class BoundNames(Answer):
+    slots: dict[str, str] = {}
+    actions: dict[str, str] = {}
+    states: dict[str, str] = {}
+    locks: dict[str, str] = {}
+
+
 class BoundAgent(Answer):
     agent: str
     actions: dict[str, BoundImplementation] = {}
-    # The implementation's slot names that mean another slot of this agent.
-    slots: dict[str, str] = {}
+    # The implementation's names that mean others of this agent's, per kind.
+    names: BoundNames = BoundNames()
 
 
 class ResolveRequest(Request):

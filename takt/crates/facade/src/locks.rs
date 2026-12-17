@@ -745,12 +745,15 @@ async fn resolve(
             asked.slot.as_deref(),
         ) {
             (Some(dependency), None, None) => {
-                let key = asked.key.clone().unwrap_or_default();
-                let bound = bindings_of(db, task)
-                    .await?
-                    .and_then(|b| b.agents.get(dependency).copied());
-                let Some(agent) = bound else {
+                let asked_key = asked.key.clone().unwrap_or_default();
+                let bindings = bindings_of(db, task).await?.unwrap_or_default();
+                let Some(agent) = bindings.agents.get(dependency).copied() else {
                     return Ok(Err(format!("{dependency:?} is not bound in this run.")));
+                };
+                // The lock by the name the binding gives it; a thing's own `moving` is never renamed.
+                let key = match asked_key.as_str() {
+                    MOVING => asked_key.clone(),
+                    name => bindings.lock_of(dependency, agent, name),
                 };
                 let thing: bool =
                     sqlx::query_scalar("SELECT kind = 'THING' FROM facade_agent WHERE id = $1")
