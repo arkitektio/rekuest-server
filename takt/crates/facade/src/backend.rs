@@ -1067,9 +1067,23 @@ impl<'a> Resolve<'a> {
         agents: &[i64],
         overwrite: Option<&ResolvedDependencyInput>,
     ) -> BackendResult<()> {
+        // A demanded name the binding leaves alone means the slot of that name.
+        let demanded: Vec<&str> = dependency
+            .slots
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|demand| demand.get("name").and_then(Value::as_str))
+            .collect();
         for &agent in agents {
             let names = slot_names(overwrite, agent);
-            let mut meant: Vec<&String> = names.values().collect();
+            let kept: Vec<String> = demanded
+                .iter()
+                .filter(|name| !names.contains_key(**name))
+                .map(|name| name.to_string())
+                .collect();
+            let mut meant: Vec<&String> = names.values().chain(kept.iter()).collect();
             meant.sort();
             if let Some(twice) = meant.windows(2).find(|pair| pair[0] == pair[1]) {
                 return Err(BackendError::Refused(format!(
