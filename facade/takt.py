@@ -23,7 +23,7 @@ import httpx
 from arkitekt_service import telemetry
 from django.conf import settings
 
-from facade import inputs, models, takt_api
+from facade import enums, inputs, models, takt_api
 from facade.caller_context import CallerContext
 from facade.json_types import JSON
 from facade.takt_api import Answer, Principal, Request, Route
@@ -160,6 +160,19 @@ def inquire(
     return call(
         takt_api.INQUIRE, takt_api.InquireRequest(task=input.task, principal=principal)
     )
+
+
+def settle_move(
+    context: CallerContext, task: str, outcome: enums.MoveOutcome
+) -> models.Task:
+    """The person says where the thing of the move ``task``, which failed halfway, is now."""
+    answer = call(
+        takt_api.SETTLE_MOVE,
+        takt_api.SettleMoveRequest(
+            principal=Principal.of(context), task=task, outcome=outcome.value
+        ),
+    )
+    return models.Task.objects.get(pk=answer.task)
 
 
 def decide(context: CallerContext, input: inputs.DecideInputModel) -> models.Task:

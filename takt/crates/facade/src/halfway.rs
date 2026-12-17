@@ -239,8 +239,9 @@ struct Asked {
     #[sqlx(flatten)]
     carry: Carry,
     organization: i64,
-    /// The client the workflow called from: it does not answer for a person.
+    /// The client the workflow called from, and the robot's: neither answers for a person.
     caller_client: Option<i64>,
+    agent_client: i64,
     root_user: Option<i64>,
     held: Option<Value>,
 }
@@ -257,7 +258,7 @@ pub async fn settle(
     let asked: Option<Asked> = sqlx::query_as(
         "SELECT t.agent_id, a.name AS agent, t.args, ac.args AS ports, t.parent_id, t.root_id,
                 COALESCE(NULLIF(ac.returns, 'null'), '[]') = '[]' AS silent,
-                a.organization_id AS organization, c.client_id AS caller_client,
+                a.organization_id AS organization, c.client_id AS caller_client, a.client_id AS agent_client,
                 rc.user_id AS root_user,
                 (SELECT e.value FROM facade_taskevent e
                   WHERE e.task_id = t.id AND e.kind = 'HELD' ORDER BY e.id DESC LIMIT 1) AS held
@@ -287,9 +288,10 @@ pub async fn settle(
             "Only the user this run is for, or a coordinator, may say where it is.".into(),
         ));
     }
-    if asked.caller_client == Some(principal.client) {
+    if asked.caller_client == Some(principal.client) || asked.agent_client == principal.client {
         return Err(BackendError::Forbidden(
-            "An agent may not say it of its own call: a person does, from another client.".into(),
+            "An agent may not say it of its own move or call: a person does, from another client."
+                .into(),
         ));
     }
     let row = asked.carry;

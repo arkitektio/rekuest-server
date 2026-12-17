@@ -5,7 +5,7 @@ from typing import cast
 import strawberry
 from kante.types import Info
 
-from facade import enums, humans, locks, scalars, types
+from facade import enums, humans, locks, scalars, takt, types
 from facade.caller_context import CallerContext
 from facade.json_types import JSONObject
 
@@ -75,9 +75,7 @@ class SettleMoveInput:
 def settle_move(info: Info, input: SettleMoveInput) -> types.Task:
     return cast(
         "types.Task",
-        humans.settle_move(
-            CallerContext.from_info(info), str(input.task), input.outcome
-        ),
+        takt.settle_move(CallerContext.from_info(info), str(input.task), input.outcome),
     )
 
 

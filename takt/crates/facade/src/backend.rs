@@ -2912,7 +2912,7 @@ async fn control_target(
         .execute(&mut *tx)
         .await?;
         let settled = if locked.latest_event_kind == "HELD" {
-            "Settled while it was held — never dispatched."
+            "Settled while it was held."
         } else if locked.human {
             "Settled in a person's inbox."
         } else {
