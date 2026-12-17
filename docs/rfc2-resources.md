@@ -125,6 +125,9 @@ wherever that is.
   StateRequirement(...)] -> Taught(handle, points)`, recorded only when its task completes.
   `points` are poses in the mover's frame, drawn in the room; the requirements are what its
   state must hold to use the route, tested in the forecast.
+  A robot that carries by way of its gripper asks in three parts: out of the source until it is
+  clear of it, on to where it enters the target, and in. It keeps those two points with its
+  trajectory: between them it needs neither slot's lock (Part 6c).
 - **Routes go stale by themselves**: older than the placement of the mover, of either slot's
   owner or of what one of them stands on (a rack's bench), or than either slot's pose, a route no
   longer counts until it is taught again. What carries all three moved none of them apart.
