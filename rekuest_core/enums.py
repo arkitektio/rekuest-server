@@ -171,12 +171,13 @@ class OptionKey(str, Enum):
 
 
 @strawberry.enum(
-    description="What a file an agent brings with it is: a 3D model (a binary glTF file), an image (PNG, JPEG or WebP), or a CAD file to make a part from (STEP, STL or 3MF: downloaded, never drawn)."
+    description="What a file an agent brings with it is: a 3D model (a binary glTF file), an image (PNG, JPEG or WebP), a CAD file to make a part from (STEP, STL or 3MF: downloaded, never drawn), or a frame (one self-contained HTML file a `<Frame>` runs sandboxed)."
 )
 class AssetKind(str, Enum):
     MODEL_3D = "MODEL_3D"
     IMAGE = "IMAGE"
     CAD = "CAD"
+    FRAME = "FRAME"
 
 
 @strawberry.enum(

@@ -126,6 +126,7 @@ def asset_policy(info: Info) -> types.AssetPolicy:
         ),
         image=types.ImagePolicy(**asdict(policy.image), formats=list(IMAGE_FORMATS)),
         cad_max_size=policy.cad_max_size,
+        frame_max_size=policy.frame_max_size,
     )
 
 

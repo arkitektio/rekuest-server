@@ -89,6 +89,7 @@ class AssetPolicy:
     model: ModelPolicy
     image: ImagePolicy
     cad_max_size: int = strawberry.field(description="The largest CAD file, in bytes.")
+    frame_max_size: int = strawberry.field(description="The largest frame, in bytes.")
 
 
 @strawberry_django.type(

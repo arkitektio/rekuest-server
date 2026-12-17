@@ -51,6 +51,8 @@ class AssetPolicy:
     image: ImagePolicy
     cad_max_size: int = 64 * 1024 * 1024
     """The largest CAD file (``settings.CAD_MAX_SIZE``)."""
+    frame_max_size: int = 16 * 1024 * 1024
+    """The largest frame (``settings.FRAME_MAX_SIZE``)."""
 
     def max_size(self, kind: str) -> int:
         """The largest file of ``kind``."""
@@ -58,6 +60,8 @@ class AssetPolicy:
             return self.model.max_size
         if kind == AssetKind.CAD.value:
             return self.cad_max_size
+        if kind == AssetKind.FRAME.value:
+            return self.frame_max_size
         return self.image.max_size
 
 
@@ -78,6 +82,7 @@ def asset_policy() -> AssetPolicy:
         model=load_config().kulisse_policy.policy(),
         image=_overlaid(ImagePolicy, "IMAGE_POLICY"),
         cad_max_size=int(getattr(settings, "CAD_MAX_SIZE", 64 * 1024 * 1024)),
+        frame_max_size=int(getattr(settings, "FRAME_MAX_SIZE", 16 * 1024 * 1024)),
     )
 
 
@@ -263,6 +268,26 @@ def _finish_cad(
     return len(data), {}
 
 
+def _finish_frame(
+    datalayer: Datalayer, store: DatalayerStore, ref: str, policy: AssetPolicy
+) -> tuple[int, dict[str, object]]:
+    """Read a frame back and hold it to ``ref``: UTF-8 text, never run here."""
+    if not isinstance(store, MediaStore):
+        raise AssetRefused(
+            "wrong_store",
+            f"a frame is uploaded to a media store (requestAssetUpload issues one), not to store {store.pk}",
+        )
+    data = _read_object(datalayer, store, policy.frame_max_size)
+    if "sha256:" + hashlib.sha256(data).hexdigest() != ref:
+        raise AssetRefused("hash_mismatch", f"the stored bytes are not {ref}")
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise AssetRefused("bad_header", "a frame is UTF-8 HTML") from error
+    store.fill_info(datalayer)
+    return len(data), {}
+
+
 def _finish_image(
     datalayer: Datalayer, store: DatalayerStore, ref: str, policy: AssetPolicy
 ) -> tuple[int, ImageMeta]:
@@ -312,6 +337,8 @@ def create_asset(
             size, meta = _finish_model(datalayer, store, declared.ref)
         elif declared.kind == AssetKind.CAD.value:
             size, meta = _finish_cad(datalayer, store, declared.ref, asset_policy())
+        elif declared.kind == AssetKind.FRAME.value:
+            size, meta = _finish_frame(datalayer, store, declared.ref, asset_policy())
         else:
             size, meta = _finish_image(datalayer, store, declared.ref, asset_policy())
     except AssetRefused:

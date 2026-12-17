@@ -205,7 +205,8 @@ wire_enum!(
     AssetKind {
         MODEL_3D,
         IMAGE,
-        CAD
+        CAD,
+        FRAME
     }
 );
 wire_enum!(
