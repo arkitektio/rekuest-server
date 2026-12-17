@@ -875,6 +875,7 @@ async fn an_optional_dependency_may_stay_unbound() {
                 key: "stage".into(),
                 agent: executor.to_string(),
                 dependencies: vec![],
+                slots: vec![],
             }],
         }]),
         ..echo(optional, 2, None)
@@ -940,6 +941,7 @@ fn pin(
             key: key.into(),
             agent: agent.to_string(),
             dependencies: below,
+            slots: vec![],
         }],
     }
 }

@@ -1132,6 +1132,11 @@ type AgentMapping {
   """Get the agent's ID from the mapping."""
   agentId: String!
 
+  """
+  Its slots the implementation names otherwise: the rest go by their own names.
+  """
+  slots: [SlotName!]!
+
   """Get a specific argument by key."""
   mappedImplementations: [ImplementationMapping!]!
 }
@@ -3781,6 +3786,11 @@ type Dependency {
   maxViableInstances: Int
 
   """
+  The slots the implementation names of the bound agent: demanded, then named by its places and routes. Binding may map each to another slot of the agent.
+  """
+  slots: [DependencySlot!]!
+
+  """
   A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded).
   """
   thing: ThingDesign
@@ -3801,6 +3811,25 @@ input DependencyFilter {
   NOT: DependencyFilter
   DISTINCT: Boolean
   ids: [ID!]
+}
+
+"""
+A slot an implementation names of the agent bound to a dependency (RFC-2).
+"""
+type DependencySlot {
+  """'left', or a family's 'rack'."""
+  name: String!
+
+  """A family: 'rack' stands for 'rack[0]', 'rack[1]', …"""
+  family: Boolean!
+
+  """
+  Demanded (a protocol's `Slot`): binding refuses an agent without it. Else only a place or route names it.
+  """
+  demanded: Boolean!
+
+  """[x, y, z] in meters: what it must take."""
+  extent: [Float!]
 }
 
 """
@@ -5242,6 +5271,11 @@ input MappedAgentInput {
   Overwrites one level down: for the dependencies of the implementations bound on this agent. A dependency key repeats across levels, so an overwrite only ever applies at the level it is given.
   """
   dependencies: [ResolvedDependencyInput!] = null
+
+  """
+  Slots of this agent under other names than the implementation's. A name left out means the agent's slot of that name.
+  """
+  slots: [SlotNameInput!] = null
 }
 
 """
@@ -8547,6 +8581,28 @@ input SlotDemandInput {
 
   """A family of slots"""
   family: Boolean! = false
+}
+
+"""
+The agent's own slot an implementation's slot name means, when they differ.
+"""
+type SlotName {
+  """The implementation's name."""
+  name: String!
+
+  """The agent's slot."""
+  slot: String!
+}
+
+"""
+A slot of the bound agent, under the name the implementation uses for it.
+"""
+input SlotNameInput {
+  """The slot as the implementation names it: 'left', or a family's 'rack'."""
+  name: String!
+
+  """The agent's own slot it means: 'tray_a', or a family's 'positions'."""
+  slot: String!
 }
 
 type Snapshot {

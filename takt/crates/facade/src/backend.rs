@@ -94,6 +94,45 @@ pub struct MappedAgentInput {
     pub agent: String,
     #[serde(default)]
     pub dependencies: Vec<ResolvedDependencyInput>,
+    /// Its slots under other names than the implementation's (`SlotNameInputModel`).
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub slots: Vec<SlotNameInput>,
+}
+
+/// A slot of the bound agent under the name the implementation uses (`left` → `tray_a`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SlotNameInput {
+    pub name: String,
+    pub slot: String,
+}
+
+fn null_as_empty<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Vec<T>, D::Error> {
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// The slot names `overwrite` gives `agent`.
+fn slot_names(
+    overwrite: Option<&ResolvedDependencyInput>,
+    agent: i64,
+) -> crate::place_requires::SlotNames {
+    overwrite
+        .filter(|overwrite| !overwrite.auto_resolve)
+        .and_then(|overwrite| {
+            overwrite
+                .mapped_agents
+                .iter()
+                .find(|mapped| mapped.agent.trim() == agent.to_string())
+        })
+        .map(|mapped| {
+            mapped
+                .slots
+                .iter()
+                .map(|named| (named.name.clone(), named.slot.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The caller's resolution of one dependency (`ResolvedDependencyInputModel`).
@@ -996,7 +1035,7 @@ impl<'a> Resolve<'a> {
             agents.truncate(max.max(0) as usize);
         }
         self.states_met(dependency, &agents).await?;
-        self.slots_met(dependency, &agents).await?;
+        self.slots_met(dependency, &agents, overwrite).await?;
         self.locks_met(dependency, &agents).await?;
         self.entries(dependency, &agents, matched, overwrite).await
     }
@@ -1020,7 +1059,43 @@ impl<'a> Resolve<'a> {
 
     /// Refuse an agent bound to `dependency` without a slot it demands (a protocol's `Slot`),
     /// or with one smaller than demanded. A slot of no extent is not measured, so it passes.
-    async fn slots_met(&self, dependency: &DependencyRow, agents: &[i64]) -> BackendResult<()> {
+    /// A slot named otherwise by the binding is looked for under its own name; such a name has
+    /// to be one of the agent's slots, and no two names may mean the same one.
+    async fn slots_met(
+        &self,
+        dependency: &DependencyRow,
+        agents: &[i64],
+        overwrite: Option<&ResolvedDependencyInput>,
+    ) -> BackendResult<()> {
+        for &agent in agents {
+            let names = slot_names(overwrite, agent);
+            let mut meant: Vec<&String> = names.values().collect();
+            meant.sort();
+            if let Some(twice) = meant.windows(2).find(|pair| pair[0] == pair[1]) {
+                return Err(BackendError::Refused(format!(
+                    "Dependency {}: two slot names mean slot {:?} of agent {agent}",
+                    dependency.key, twice[0]
+                )));
+            }
+            for (name, slot) in &names {
+                let pattern = format!("{}[%", slot.replace('%', "\\%").replace('_', "\\_"));
+                let there: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM facade_slot
+                                     WHERE agent_id = $1 AND (name = $2 OR name LIKE $3))",
+                )
+                .bind(agent)
+                .bind(slot)
+                .bind(&pattern)
+                .fetch_one(&self.ctx.db)
+                .await?;
+                if !there {
+                    return Err(BackendError::Refused(format!(
+                        "Dependency {}: {name:?} is to mean slot {slot:?} of agent {agent}, which it has not",
+                        dependency.key
+                    )));
+                }
+            }
+        }
         for demand in dependency
             .slots
             .as_ref()
@@ -1037,8 +1112,10 @@ impl<'a> Resolve<'a> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             let takes = crate::fit::box3(demand.get("extent"));
-            let pattern = format!("{}[%", name.replace('%', "\\%").replace('_', "\\_"));
             for agent in agents {
+                let name = crate::place_requires::renamed(&slot_names(overwrite, *agent), name);
+                let name = name.as_str();
+                let pattern = format!("{}[%", name.replace('%', "\\%").replace('_', "\\_"));
                 let slots: Vec<(Option<Value>, Option<f64>)> = sqlx::query_as(
                     "SELECT extent, seat_tolerance FROM facade_slot
                       WHERE agent_id = $1 AND (CASE WHEN $3 THEN name LIKE $4 ELSE name = $2 END)",
@@ -1276,7 +1353,12 @@ impl<'a> Resolve<'a> {
                 }
                 actions.insert(slot.clone(), bound);
             }
-            entries.push(json!({"agent": agent.to_string(), "actions": actions}));
+            let mut entry = json!({"agent": agent.to_string(), "actions": actions});
+            let names = slot_names(overwrite, *agent);
+            if !names.is_empty() {
+                entry["slots"] = json!(names);
+            }
+            entries.push(entry);
         }
         Ok(entries)
     }

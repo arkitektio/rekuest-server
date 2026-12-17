@@ -232,6 +232,8 @@ class BoundImplementation(DependencyLevel):
 class BoundAgent(Answer):
     agent: str
     actions: dict[str, BoundImplementation] = {}
+    # The implementation's slot names that mean another slot of this agent.
+    slots: dict[str, str] = {}
 
 
 class ResolveRequest(Request):

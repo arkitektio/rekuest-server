@@ -7,6 +7,15 @@ from pydantic import BaseModel, Field
 from strawberry.experimental import pydantic
 
 
+class SlotNameInputModel(BaseModel):
+    name: str = Field(
+        description="The slot as the implementation names it: 'left', or a family's 'rack'."
+    )
+    slot: str = Field(
+        description="The agent's own slot it means: 'tray_a', or a family's 'positions'."
+    )
+
+
 class MappedAgentInputModel(BaseModel):
     key: str = Field(
         description="The key of the agent to map. This is used to identify the agent in the system."
@@ -18,6 +27,10 @@ class MappedAgentInputModel(BaseModel):
     dependencies: list["ResolvedDependencyInputModel"] | None = Field(
         default=None,
         description="Overwrites one level down: for the dependencies of the implementations bound on this agent. A dependency key repeats across levels, so an overwrite only ever applies at the level it is given.",
+    )
+    slots: list[SlotNameInputModel] | None = Field(
+        default=None,
+        description="Slots of this agent under other names than the implementation's. A name left out means the agent's slot of that name.",
     )
 
 
@@ -38,6 +51,15 @@ MappedAgentInputModel.model_rebuild()
 
 
 @pydantic.input(
+    SlotNameInputModel,
+    description="A slot of the bound agent, under the name the implementation uses for it.",
+)
+class SlotNameInput:
+    name: str
+    slot: str
+
+
+@pydantic.input(
     MappedAgentInputModel,
     description="The input for mapping actions to implementations in a agent.",
 )
@@ -52,6 +74,7 @@ class MappedAgentInput:
         ]
         | None
     ) = None
+    slots: list[SlotNameInput] | None = None
 
 
 @pydantic.input(

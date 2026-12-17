@@ -45,6 +45,41 @@ class DesignSlot:
 
 
 @strawberry.type(
+    description="A slot an implementation names of the agent bound to a dependency (RFC-2)."
+)
+class DependencySlot:
+    name: str = strawberry.field(description="'left', or a family's 'rack'.")
+    family: bool = strawberry.field(
+        description="A family: 'rack' stands for 'rack[0]', 'rack[1]', …"
+    )
+    demanded: bool = strawberry.field(
+        description="Demanded (a protocol's `Slot`): binding refuses an agent without it. Else only a place or route names it."
+    )
+    extent: list[float] | None = strawberry.field(
+        default=None, description="[x, y, z] in meters: what it must take."
+    )
+
+
+@strawberry.type(
+    description="The agent's own slot an implementation's slot name means, when they differ."
+)
+class SlotName:
+    name: str = strawberry.field(description="The implementation's name.")
+    slot: str = strawberry.field(description="The agent's slot.")
+
+
+def _named(place: object, key: str) -> tuple[str, bool] | None:
+    """The slot `place` names of dependency `key`, and whether it is a family."""
+    if not isinstance(place, str):
+        return None
+    owner, _, slot = place.partition(".")
+    if owner != key or not slot:
+        return None
+    base, bracket, _ = slot.partition("[")
+    return base, bool(bracket)
+
+
+@strawberry.type(
     description="A depended-on thing's design: what must hold of it. Its slots are demanded of the bound thing; the rest is shown."
 )
 class ThingDesign:
@@ -110,6 +145,43 @@ class Dependency:
         default=None,
         description="Maximum number of viable agent instances that can be bound to this dependency. This is used in combination with the auto_resolvable field to determine if a dependency can be automatically resolved. If the number of available agent instances that match the filters is greater than this number, the dependency will not be considered auto resolvable.",
     )
+
+    @strawberry_django.field(
+        description="The slots the implementation names of the bound agent: demanded, then named by its places and routes. Binding may map each to another slot of the agent."
+    )
+    async def slots(self) -> list[DependencySlot]:
+        dependency = row_of(self, models.Dependency)
+        found: dict[str, DependencySlot] = {}
+        for demand in dependency.slots or []:
+            name = demand.get("name")
+            if isinstance(name, str) and name not in found:
+                found[name] = DependencySlot(
+                    name=name,
+                    family=bool(demand.get("family")),
+                    demanded=True,
+                    extent=demand.get("extent"),
+                )
+        named_by = (
+            await models.Implementation.objects.filter(pk=dependency.implementation_id)
+            .values("place_requires", "routes")
+            .afirst()
+            or {}
+        )
+        places: list[object] = [
+            f"{r.get('owner')}.{r.get('slot')}"
+            for r in named_by.get("place_requires") or []
+            if isinstance(r, dict)
+        ]
+        for route in named_by.get("routes") or []:
+            if isinstance(route, dict):
+                places += [route.get("source"), route.get("target")]
+        for place in places:
+            named = _named(place, dependency.key)
+            if named and named[0] not in found:
+                found[named[0]] = DependencySlot(
+                    name=named[0], family=named[1], demanded=False
+                )
+        return list(found.values())
 
     @strawberry_django.field(
         description="A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded)."
@@ -295,6 +367,14 @@ class AgentMapping:
     @strawberry_django.field(description="Get the agent's ID from the mapping.")
     def agent_id(self) -> str:
         return self._value.agent
+
+    @strawberry_django.field(
+        description="Its slots the implementation names otherwise: the rest go by their own names."
+    )
+    def slots(self) -> list[SlotName]:
+        return [
+            SlotName(name=name, slot=slot) for name, slot in self._value.slots.items()
+        ]
 
     @strawberry_django.field(description="Get a specific argument by key.")
     def mapped_implementations(self) -> list[ImplementationMapping]:

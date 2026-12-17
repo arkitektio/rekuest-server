@@ -52,14 +52,60 @@ fn id(value: &Value) -> Option<i64> {
 pub struct Bindings {
     pub agents: HashMap<String, i64>,
     pub own: Option<i64>,
+    /// Per dependency key, the agent a binding gave slot names for, and those names.
+    pub slots: HashMap<String, (i64, SlotNames)>,
 }
+
+/// The implementation's slot names that mean another slot of the agent (`left` → `tray_a`).
+pub type SlotNames = HashMap<String, String>;
 
 impl Bindings {
     pub fn of(dependencies: &Value, own: Option<i64>) -> Self {
+        let mut slots = HashMap::new();
+        for (key, entries) in dependencies.as_object().into_iter().flatten() {
+            let Some(entry) = entries.as_array().and_then(|entries| entries.first()) else {
+                continue;
+            };
+            let names: SlotNames = entry
+                .get("slots")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter_map(|(name, slot)| Some((name.clone(), slot.as_str()?.to_owned())))
+                .collect();
+            if let (Some(agent), false) = (entry.get("agent").and_then(id), names.is_empty()) {
+                slots.insert(key.clone(), (agent, names));
+            }
+        }
         Self {
             agents: bound(dependencies),
             own,
+            slots,
         }
+    }
+
+    /// The slot of `agent` that `name` means under dependency `key`. The names were given for
+    /// one agent: one bound in its stead (a person who took over) goes by the names as they are.
+    pub fn slot_of(&self, key: &str, agent: i64, name: &str) -> String {
+        match self.slots.get(key) {
+            Some((given, names)) if *given == agent => renamed(names, name),
+            _ => name.to_owned(),
+        }
+    }
+}
+
+/// `name` as `names` give it: itself, or a member of a renamed family (`rack[3]` with
+/// `rack` → `positions` is `positions[3]`).
+pub fn renamed(names: &SlotNames, name: &str) -> String {
+    if let Some(slot) = names.get(name) {
+        return slot.clone();
+    }
+    match name.split_once('[') {
+        Some((family, member)) => match names.get(family) {
+            Some(slot) => format!("{slot}[{member}"),
+            None => name.to_owned(),
+        },
+        None => name.to_owned(),
     }
 }
 
@@ -95,6 +141,8 @@ pub async fn resolve(
     let Some(agent) = agent else {
         return Ok(Ok(None));
     };
+    let slot = bindings.slot_of(owner, agent, name);
+    let name = slot.as_str();
     let found: Option<i64> =
         sqlx::query_scalar("SELECT id FROM facade_slot WHERE agent_id = $1 AND name = $2")
             .bind(agent)
@@ -252,4 +300,24 @@ pub async fn unconfirmed(db: &PgPool, task: i64) -> Result<Vec<String>, sqlx::Er
     .bind(task)
     .fetch_all(db)
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_slot_goes_by_the_name_its_binding_gives_it_for_that_agent_only() {
+        let bindings = Bindings::of(
+            &json!({"bench": [{"agent": "12", "actions": {},
+                               "slots": {"left": "tray_a", "rack": "positions"}}]}),
+            None,
+        );
+        assert_eq!(bindings.slot_of("bench", 12, "left"), "tray_a");
+        assert_eq!(bindings.slot_of("bench", 12, "rack[3]"), "positions[3]");
+        assert_eq!(bindings.slot_of("bench", 12, "right"), "right");
+        // A person who took the bench over goes by the names as they are.
+        assert_eq!(bindings.slot_of("bench", 13, "left"), "left");
+    }
 }
