@@ -77,10 +77,13 @@ class LockRequest(models.Model):
         help_text="The id of the REQUEST_LOCKS, or what the server took them for",
     )
     answer = models.BooleanField(
-        default=False, help_text="Whether the task's agent waits for an answer"
+        default=False,
+        db_default=False,
+        help_text="Whether the task's agent waits for an answer",
     )
     wants = models.JSONField(
         default=list,
+        db_default=[],
         help_text="[{agent, key, from?, asked?}]: `from` the slot a thing must be in, `asked` once its agent was",
     )
     granted_at = models.DateTimeField(

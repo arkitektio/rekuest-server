@@ -1,0 +1,3 @@
+# A long scenario alone fills most of a test thread's 2 MB when it is not optimised.
+[env]
+RUST_MIN_STACK = "8388608"
