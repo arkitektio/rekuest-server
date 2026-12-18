@@ -19,6 +19,7 @@ from typing import cast
 from authentikate.models import User
 from django.db import transaction
 from django.db.models import Max
+from pydantic import JsonValue
 
 from facade import models
 from facade.catalog_validation import dump_diagnostics, validate_blok_against_module
@@ -343,7 +344,7 @@ def remix_contents(
 
     taken: list[str] = []
     dependencies: dict[str, rimodels.AgentDependencyInputModel] = {}
-    demo_deps: dict[str, object] = {}
+    demo_deps: dict[str, JsonValue] = {}
     catalogs: list[str] = []
     declarations: list[object] = []
     bodies: list[list[object]] = []
@@ -418,11 +419,7 @@ def remix_contents(
         ],
         "children": [*declarations, *drawn],
     }
-    demo = (
-        rimodels.BlokDemoInputModel(deps=cast("object", demo_deps))
-        if demo_deps
-        else None
-    )
+    demo = rimodels.BlokDemoInputModel(deps=demo_deps) if demo_deps else None
     remix = BlokContent(
         components=[json_object(cast("dict[str, object]", root))],
         context=context,

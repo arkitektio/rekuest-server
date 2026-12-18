@@ -56,6 +56,10 @@ class Slot(models.Model):
     design's, or is given them by hand.
     """
 
+    # Declared for the type checker: Django adds a foreign key's id column without
+    # saying so in a way it can read.
+    agent_id: int
+
     agent = models.ForeignKey(
         "Agent",
         on_delete=models.CASCADE,
@@ -159,6 +163,12 @@ class Occupancy(models.Model):
 
 class Placement(models.Model):
     """Where someone left an agent in a space: its pose, the same for every viewer."""
+
+    # Declared for the type checker: Django adds a foreign key's id column without
+    # saying so in a way it can read.
+    space_id: int
+    slot_id: int | None
+    agent_id: int
 
     space = models.ForeignKey(
         Space, on_delete=models.CASCADE, related_name="placements"

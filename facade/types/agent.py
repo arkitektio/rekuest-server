@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import strawberry
 import strawberry_django
@@ -13,6 +13,7 @@ from kante.types import Info
 from facade import enums, filters, liveness, locks, models
 from facade.caller_context import CallerContext
 from facade.extent import extent_of, is_placeable
+from facade.json_types import json_object
 from facade.types.base import build_prescoped_queryset, row_of
 from rekuest.contract import ADMIN
 from rekuest_core.enums import ComponentContext
@@ -69,10 +70,15 @@ class AgentRange:
     )
 
 
-def range_of(kept: dict[str, Any] | None) -> AgentRange | None:
+def range_of(kept: object) -> AgentRange | None:
+    """The range a JSON column keeps (``{"extent": [...], "affine_matrix": [[...]] | None}``)."""
     if kept is None:
         return None
-    return AgentRange(extent=kept["extent"], affine_matrix=kept.get("affine_matrix"))
+    stored = json_object(kept)
+    return AgentRange(
+        extent=cast("list[float]", stored["extent"]),
+        affine_matrix=cast("list[list[float]] | None", stored.get("affine_matrix")),
+    )
 
 
 if TYPE_CHECKING:

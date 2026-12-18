@@ -122,6 +122,7 @@ class TestRemixBlok:
         )
 
         assert not result.errors, result.errors
+        assert result.data is not None
         remix = result.data["remixBlok"]
         assert remix["name"] == "Stage + Camera"
         assert remix["blok"]["provided"] is False
@@ -155,6 +156,7 @@ class TestRemixBlok:
             variable_values={"id": str(stage["slot"].id)},
         )
         assert not listed.errors, listed.errors
+        assert listed.data is not None
         assert [row["name"] for row in listed.data["materializedBlok"]["remixes"]] == [
             "Stage + Camera"
         ]
@@ -182,6 +184,7 @@ class TestRemixBlok:
         )
 
         assert not result.errors, result.errors
+        assert result.data is not None
         remix = result.data["remixBlok"]
         assert remix["name"] == "Both stages"
         assert {m["key"]: m["agent"]["id"] for m in remix["agentMappings"]} == {
@@ -229,6 +232,7 @@ class TestRemixBlok:
             variable_values={"input": {"materializedBloks": [str(env["slot"].id)]}},
         )
         assert not first.errors, first.errors
+        assert first.data is not None
 
         again = await schema.execute(
             REMIX,
@@ -252,6 +256,7 @@ class TestRemixBlok:
             variable_values={"input": {"materializedBloks": [str(env["slot"].id)]}},
         )
         assert not made.errors, made.errors
+        assert made.data is not None
         remix_id = made.data["remixBlok"]["blok"]["id"]
 
         # takt deletes an agent's materializations in SQL: the remix row cascades.
@@ -295,6 +300,7 @@ class TestRemixBlok:
         )
 
         assert not listed.errors, listed.errors
+        assert listed.data is not None
         assert [row["id"] for row in listed.data["materializedBloks"]] == [
             str(env["slot"].id)
         ]

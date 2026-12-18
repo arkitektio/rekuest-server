@@ -28,6 +28,10 @@ class Dependency(models.Model):
 
     """
 
+    # Declared for the type checker: Django adds a foreign key's id column without
+    # saying so in a way it can read.
+    implementation_id: int
+
     implementation = models.ForeignKey(
         "Implementation",
         on_delete=models.CASCADE,

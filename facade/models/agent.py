@@ -14,6 +14,10 @@ if TYPE_CHECKING:
 
 
 class Lock(models.Model):
+    # Declared for the type checker: Django adds a foreign key's id column without
+    # saying so in a way it can read.
+    request_id: int | None
+
     agent = models.ForeignKey(
         "Agent",
         on_delete=models.CASCADE,
