@@ -5,6 +5,7 @@
 //!
 //! | sweep                             | acts on              | setting               |
 //! |-----------------------------------|----------------------|-----------------------|
+//! | `forgive_outage`                  | `SweepBeat.at`: takt itself was away | —     |
 //! | `reconcile_stale_agents`          | `Agent.last_seen`    | `agent_stale_after`   |
 //! | `reconcile_disconnected_agents`   | `Agent.last_seen`    | `grace`               |
 //! | `live_implementations::drain`     | `facade_actionlivenessdirty` (marks a notice missed) | — |
@@ -20,6 +21,7 @@
 //! | `escalate_due_controls`           | `Task.interrupt_at`  | `control_deadline`    |
 //! | `session::deadman::sweep`         | `CallerSession.last_seen` | (the task's `deadman_seconds`) |
 //! | `number_unnumbered_events`        | `TaskEvent.task_seq IS NULL` | —                  |
+//! | `finish_ends`                     | an end whose second half is missing | —      |
 //! | `expire_disconnected_tasks`       | `Task.dispatched_at` | `disconnected_expiry` |
 //! | `retention::sweep` (every 60th tick) | `Task.finished_at`, `Signal.processed_at` | `task_retention`, `ephemeral_task_retention`, `signal_retention` |
 //!
@@ -47,7 +49,7 @@ const PLAN_LIMIT: i64 = 100;
 
 /// The ordered sweeps (`_sweeps`). Agents before tasks: healing a stuck-connected agent is what
 /// makes its work visible to the task sweeps of the same tick.
-pub const SWEEPS: [&str; 16] = [
+pub const SWEEPS: [&str; 17] = [
     "stale agents",
     "disconnected agents",
     // After the agent sweeps, whose revokes it counts; normally a notice drained it already.
@@ -67,6 +69,7 @@ pub const SWEEPS: [&str; 16] = [
     // After the controls: a dead man cancel is a control, escalated by the next tick's sweep.
     "dead man",
     "expired tasks",
+    "unfinished ends",
     // An older takt still writing during a rolling deploy leaves events without a number; a
     // session's replay reads by number, and its check finds them once they have one.
     "unnumbered events",
@@ -81,6 +84,7 @@ pub async fn run_sweep(ctx: &Context, name: &str) -> Result<usize, sqlx::Error> 
     match name {
         "stale agents" => reconcile::reconcile_stale_agents(ctx).await,
         "disconnected agents" => reconcile::reconcile_disconnected_agents(ctx).await,
+        "unfinished ends" => reconcile::finish_ends(ctx, SWEEP_LIMIT).await,
         "live implementations" => live_implementations::drain(ctx).await,
         "schedules" => schedules::refill_schedules(ctx, PLAN_LIMIT).await,
         "triggers" => triggers::fire_triggers(ctx, PLAN_LIMIT).await,
@@ -114,6 +118,18 @@ pub async fn run_sweeps(ctx: &Context) -> bool {
             tracing::error!(
                 "Clock is {skew:.1}s off the database (limit {limit:.1}s) — skipping the sweeps. Check NTP on this host."
             );
+            return false;
+        }
+    }
+    // Not one of the sweeps, which go on when another fails: unforgiven, they would give up the
+    // work of every agent that waited for takt to come back.
+    match reconcile::forgive_outage(ctx).await {
+        Ok(0) => {}
+        Ok(forgiven) => {
+            tracing::warn!("Reaper: takt was away; {forgiven} agents get their time again")
+        }
+        Err(e) => {
+            tracing::error!("Reaper: not sweeping, whether takt was away is unknown: {e}");
             return false;
         }
     }

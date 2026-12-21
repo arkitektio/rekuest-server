@@ -71,8 +71,12 @@ pub fn router(state: Shared) -> Router {
 
 /// The agent websocket (`re_dynamicpath(r"agi", AgentConsumer.as_asgi())`).
 async fn agent_socket(State(state): State<Shared>, upgrade: WebSocketUpgrade) -> Response {
+    use facade::consumers::agent_protocol::{serve, MAX_FRAME_BYTES};
     let facade = state.facade.clone();
-    upgrade.on_upgrade(move |socket| facade::consumers::agent_protocol::serve(facade, socket))
+    upgrade
+        .max_message_size(MAX_FRAME_BYTES)
+        .max_frame_size(MAX_FRAME_BYTES)
+        .on_upgrade(move |socket| serve(facade, socket))
 }
 
 /// A caller session: one app window's socket (`facade::session`).

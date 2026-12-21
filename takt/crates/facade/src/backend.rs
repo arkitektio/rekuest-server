@@ -2037,52 +2037,57 @@ fn is_unique_violation(e: &sqlx::Error) -> bool {
     matches!(e, sqlx::Error::Database(db) if db.is_unique_violation())
 }
 
-/// Hand a committed task's `ASSIGN` to its agent (`_dispatch`). Never fails, and never tries
-/// again: an assign is queued for its agent once.
-///
-/// * A socket agent's assign that could not be queued (redis failed) ends the task LOST, there
-///   and then: whoever assigned it hears so and decides what to do.
-/// * A hook that refused the POST leaves `dispatched_at = NULL` ("never left"), which its
-///   pickup watchdog still acts on: over HTTP the response is the only acknowledgement there is.
-pub(crate) async fn dispatch(ctx: &Context, task: i64, agent: i64, assign: Assign) -> bool {
-    let delivered =
-        match transport::deliver_to_agent(ctx, agent, ToAgent::Assign(Box::new(assign)), false)
-            .await
-        {
-            Ok(delivered) => delivered,
-            Err(e) => {
-                tracing::error!(
-                    task,
-                    agent,
-                    "task {task} could not be handed to agent {agent}: {e}"
-                );
-                if let Err(e) = crate::persist::transitions::finalize_lost(
-                    ctx,
-                    task,
-                    "It could not be handed to its agent.",
-                    false,
-                    None,
-                    false,
-                )
-                .await
-                {
-                    tracing::error!(task, "ending an undeliverable task failed: {e}");
-                }
-                return false;
-            }
-        };
-    if !delivered {
-        if let Err(e) = sqlx::query(
-            "UPDATE facade_task SET dispatched_at = NULL WHERE id = $1 AND is_done = false",
-        )
-        .bind(task)
-        .execute(&ctx.db)
-        .await
-        {
-            tracing::error!(task, "recording an undelivered dispatch failed: {e}");
-        }
+/// The transaction that handed an `ASSIGN` over ([`transport::hand_over`]) is committed: wake
+/// the agent's connection, or send it to an agent that has none.
+pub(crate) async fn handed_over(
+    ctx: &Context,
+    task: i64,
+    agent: i64,
+    handover: transport::Handover,
+) {
+    match handover {
+        transport::Handover::Kept => crate::consumers::agent_queue::wake(ctx, agent).await,
+        transport::Handover::ToSend(assign) => dispatch(ctx, task, agent, *assign).await,
     }
-    delivered
+}
+
+/// Hand a committed task's `ASSIGN` to its agent (`_dispatch`). Never fails, and never tries
+/// again: one that could not be handed over ends its task LOST, there and then, and whoever
+/// assigned it decides what to do. A hook is sent its own without anyone waiting for it, and one
+/// that refuses it is asked again by the pickup watchdog ([`transport::assign_to_hook`]).
+pub(crate) async fn dispatch(ctx: &Context, task: i64, agent: i64, assign: Assign) {
+    let handed: Result<(), transport::DeliveryError> = async {
+        let kind: String = sqlx::query_scalar("SELECT kind FROM facade_agent WHERE id = $1")
+            .bind(agent)
+            .fetch_one(&ctx.db)
+            .await?;
+        if kind == transport::WEBHOOK {
+            transport::assign_to_hook(ctx, task, agent, assign).await?;
+        } else {
+            let assign = ToAgent::Assign(Box::new(assign));
+            transport::deliver_to_agent(ctx, agent, assign, false).await?;
+        }
+        Ok(())
+    }
+    .await;
+    let Err(e) = handed else { return };
+    tracing::error!(
+        task,
+        agent,
+        "task {task} could not be handed to agent {agent}: {e}"
+    );
+    if let Err(e) = crate::persist::transitions::finalize_lost(
+        ctx,
+        task,
+        "It could not be handed to its agent.",
+        false,
+        None,
+        false,
+    )
+    .await
+    {
+        tracing::error!(task, "ending an undeliverable task failed: {e}");
+    }
 }
 
 /// The space a root assign names (`space`), in the caller's organization; refused as missing
@@ -2567,26 +2572,10 @@ async fn assign_traced(
         }
         _ => vec![],
     };
-    tx.commit().await?;
-    signals::task_saved(ctx, task, true).await;
-    for event in held_events {
-        signals::task_event_created(ctx, event).await;
-    }
-
-    if delayed || held {
-        return Ok(Assigned {
-            task,
-            reference,
-            created: true,
-        });
-    }
-
-    let held_locks = crate::locks::under(&ctx.db, parent, implementation.agent_id).await?;
-    dispatch(
-        ctx,
-        task,
-        implementation.agent_id,
-        Assign {
+    let handover = if delayed || held {
+        None
+    } else {
+        let assign = Assign {
             id: None,
             interface: implementation.interface.clone(),
             task: task.to_string(),
@@ -2611,10 +2600,27 @@ async fn assign_traced(
             traceparent,
             resume: None,
             state_requires,
-            held_locks,
-        },
-    )
-    .await;
+            held_locks: crate::locks::under(&mut *tx, parent, implementation.agent_id).await?,
+        };
+        Some(transport::hand_over(&mut tx, implementation.agent_id, assign).await?)
+    };
+    tx.commit().await?;
+    signals::task_saved(ctx, task, true).await;
+    for event in held_events {
+        signals::task_event_created(ctx, event).await;
+    }
+
+    if delayed || held {
+        return Ok(Assigned {
+            task,
+            reference,
+            created: true,
+        });
+    }
+
+    if let Some(handover) = handover {
+        handed_over(ctx, task, implementation.agent_id, handover).await;
+    }
 
     for hook in hooks.iter().filter(|hook| hook.kind == "INIT") {
         // A stateful hook is the parent's own agent's to run: the state it reads or changes is
@@ -2839,25 +2845,10 @@ async fn assign_higher_order(
         }
         _ => vec![],
     };
-    tx.commit().await?;
-    signals::task_saved(ctx, higher_task, true).await;
-    signals::task_saved(ctx, lower_task, true).await;
-    for event in held_events {
-        signals::task_event_created(ctx, event).await;
-    }
-    if held {
-        return Ok(Assigned {
-            task: higher_task,
-            reference,
-            created: true,
-        });
-    }
-
-    dispatch(
-        ctx,
-        lower_task,
-        lower.agent_id,
-        Assign {
+    let handover = if held {
+        None
+    } else {
+        let assign = Assign {
             id: None,
             interface: lower.interface.clone(),
             task: lower_task.to_string(),
@@ -2884,10 +2875,27 @@ async fn assign_higher_order(
             resume: None,
             // Refused on a higher-order assign (see `assign_with_status`).
             state_requires: vec![],
-            held_locks: crate::locks::under(&ctx.db, parent, lower.agent_id).await?,
-        },
-    )
-    .await;
+            held_locks: crate::locks::under(&mut *tx, parent, lower.agent_id).await?,
+        };
+        Some(transport::hand_over(&mut tx, lower.agent_id, assign).await?)
+    };
+    tx.commit().await?;
+    signals::task_saved(ctx, higher_task, true).await;
+    signals::task_saved(ctx, lower_task, true).await;
+    for event in held_events {
+        signals::task_event_created(ctx, event).await;
+    }
+    if held {
+        return Ok(Assigned {
+            task: higher_task,
+            reference,
+            created: true,
+        });
+    }
+
+    if let Some(handover) = handover {
+        handed_over(ctx, lower_task, lower.agent_id, handover).await;
+    }
 
     Ok(Assigned {
         task: higher_task,

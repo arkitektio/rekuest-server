@@ -33,7 +33,7 @@ sequenceDiagram
         BE->>BE: assign_higher_order (see higher-order.md)
     end
     BE->>DB: create Task (caller, agent, args, deps,<br/>latest_event_kind = QUEUED)
-    BE->>Q: transport::deliver_to_agent(agent, Assign{...})
+    BE->>Q: transport::hand_over(agent, Assign{...}), in the same transaction
     Q->>AG: deliver Assign
     AG-->>PB: Progress / Yield / Completed / Failed
     PB->>DB: create TaskEvent + update latest_event_kind / is_done
@@ -309,6 +309,11 @@ stuck-connected agent is what makes its work visible to the task sweeps of the s
 | unreachable assigns | `reconcile::reconcile_unreachable_assigns` | ends `LOST` a socket agent's task whose assign is neither acknowledged nor among its commands |
 | due controls | `reconcile::escalate_due_controls` | escalates an unconfirmed cancel to an interrupt, finalizes an unconfirmed interrupt |
 | expired tasks | `reconcile::expire_disconnected_tasks` | ends `LOST` the undelivered work of an agent that never came back |
+| unfinished ends | `reconcile::finish_ends` | tells a wrapper its child ended, and cancels the held children of an ended task, where the backend that wrote the end died before it did |
+
+When the reaper finds that nobody swept for a while (takt or its database was away), it first
+counts every connected agent, and every agent with work under way, as seen just now
+(`reconcile::forgive_outage`): they get the whole window to come back.
 
 Schedules and triggers run before the due tasks, so a run a schedule is given or a signal fires
 this tick is dispatched by the same tick when it is already due.

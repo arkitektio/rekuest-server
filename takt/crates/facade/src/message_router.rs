@@ -30,6 +30,10 @@
 //! handled, or a frame refused on every delivery would hold the watermark back forever. Anything
 //! else rolls back and fails, so the resend projects it again.
 //!
+//! A frame the database will never take (`PersistError::Unstorable`) would come back forever:
+//! its position is counted, and the task it is about ends `CRITICAL`, saying why
+//! ([`end_unstorable`]). The connection, and every other task on it, goes on.
+//!
 //! The agent's requests (`ASSIGN_REQUEST`, `STATE_REVISION_REQUEST`, `PROBE_REQUEST` and the
 //! `CANCEL`/`INTERRUPT`/`PAUSE`/`RESUME` requests) are answered, never fatal: a refusal of any
 //! kind is the reply's `error`. Frames whose task is a probe (`p-…`) go to the redis-held probe
@@ -48,7 +52,10 @@ use crate::guards;
 use crate::locks;
 use crate::messages::{is_probe_task, AgentFrame, FromAgent, ToAgent};
 use crate::persist::positions::{self, is_numbered, Position};
-use crate::persist::{caller_ops, reports, run_after, state, After, InTxError, PersistError};
+use crate::persist::{
+    caller_ops, is_constraint, is_unstorable, reports, run_after, state, transitions, After,
+    InTxError, PersistError,
+};
 use crate::probes;
 use crate::registration;
 
@@ -63,6 +70,8 @@ static HELD_OPEN: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(8));
 pub enum RouteError {
     #[error("refused: {0}")]
     Refused(String),
+    #[error("cannot be stored: {0}")]
+    Unstorable(String),
     #[error("routing failed: {0}")]
     Database(#[from] sqlx::Error),
     #[error("routing failed: {0}")]
@@ -72,7 +81,7 @@ pub enum RouteError {
 fn log_refusal(what: &str, e: &PersistError) {
     match e {
         PersistError::Refused(reason) => tracing::info!("{what} refused: {reason}"),
-        PersistError::Database(e) => tracing::error!("{what} failed: {e}"),
+        e => tracing::error!("{what} failed: {e}"),
     }
 }
 
@@ -126,10 +135,10 @@ async fn route_with(
     socket: bool,
 ) -> Result<Option<ToAgent>, RouteError> {
     let (Some(pos), Some(journal_session)) = (frame.pos, frame.journal_session.as_deref()) else {
-        return project(ctx, agent, frame, session_id).await;
+        return project_or_end(ctx, agent, frame, session_id).await;
     };
     if !is_numbered(frame) {
-        return project(ctx, agent, frame, session_id).await;
+        return project_or_end(ctx, agent, frame, session_id).await;
     }
     if is_light(frame) {
         // Over HTTP there is no one to ask again: a gap is passed over there.
@@ -170,7 +179,7 @@ async fn route_with(
         }
     }
     // Dropping `tx` on any error below rolls the watermark back: the resend projects it again.
-    let reply = match project(ctx, agent, frame, session_id).await? {
+    let reply = match project_or_end(ctx, agent, frame, session_id).await? {
         // Nobody reads the answer to a control request over the socket: the request is kept
         // until acknowledged, and what became of the task arrives as its events.
         Some(ToAgent::ControlResponse {
@@ -191,6 +200,53 @@ async fn route_with(
     };
     tx.commit().await?;
     Ok(reply)
+}
+
+/// [`project`], where a frame that cannot be stored ends its task instead of failing.
+async fn project_or_end(
+    ctx: &Context,
+    agent: i64,
+    frame: &AgentFrame,
+    session_id: Option<&str>,
+) -> Result<Option<ToAgent>, RouteError> {
+    let why = match project(ctx, agent, frame, session_id).await {
+        Err(RouteError::Unstorable(why)) => why,
+        Err(RouteError::Database(e)) if is_unstorable(&e) => e.to_string(),
+        done => return done,
+    };
+    end_unstorable(ctx, agent, frame, &why).await?;
+    Ok(None)
+}
+
+/// What `frame` says about its task can never be recorded, so the task cannot end as if it
+/// had been: it ends `CRITICAL`, and the agent is told to stop it. Before the position is
+/// counted: a crash in between has the frame sent again, not the outcome lost.
+async fn end_unstorable(
+    ctx: &Context,
+    agent: i64,
+    frame: &AgentFrame,
+    why: &str,
+) -> Result<(), RouteError> {
+    let kind = frame_kind(frame);
+    tracing::error!(agent, pos = frame.pos, "{kind} cannot be stored: {why}");
+    let Some(named) = named_task(&frame.message).filter(|task| !is_probe_task(task)) else {
+        return Ok(()); // no task's: a state's, or a request nobody can be answered
+    };
+    let row = match reports::agent_task(ctx, agent, named).await {
+        Ok(Some(row)) if !row.is_done => row,
+        Err(PersistError::Database(e)) => return Err(RouteError::Database(e)),
+        _ => return Ok(()),
+    };
+    let error = format!("The agent's {kind} could not be stored: {why}");
+    if transitions::finalize_terminal(ctx, row.id, "CRITICAL", &error, None, Default::default())
+        .await?
+    {
+        let stop = ToAgent::Interrupt {
+            task: row.id.to_string(),
+        };
+        crate::transport::broadcast(ctx, agent, stop, false).await;
+    }
+    Ok(())
 }
 
 /// Move the watermark onto `pos` in `conn`'s transaction. With `pass_gaps` (the HTTP intake,
@@ -224,9 +280,10 @@ async fn take_position(
 /// what it records are committed together, and a run costs one commit. What became of each, in
 /// order. `pass_gaps` as in [`take_position`].
 ///
-/// A frame the database itself refuses (a constraint) takes the whole transaction with it. The
-/// run is then projected again frame by frame, and the one frame that is refused is passed
-/// over alone: logged, counted as handled, as a refusal always was.
+/// A frame the database itself refuses takes the whole transaction with it. The run is then
+/// projected again frame by frame, and the one frame that is refused is passed over alone:
+/// logged and counted as handled, and if it can never be stored, its task ends
+/// ([`end_unstorable`]).
 pub async fn route_light(
     ctx: &Context,
     agent: i64,
@@ -234,27 +291,25 @@ pub async fn route_light(
     pass_gaps: bool,
 ) -> Result<Vec<Routed>, RouteError> {
     match light_in_one(ctx, agent, frames, pass_gaps).await {
-        Err(e) if is_refusal_by_the_database(&e) => {}
+        Err(e) if is_constraint(&e) || is_unstorable(&e) => {}
         done => return Ok(done?),
     }
     let mut routed = Vec::with_capacity(frames.len());
     for frame in frames {
         match light_in_one(ctx, agent, &[frame], pass_gaps).await {
             Ok(one) => routed.extend(one),
-            Err(e) if is_refusal_by_the_database(&e) => {
+            Err(e) if is_constraint(&e) => {
                 tracing::info!("numbered {} refused: {e}", frame_kind(frame));
+                routed.extend(pass_over(ctx, agent, frame, pass_gaps).await?);
+            }
+            Err(e) if is_unstorable(&e) => {
+                end_unstorable(ctx, agent, frame, &e.to_string()).await?;
                 routed.extend(pass_over(ctx, agent, frame, pass_gaps).await?);
             }
             Err(e) => return Err(e.into()),
         }
     }
     Ok(routed)
-}
-
-/// What `PersistError` calls a refusal when it comes from the database: a constraint said no.
-fn is_refusal_by_the_database(e: &sqlx::Error) -> bool {
-    matches!(e, sqlx::Error::Database(db)
-        if db.is_unique_violation() || db.is_foreign_key_violation() || db.is_check_violation())
 }
 
 async fn light_in_one(
@@ -551,6 +606,7 @@ async fn project(
             Ok(None)
         }
         Err(PersistError::Refused(reason)) => Err(RouteError::Refused(format!("{kind}: {reason}"))),
+        Err(PersistError::Unstorable(why)) => Err(RouteError::Unstorable(why)),
         Err(PersistError::Database(e)) => Err(RouteError::Database(e)),
     }
 }

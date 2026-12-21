@@ -15,6 +15,7 @@
 //! before it: liveness means "the agent answers", not "our backlog is short".
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -30,7 +31,7 @@ use crate::consumers::connections::Control;
 use crate::context::Context;
 use crate::message_router;
 use crate::messages::{
-    AgentFrame, Diagnostic, FromAgent, ToAgent, ToAgentFrame, FEATURE_LOCKS, FEATURE_POSE,
+    AgentFrame, Diagnostic, FromAgent, Limits, ToAgent, ToAgentFrame, FEATURE_LOCKS, FEATURE_POSE,
     FEATURE_PROTOCOL_2,
 };
 use crate::persist::positions;
@@ -38,6 +39,21 @@ use crate::persist::{caller_ops, leases, reconcile};
 use crate::probes;
 use crate::registration;
 use rekuest_core::inputs::ImplementAgentInputModel;
+
+/// The largest frame an agent may send (`INIT.limits`); the socket refuses a larger one.
+pub const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
+/// How many numbered frames an agent may send ahead of their acknowledgement (`INIT.limits`).
+pub const SEND_WINDOW: u32 = 256;
+/// How many frames may wait on either side of one connection. An agent within its window never
+/// gets near it; one that is not is closed, and comes back.
+const QUEUE_MAX: usize = 10_000;
+/// How long a new connection has to send its `REGISTER`.
+const REGISTER_WITHIN: Duration = Duration::from_secs(30);
+/// How long the socket may take one frame. A peer that no longer reads would block the writer
+/// for as long as its connection stands.
+const WRITE_WITHIN: Duration = Duration::from_secs(30);
+/// How long a closed connection is read on, for the close to reach the other side.
+const CLOSE_WITHIN: Duration = Duration::from_secs(2);
 
 /// What the writer task sends: a frame, or the close that ends the connection.
 enum Outbound {
@@ -51,9 +67,30 @@ enum Outbound {
 #[derive(Clone)]
 pub struct Sender {
     out: mpsc::UnboundedSender<Outbound>,
+    /// How many frames wait for the writer.
+    waiting: Arc<AtomicUsize>,
 }
 
 impl Sender {
+    /// Hand the writer a frame. Past [`QUEUE_MAX`] the connection is closed, once: what is
+    /// dropped here is kept elsewhere, or is worth nothing later.
+    fn queue(&self, outbound: Outbound) -> bool {
+        match self.waiting.fetch_add(1, Ordering::Relaxed) {
+            waiting if waiting < QUEUE_MAX => self.out.send(outbound).is_ok(),
+            QUEUE_MAX => {
+                tracing::error!("the agent does not take its frames: closing");
+                self.close(codes::TRANSPORT_FAILED);
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Resolves once nothing can be sent any more: closed, or the socket failed.
+    async fn closed(&self) {
+        self.out.closed().await
+    }
+
     pub fn send(&self, message: ToAgent) {
         let frame = ToAgentFrame {
             id: Some(uuid::Uuid::new_v4().to_string()),
@@ -62,7 +99,7 @@ impl Sender {
         };
         match serde_json::to_string(&frame) {
             Ok(text) => {
-                let _ = self.out.send(Outbound::Text(text));
+                self.queue(Outbound::Text(text));
             }
             Err(e) => tracing::error!("could not serialize a frame: {e}"),
         }
@@ -76,7 +113,7 @@ impl Sender {
     /// forgets the frame in redis) waits for the write.
     pub async fn send_text(&self, text: String) -> bool {
         let (written, confirmed) = oneshot::channel();
-        if self.out.send(Outbound::Confirmed(text, written)).is_err() {
+        if !self.queue(Outbound::Confirmed(text, written)) {
             return false;
         }
         confirmed.await.unwrap_or(false)
@@ -152,30 +189,43 @@ async fn join_caller_group(ctx: &Context, caller: i64) -> Result<Mirror, kante::
 pub async fn serve(ctx: Context, socket: WebSocket) {
     let (mut sink, mut stream) = socket.split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Outbound>();
-    let sender = Sender { out: out_tx };
+    let sender = Sender {
+        out: out_tx,
+        waiting: Arc::default(),
+    };
 
-    let writer = tokio::spawn(async move {
+    let waiting = sender.waiting.clone();
+    let mut writer = tokio::spawn(async move {
+        let mut write = async |message| {
+            matches!(
+                tokio::time::timeout(WRITE_WITHIN, sink.send(message)).await,
+                Ok(Ok(()))
+            )
+        };
         while let Some(outbound) = out_rx.recv().await {
+            // Never back under the limit once it was reached: that connection is closing.
+            let _ = waiting.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |waiting| {
+                (1..=QUEUE_MAX).contains(&waiting).then(|| waiting - 1)
+            });
             match outbound {
                 Outbound::Text(text) => {
-                    if sink.send(Message::Text(text.into())).await.is_err() {
+                    if !write(Message::Text(text.into())).await {
                         break;
                     }
                 }
                 Outbound::Confirmed(text, written) => {
-                    let sent = sink.send(Message::Text(text.into())).await.is_ok();
+                    let sent = write(Message::Text(text.into())).await;
                     let _ = written.send(sent);
                     if !sent {
                         break;
                     }
                 }
                 Outbound::Close(code) => {
-                    let _ = sink
-                        .send(Message::Close(Some(CloseFrame {
-                            code,
-                            reason: "".into(),
-                        })))
-                        .await;
+                    write(Message::Close(Some(CloseFrame {
+                        code,
+                        reason: "".into(),
+                    })))
+                    .await;
                     break;
                 }
             }
@@ -183,21 +233,24 @@ pub async fn serve(ctx: Context, socket: WebSocket) {
     });
 
     let connection_id = uuid::Uuid::new_v4().to_string();
-    let registered = match first_frame(&ctx, &mut stream, &sender, &connection_id).await {
-        Ok(registered) => registered,
+    match first_frame(&ctx, &mut stream, &sender, &connection_id).await {
+        Ok(registered) => run_session(&ctx, registered, &connection_id, &mut stream, &sender).await,
         Err(refused) => {
             if let Some(error) = refused.error {
                 sender.send(ToAgent::ProtocolError { error });
             }
             sender.close(refused.code);
-            let _ = writer.await;
-            return;
         }
-    };
-
-    run_session(&ctx, registered, &connection_id, &mut stream, &sender).await;
+    }
     drop(sender);
-    let _ = writer.await;
+    // Read on until the other side closes too: a socket dropped with something unread is
+    // reset, and the close code lost with it.
+    let _ = tokio::time::timeout(CLOSE_WITHIN, async {
+        let _ = (&mut writer).await;
+        while let Some(Ok(_)) = stream.next().await {}
+    })
+    .await;
+    writer.abort();
 }
 
 /// The first frame: parse it, and register if it is a `REGISTER`.
@@ -207,20 +260,16 @@ async fn first_frame(
     sender: &Sender,
     connection_id: &str,
 ) -> Result<Registered, Refused> {
+    let by = tokio::time::Instant::now() + REGISTER_WITHIN;
     let frame = loop {
-        match stream.next().await {
+        let Ok(next) = tokio::time::timeout_at(by, stream.next()).await else {
+            return Err(Refused::close(codes::HEARTBEAT_NOT_RESPONDED));
+        };
+        match next {
             Some(Ok(Message::Text(text))) => break text.to_string(),
-            Some(Ok(Message::Binary(_))) => {
-                return Err(Refused::close(
-                    codes::FROM_AGENT_MESSAGE_IS_NOT_VALID_JSON_CODE,
-                ))
-            }
+            Some(Ok(Message::Binary(_))) => return Err(Refused::close(codes::INVALID_JSON)),
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
-            _ => {
-                return Err(Refused::close(
-                    codes::FROM_AGENT_MESSAGE_DOES_NOT_MATCH_SCHEMA_CODE,
-                ))
-            }
+            _ => return Err(Refused::close(codes::SCHEMA_MISMATCH)),
         }
     };
     let frame = parse(&frame)?;
@@ -236,9 +285,7 @@ async fn first_frame(
         declaration,
     } = frame.message
     else {
-        return Err(Refused::close(
-            codes::FROM_AGENT_MESSAGE_DOES_NOT_MATCH_SCHEMA_CODE,
-        ));
+        return Err(Refused::close(codes::SCHEMA_MISMATCH));
     };
     register(
         ctx,
@@ -272,14 +319,10 @@ struct Handshake {
 
 /// Parse a frame, refusing what is not JSON (3002) or not a frame (3003, with the reason).
 fn parse(text: &str) -> Result<AgentFrame, Refused> {
-    let value: Value = serde_json::from_str(text)
-        .map_err(|_| Refused::close(codes::FROM_AGENT_MESSAGE_IS_NOT_VALID_JSON_CODE))?;
-    serde_json::from_value::<AgentFrame>(value).map_err(|e| {
-        Refused::explained(
-            codes::FROM_AGENT_MESSAGE_DOES_NOT_MATCH_SCHEMA_CODE,
-            e.to_string(),
-        )
-    })
+    let value: Value =
+        serde_json::from_str(text).map_err(|_| Refused::close(codes::INVALID_JSON))?;
+    serde_json::from_value::<AgentFrame>(value)
+        .map_err(|e| Refused::explained(codes::SCHEMA_MISMATCH, e.to_string()))
 }
 
 /// Authenticate, gate and claim, in the Python order (`on_register`): token → blocked →
@@ -298,13 +341,13 @@ async fn register(
 ) -> Result<Registered, Refused> {
     let refuse = |e: &dyn std::fmt::Display| {
         tracing::warn!("registration refused: {e}");
-        Refused::close(codes::FROM_AGENT_MESSAGE_DOES_NOT_MATCH_SCHEMA_CODE)
+        Refused::close(codes::SCHEMA_MISMATCH)
     };
     // The server's own trouble (its database, its redis, the issuer's keys out of reach) is not
     // a refusal: the agent is told to come back, never that it was turned away.
     let fail = |e: &dyn std::fmt::Display| {
         tracing::error!("registration failed on the server's side: {e}");
-        Refused::close(codes::AGENT_TRANSPORT_FAILED_CODE)
+        Refused::close(codes::TRANSPORT_FAILED)
     };
     let denied = |e: &authentikate::AuthentikateError| match e.is_permission_denied() {
         true => refuse(e),
@@ -320,7 +363,7 @@ async fn register(
         .is_none_or(|version| version.trim().is_empty())
     {
         return Err(Refused::explained(
-            codes::AGENT_REGISTRATION_REJECTED_CODE,
+            codes::REGISTRATION_REJECTED,
             "Registration refused: this agent names no spec_version, so it is older than this \
              server accepts. Update the arkitekt it runs."
                 .to_owned(),
@@ -329,7 +372,7 @@ async fn register(
     // Nor one on another protocol: what it could lose, this server no longer makes up for.
     if !features.iter().any(|feature| feature == FEATURE_PROTOCOL_2) {
         return Err(Refused::explained(
-            codes::AGENT_REGISTRATION_REJECTED_CODE,
+            codes::REGISTRATION_REJECTED,
             "Registration refused: this server speaks agent protocol 2 (commands are numbered and \
              acknowledged, a gap in the journal is refused), and this agent does not say it does \
              (`protocol_2` in its features). Update the arkitekt it runs."
@@ -355,7 +398,21 @@ async fn register(
             .await
             .map_err(|e| fail(&e))?;
     if blocked {
-        return Err(Refused::close(codes::AGENT_IS_BLOCKED_CODE));
+        return Err(Refused::close(codes::BLOCKED));
+    }
+
+    // Nothing below may touch an agent that another connection is.
+    let taken = || {
+        Refused::explained(
+            codes::ALREADY_CONNECTED,
+            "Another connection is already registered for this agent. Reconnect with force to take over.",
+        )
+    };
+    if leases::is_taken(&ctx.db, &ctx.settings, agent, session_id.as_deref(), force)
+        .await
+        .map_err(|e| fail(&e))?
+    {
+        return Err(taken());
     }
 
     // The supervisor is the app that provisioned the client, as lok signed it into the token
@@ -418,78 +475,34 @@ async fn register(
     .await
     .map_err(|e| fail(&e))?;
     if !claim.claimed {
-        return Err(Refused::explained(
-            codes::AGENT_ALREADY_CONNECTED_CODE,
-            "Another connection is already registered for this agent. Reconnect with force to take over.",
-        ));
+        return Err(taken());
     }
     if claim.displaced_incumbent {
         ctx.connections.kick_others(agent, connection_id);
     }
-    // A fresh process took over. What its predecessor was owed and only it could use (answers,
-    // the events of what it assigned, what steered the tasks it had) is not for this one.
-    if leases::fresh_process(claim.prior_session.as_deref(), session_id.as_deref()) {
-        match agent_queue::trim_for_new_process(&ctx.db, agent).await {
-            Ok(0) => {}
-            Ok(gone) => tracing::info!(
-                agent,
-                gone,
-                "a new process took over: dropped the commands only its predecessor could use"
-            ),
-            Err(e) => tracing::error!(agent, "dropping a previous process's commands failed: {e}"),
+    let settled = settle_predecessor(
+        ctx,
+        agent,
+        connection_id,
+        session_id.as_deref(),
+        claim,
+        handshake.tasks.as_deref(),
+    )
+    .await;
+    let inquiries = match settled {
+        Ok(inquiries) => inquiries,
+        Err(e) => {
+            // Half settled is not taken over: the lease goes back, and the agent comes again.
+            give_back(ctx, agent, connection_id).await;
+            return Err(fail(&e));
         }
-        if let Err(e) = crate::locks::new_process(ctx, agent).await {
-            tracing::error!(agent, "asking a new process for its locks failed: {e}");
-        }
-    }
-    // Its predecessor's in-flight work is orphaned. It ends LOST (a workflow is sent again,
-    // among the commands the drain is about to deliver) before `INIT`.
-    if let Err(e) = reconcile::fail_and_cascade_inflight(ctx, &claim.orphaned).await {
-        tracing::error!(
-            agent,
-            "failing the orphaned work of a previous process failed: {e}"
-        );
-    }
-
-    // The same process came back and says what it holds. What it had under way and does not
-    // name, it lost: nobody else can have it, so that is how it ended, here and at once.
-    // One that does not say is asked task by task, once it is listening (`ask_about`).
-    let mut inquiries = claim.inquiries;
-    if let Some(held) = &handshake.tasks {
-        for task in inquiries.drain(..).filter(|task| !held.contains(task)) {
-            let as_claimed = move |row: &crate::persist::transitions::TaskRow| {
-                row.agent_id == agent && row.picked_up_at.is_some()
-            };
-            if let Err(e) = crate::persist::transitions::finalize_lost(
-                ctx,
-                task,
-                "Its agent came back without it.",
-                true,
-                Some(&as_claimed),
-                false,
-            )
-            .await
-            {
-                tracing::error!(agent, task, "ending a task its agent lost failed: {e}");
-            }
-            // The process that had it says it has it no more: nothing of it runs.
-            if let Err(e) = crate::locks::stopped(ctx, task).await {
-                tracing::error!(
-                    agent,
-                    task,
-                    "freeing the locks over a lost task failed: {e}"
-                );
-            }
-        }
-    }
+    };
 
     // Before INIT: an agent assigns dependent work, and the first event of it must find us.
     let mirror = match join_caller_group(ctx, caller).await {
         Ok(mirror) => mirror,
         Err(e) => {
-            if let Err(e) = leases::release_lease(&ctx.db, agent, connection_id).await {
-                tracing::error!(agent, "releasing the lease failed: {e}");
-            }
+            give_back(ctx, agent, connection_id).await;
             return Err(fail(&e));
         }
     };
@@ -501,18 +514,14 @@ async fn register(
     {
         Ok(positions) => positions,
         Err(e) => {
-            if let Err(e) = leases::release_lease(&ctx.db, agent, connection_id).await {
-                tracing::error!(agent, "releasing the lease failed: {e}");
-            }
+            give_back(ctx, agent, connection_id).await;
             return Err(fail(&e));
         }
     };
     let locks = match crate::locks::lent(&ctx.db, agent).await {
         Ok(locks) => locks,
         Err(e) => {
-            if let Err(e) = leases::release_lease(&ctx.db, agent, connection_id).await {
-                tracing::error!(agent, "releasing the lease failed: {e}");
-            }
+            give_back(ctx, agent, connection_id).await;
             return Err(fail(&e));
         }
     };
@@ -524,6 +533,11 @@ async fn register(
         hash: Some(hash).filter(|hash| !hash.is_empty()),
         diagnostics,
         features: vec![FEATURE_POSE.into(), FEATURE_LOCKS.into()],
+        limits: Some(Limits {
+            max_frame_bytes: MAX_FRAME_BYTES as u64,
+            send_window: SEND_WINDOW,
+            heartbeat_interval: ctx.settings.agent_heartbeat_interval.as_secs_f64(),
+        }),
     });
     Ok(Registered {
         agent,
@@ -535,6 +549,69 @@ async fn register(
     })
 }
 
+/// Release the lease of a registration that did not get through.
+async fn give_back(ctx: &Context, agent: i64, connection_id: &str) {
+    if let Err(e) = leases::release_lease(&ctx.db, agent, connection_id).await {
+        tracing::error!(agent, "releasing the lease failed: {e}");
+    }
+}
+
+/// Settle what the agent had under way before this connection, ahead of `INIT`. Returns the
+/// tasks still to be asked about.
+///
+/// A fresh process took over: what its predecessor was owed and only it could use (answers, the
+/// events of what it assigned, what steered the tasks it had) goes, and its in-flight work ends
+/// LOST, or is sent again to go on. Only then is the agent the new session's
+/// (`leases::adopt_session`): all of it can be done twice, none of it may be left out.
+async fn settle_predecessor(
+    ctx: &Context,
+    agent: i64,
+    connection_id: &str,
+    session_id: Option<&str>,
+    claim: leases::LeaseClaim,
+    held: Option<&[i64]>,
+) -> Result<Vec<i64>, anyhow::Error> {
+    if leases::fresh_process(claim.prior_session.as_deref(), session_id) {
+        let gone = agent_queue::trim_for_new_process(&ctx.db, agent).await?;
+        if gone > 0 {
+            tracing::info!(
+                agent,
+                gone,
+                "a new process took over: dropped the commands only its predecessor could use"
+            );
+        }
+        crate::locks::new_process(ctx, agent).await?;
+        reconcile::fail_and_cascade_inflight(ctx, &claim.orphaned).await?;
+        anyhow::ensure!(
+            leases::adopt_session(&ctx.db, agent, connection_id, session_id).await?,
+            "another connection took the lease meanwhile"
+        );
+    }
+    let Some(held) = held else {
+        // One that does not say is asked task by task, once it is listening (`ask_about`).
+        return Ok(claim.inquiries);
+    };
+    // The same process came back and says what it holds. What it had under way and does not
+    // name, it lost: nobody else can have it, so that is how it ended, here and at once.
+    for task in claim.inquiries.iter().filter(|task| !held.contains(task)) {
+        let as_claimed = move |row: &crate::persist::transitions::TaskRow| {
+            row.agent_id == agent && row.picked_up_at.is_some()
+        };
+        crate::persist::transitions::finalize_lost(
+            ctx,
+            *task,
+            "Its agent came back without it.",
+            true,
+            Some(&as_claimed),
+            false,
+        )
+        .await?;
+        // The process that had it says it has it no more: nothing of it runs.
+        crate::locks::stopped(ctx, *task).await?;
+    }
+    Ok(vec![])
+}
+
 /// Reconcile a `REGISTER`'s declaration (`on_agent_implement`). A declaration the models refuse
 /// is a frame that does not match the schema (3003, as Python's parse of `Register` refuses it);
 /// a refused registration is a `ProtocolError` and 4006.
@@ -543,12 +620,8 @@ async fn implement(
     agent: i64,
     declaration: &crate::messages::RegisterDeclaration,
 ) -> Result<registration::Implemented, Refused> {
-    let schema = |e: &dyn std::fmt::Display| {
-        Refused::explained(
-            codes::FROM_AGENT_MESSAGE_DOES_NOT_MATCH_SCHEMA_CODE,
-            e.to_string(),
-        )
-    };
+    let schema =
+        |e: &dyn std::fmt::Display| Refused::explained(codes::SCHEMA_MISMATCH, e.to_string());
     let mut payload: ImplementAgentInputModel = serde_json::to_value(declaration)
         .and_then(serde_json::from_value)
         .map_err(|e| schema(&e))?;
@@ -557,14 +630,14 @@ async fn implement(
     let rejected = |e: &dyn std::fmt::Display| {
         tracing::warn!(agent, "registration refused: {e}");
         Refused::explained(
-            codes::AGENT_REGISTRATION_REJECTED_CODE,
+            codes::REGISTRATION_REJECTED,
             format!("Registration refused: {e}"),
         )
     };
     // Not the declaration's fault: the agent comes back with it.
     let failed = |e: &sqlx::Error| {
         tracing::error!(agent, "registration failed on the server's side: {e}");
-        Refused::close(codes::AGENT_TRANSPORT_FAILED_CODE)
+        Refused::close(codes::TRANSPORT_FAILED)
     };
     let mut tx = ctx.db.begin().await.map_err(|e| failed(&e))?;
     let implemented = registration::implement_agent(&mut tx, agent, &payload)
@@ -610,7 +683,7 @@ async fn run_session(
         turn.clone(),
         registered.commands_seen,
     ));
-    let heartbeat = tokio::spawn(heartbeat(
+    let mut heartbeat = tokio::spawn(heartbeat(
         ctx.clone(),
         agent,
         connection_id.to_owned(),
@@ -627,7 +700,7 @@ async fn run_session(
         sender.clone(),
         turn.clone(),
     ));
-    let (work_tx, work_rx) = mpsc::unbounded_channel::<AgentFrame>();
+    let (work_tx, work_rx) = mpsc::channel::<AgentFrame>(QUEUE_MAX);
     let worker = tokio::spawn(work(
         ctx.clone(),
         agent,
@@ -642,6 +715,7 @@ async fn run_session(
     // LOST (`inquiry::inquire`); the rest goes on.
     let asking = tokio::spawn(ask_about(ctx.clone(), agent, registered.inquiries.clone()));
 
+    let mut restarting = false;
     loop {
         tokio::select! {
             frame = stream.next() => {
@@ -649,7 +723,11 @@ async fn run_session(
                     Some(Ok(Message::Text(text))) => text.to_string(),
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                     Some(Ok(Message::Binary(_))) => {
-                        sender.close(codes::FROM_AGENT_MESSAGE_IS_NOT_VALID_JSON_CODE);
+                        sender.close(codes::INVALID_JSON);
+                        break;
+                    }
+                    Some(Err(e)) => {
+                        tracing::warn!(agent, "reading the agent's socket failed: {e}");
                         break;
                     }
                     _ => break,
@@ -662,10 +740,16 @@ async fn run_session(
                 match parse(&text).map(|frame| (matches!(frame.message, FromAgent::HeartbeatAnswer {}), frame)) {
                     Ok((true, _)) => {}
                     Ok((false, frame)) if matches!(frame.message, FromAgent::Register { .. }) => {
-                        sender.close(codes::FROM_AGENT_MESSAGE_DOES_NOT_MATCH_SCHEMA_CODE);
+                        sender.close(codes::SCHEMA_MISMATCH);
                         break;
                     }
-                    Ok((false, frame)) => { let _ = work_tx.send(frame); }
+                    Ok((false, frame)) => {
+                        if let Err(mpsc::error::TrySendError::Full(_)) = work_tx.try_send(frame) {
+                            tracing::error!(agent, "the agent sends faster than it is taken: closing");
+                            sender.close(codes::TRANSPORT_FAILED);
+                            break;
+                        }
+                    }
                     Err(refused) => {
                         if let Some(error) = refused.error {
                             sender.send(ToAgent::ProtocolError { error });
@@ -675,11 +759,20 @@ async fn run_session(
                     }
                 }
             }
-            Some(Control::Displace) = control_rx.recv() => {
+            Some(control) = control_rx.recv() => {
                 drain.abort();
-                sender.close(codes::AGENT_REPLACED_CODE);
+                sender.close(match control {
+                    Control::Displace => codes::REPLACED,
+                    Control::Restart => {
+                        restarting = true;
+                        codes::SERVER_RESTARTING
+                    }
+                });
                 break;
             }
+            // Closed from this side, or it no longer reads: the other side may never say so.
+            () = sender.closed() => break,
+            _ = &mut heartbeat => break,
         }
     }
 
@@ -691,10 +784,11 @@ async fn run_session(
     drop(work_tx);
     let _ = worker.await;
     leave_caller_group(ctx, registered.caller, &mirror_channel).await;
-    ctx.connections.leave(agent, connection_id);
-    if let Err(e) = on_agent_disconnected(ctx, agent, connection_id).await {
+    if let Err(e) = on_agent_disconnected(ctx, agent, connection_id, restarting).await {
         tracing::error!(agent, "releasing the lease failed: {e}");
     }
+    // Last: a stopping process waits until none is left.
+    ctx.connections.leave(agent, connection_id);
 }
 
 /// JOURNAL_ACK debounce: acknowledge after this many newly persisted entries, or this long after
@@ -734,7 +828,7 @@ async fn work(
     session_id: Option<String>,
     connection_id: String,
     sender: Sender,
-    mut frames: mpsc::UnboundedReceiver<AgentFrame>,
+    mut frames: mpsc::Receiver<AgentFrame>,
     turn: Turn,
 ) {
     let mut worker = Worker {
@@ -800,10 +894,8 @@ impl Worker {
     fn failed(&self, e: &message_router::RouteError) {
         tracing::error!(agent = self.agent, "error handling agent message: {e}");
         self.sender.close(match e {
-            message_router::RouteError::Refused(_) => {
-                codes::FROM_AGENT_MESSAGE_DOES_NOT_MATCH_SCHEMA_CODE
-            }
-            _ => codes::AGENT_TRANSPORT_FAILED_CODE,
+            message_router::RouteError::Refused(_) => codes::SCHEMA_MISMATCH,
+            _ => codes::TRANSPORT_FAILED,
         });
     }
 
@@ -822,13 +914,17 @@ impl Worker {
         if !positions::is_numbered(frame) {
             return;
         }
-        let Some(journal_session) = frame.journal_session.clone() else {
-            return;
-        };
+        if let Some(journal_session) = frame.journal_session.clone() {
+            self.count(journal_session, frame.message.is_terminal())
+                .await;
+        }
+    }
+
+    async fn count(&mut self, journal_session: String, at_once: bool) {
         self.nacked.remove(&journal_session);
         let count = self.unacked.entry(journal_session).or_default();
         *count += 1;
-        if frame.message.is_terminal() || *count >= JOURNAL_ACK_EVERY {
+        if at_once || *count >= JOURNAL_ACK_EVERY {
             self.flush().await;
         } else if self.deadline.is_none() {
             self.deadline = Some(tokio::time::Instant::now() + JOURNAL_ACK_DELAY);
@@ -868,15 +964,16 @@ impl Worker {
             FromAgent::CommandAck { through } => {
                 // An acknowledgement still waiting here when another connection took the
                 // agent over is not acted on: what it covers was given out anew since.
-                if !leases::holds_lease(&ctx.db, agent, &self.connection_id)
-                    .await
-                    .unwrap_or(false)
-                {
-                    return true;
-                }
-                // Kept a little longer when this fails: the next ack covers them too.
-                if let Err(e) = agent_queue::ack(&ctx.db, agent, *through).await {
-                    tracing::error!(agent, "forgetting acknowledged commands failed: {e}")
+                let acked = match leases::holds_lease(&ctx.db, agent, &self.connection_id).await {
+                    Ok(true) => agent_queue::ack(&ctx.db, agent, *through).await,
+                    Ok(false) => Ok(()),
+                    Err(e) => Err(e),
+                };
+                // There may be no next one, and an assign nobody is known to have picked up is
+                // given up on. The agent comes back and says in its REGISTER what it has seen.
+                if let Err(e) = acked {
+                    self.failed(&e.into());
+                    return false;
                 }
                 return true;
             }
@@ -945,7 +1042,7 @@ impl Worker {
                     ),
                     Err(e) => tracing::error!(agent, "recording a JOURNAL_SKIP failed: {e}"),
                 }
-                self.nacked.remove(session);
+                self.count(session.clone(), false).await;
                 return true;
             }
             _ => {}
@@ -1083,11 +1180,12 @@ async fn answer_inquiry(
 
 /// The lease is released if it is still ours (`on_agent_disconnected`). Its probes fail at
 /// once; its in-flight work waits out the grace window, which is the reconcile sweep's, or with
-/// no grace is failed right here.
+/// no grace is failed right here, unless it was this server that left.
 async fn on_agent_disconnected(
     ctx: &Context,
     agent: i64,
     connection_id: &str,
+    restarting: bool,
 ) -> Result<(), sqlx::Error> {
     if !leases::release_lease(&ctx.db, agent, connection_id).await? {
         return Ok(()); // displaced: the new owner is authoritative
@@ -1099,7 +1197,7 @@ async fn on_agent_disconnected(
             "failing the probes of a disconnected agent failed: {e}"
         );
     }
-    if ctx.settings.grace.is_zero() {
+    if ctx.settings.grace.is_zero() && !restarting {
         reconcile::reconcile_orphaned_executor_work(ctx, agent).await?;
     }
     Ok(())
@@ -1197,7 +1295,7 @@ async fn leave_caller_group(ctx: &Context, caller: i64, channel: &str) {
 /// Ping, wait to hear from the agent, renew the lease. Any frame is an answer: a heartbeat asks
 /// whether the agent's loop reads and writes, and a report says so as well as a
 /// `HEARTBEAT_ANSWER` does. Nothing heard: close `HEARTBEAT_NOT_RESPONDED`; a renewal that
-/// finds the lease gone: close `AGENT_REPLACED`. Either way, stop executing first.
+/// finds the lease gone: close `REPLACED`, or as unheard when nobody took it. Either way, stop executing first.
 async fn heartbeat(
     ctx: Context,
     agent: i64,
@@ -1224,7 +1322,7 @@ async fn heartbeat(
         if silent && heard.lock().expect("heard lock").elapsed() > patience * 2 {
             tracing::error!(agent, "timeout on client for heartbeat");
             drain.abort();
-            sender.close(codes::HEARTBEAT_NOT_RESPONDED_CODE);
+            sender.close(codes::HEARTBEAT_NOT_RESPONDED);
             return;
         }
         match leases::renew_agent_lease(&ctx.db, agent, &connection_id).await {
@@ -1236,7 +1334,7 @@ async fn heartbeat(
                     "lost the lease: closing the displaced connection"
                 );
                 drain.abort();
-                sender.close(codes::AGENT_REPLACED_CODE);
+                sender.close(leases::lost_code(&ctx.db, agent).await);
                 return;
             }
             Err(e) => tracing::error!(agent, "renewing the lease failed: {e}"),
@@ -1370,7 +1468,7 @@ async fn drain_once(
                 connection_id,
                 "lost the lease: leaving what is unsent to the new holder and closing"
             );
-            sender.close(codes::AGENT_REPLACED_CODE);
+            sender.close(leases::lost_code(&ctx.db, agent).await);
             return Ok(());
         }
         idle = urgent.is_empty();
@@ -1395,7 +1493,7 @@ async fn drain_once(
                 continue;
             }
             if !sender.send_text(frame).await {
-                sender.close(codes::AGENT_TRANSPORT_FAILED_CODE);
+                sender.close(codes::TRANSPORT_FAILED);
                 return Ok(());
             }
         }
@@ -1413,7 +1511,7 @@ async fn drain_once(
                 None => tracing::debug!(agent, pos = command.pos, "a command is passed over"),
                 Some(frame) => {
                     if !sender.send_text(at_position(&frame, command.pos)).await {
-                        sender.close(codes::AGENT_TRANSPORT_FAILED_CODE);
+                        sender.close(codes::TRANSPORT_FAILED);
                         return Ok(());
                     }
                 }

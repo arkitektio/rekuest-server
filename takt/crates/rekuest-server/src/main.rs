@@ -94,6 +94,7 @@ async fn main() -> anyhow::Result<()> {
     // Action.live_implementations: the server's triggers mark, every replica drains on the notice.
     tokio::spawn(facade::live_implementations::run_forever(facade.clone()));
     telemetry.observe(&facade.connections);
+    let connections = facade.connections.clone();
     let state = Arc::new(urls::AppState {
         configuration,
         facade,
@@ -101,15 +102,28 @@ async fn main() -> anyhow::Result<()> {
     serve_internal(&internal_bind, urls::internal_router(state.clone())).await?;
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     tracing::info!("takt listening on {bind}");
-    // Asked to stop, takt exits at once: an agent's socket never ends on its own, so waiting
-    // for the open connections would only wait for the kill.
+    // An agent's socket never ends on its own: asked to stop, takt takes no new connection and
+    // tells every agent to come back, so their leases are released and what they had sent is
+    // recorded. Not for longer than the orchestrator waits before it kills.
     tokio::select! {
         served = axum::serve(listener, urls::router(state)) => served?,
-        () = shutdown_signal() => tracing::info!("takt stopping"),
+        () = shutdown_signal() => {
+            tracing::info!(agents = connections.agents(), "takt stopping");
+            connections.restart_all();
+            let _ = tokio::time::timeout(STOP_WITHIN, async {
+                while connections.agents() > 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            })
+            .await;
+        }
     }
     telemetry.stop();
     Ok(())
 }
+
+/// How long the agents' connections have to end once takt is asked to stop.
+const STOP_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// What stops takt: SIGTERM (`docker stop`, an orchestrator) or SIGINT (ctrl-c). takt is PID 1
 /// in its container, where a signal nobody listens for is ignored.

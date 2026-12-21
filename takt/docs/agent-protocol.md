@@ -135,7 +135,7 @@ precedes it (covered by `conformance/tests/test_registration.py`). The `ensureAg
 (`agent/ensure`, `agent/implement`), which runs the same functions (`mutations/agent.rs`).
 
 A token that does not authenticate closes the socket with 3003. A `blocked` agent is closed
-immediately after authentication (`AGENT_IS_BLOCKED`, 4003). A handshake the server could not
+immediately after authentication (`BLOCKED`, 4003). A handshake the server could not
 serve (its database, its redis, the issuer's keys out of reach) is not a refusal: it closes with
 3005, on which an agent comes back.
 
@@ -171,7 +171,7 @@ ensures the agent exists. Its `State` rows are what the state stream (`SessionIn
 `Init.diagnostics` carries the non-fatal findings (unknown catalog operations and the like); a
 catalog mismatch or an ownership conflict aborts the whole registration and refuses the
 connection — the agent is told why in a `ProtocolError` and closed with
-`AGENT_REGISTRATION_REJECTED` (4006). A `Register` whose declaration fails *schema* validation
+`REGISTRATION_REJECTED` (4006). A `Register` whose declaration fails *schema* validation
 closes like any other malformed frame (3003).
 
 A blok may be sent as its BSX `source` and nothing else beside its `key` and `vocab`: an SDK
@@ -253,14 +253,14 @@ registrations could both observe the same stale incumbent, both pass, and both b
 process the in-flight work belongs to.
 
 1. The new connection calls `on_agent_connected(…, force)`, which returns a `LeaseClaim`.
-2. The claim is refused (`claimed = false` → `AGENT_ALREADY_CONNECTED`, 4004) only when the
+2. The claim is refused (`claimed = false` → `ALREADY_CONNECTED`, 4004) only when the
    incumbent is *provably live*, `force` was not set, and it is not the same process's previous
    connection (same `session_id`). A **stale** incumbent — `connected` stuck true with an expired
    lease — is displaced **without** `force`, so a dead connection never wedges the agent behind
    a `--force` reconnect.
 3. On success the claim writes this socket's `active_connection_id`; `connections.kick_others()` then
    tells every other connection of that agent **in this process** to stop (`Control::Displace` →
-   close with `AGENT_REPLACED`, 4005).
+   close with `REPLACED`, 4005).
 
 `kick_others` is an **optimization, not a correctness dependency**. It reaches only connections
 in the same takt process (`consumers/connections.rs`). A connection on another replica, or one
@@ -357,7 +357,7 @@ The drain is the *only* way work reaches an agent, while liveness is decided by 
 next to it, so it must never stop on its own:
 
 - a **database or redis failure** is survived: back off, continue from the same position;
-- a **socket write failure** closes the connection (`AGENT_TRANSPORT_FAILED_CODE`, 3005); nothing was
+- a **socket write failure** closes the connection (`TRANSPORT_FAILED`, 3005); nothing was
   forgotten, so the next connection sends it again;
 - a **displaced** connection stops draining the moment it is told (`Control::Displace`), and asks
   `holds_lease(agent, connection_id)` before every round: what it has not sent is the new holder's;
@@ -493,7 +493,7 @@ still-running tasks end `LOST` (workflows are resumed) — see
 Every path where the *server* decides the connection is finished aborts the drain before it
 sends the close frame:
 
-- the fenced-lease path (`AGENT_REPLACED`), from the heartbeat's renewal or a displacement, and
+- the fenced-lease path (`REPLACED`), from the heartbeat's renewal or a displacement, and
 - the unanswered-heartbeat path (`HEARTBEAT_NOT_RESPONDED`).
 
 Otherwise a connection the server has just declared dead could keep sending Assigns — the exact
@@ -517,3 +517,34 @@ See [workflows.md](workflows.md). On the wire:
 - `STATE_REVISION_REQUEST {parent, dependency, state, since?, paths}` → `STATE_REVISION_RESPONSE
   {request, revision, changed?, detail?, error?}`: a workflow's guard.
 
+## Limits
+
+`INIT.limits` says what this server takes of one agent: `max_frame_bytes` (a larger frame ends the
+connection, so an agent ends the task with a `CRITICAL` at that position instead of sending it),
+`send_window` (numbered frames sent and not acknowledged) and `heartbeat_interval` in seconds.
+Large values belong in a store, and their reference in the report.
+
+A connection is also closed when it sends no `REGISTER` within 30 s, does not take a frame for
+30 s, or has 10 000 frames waiting in either direction (3005: the agent comes back).
+
+## Close codes
+
+One table for every client: `close_codes` in the `rekuest-protocol` crate, and
+`tests/fixtures/close_codes.json` beside it for clients not in Rust. A code that is not in it says
+nothing about the agent, which connects again.
+
+| code | name | the agent |
+|---|---|---|
+| 1012 | `SERVER_RESTARTING` | comes back |
+| 3001 | `HEARTBEAT_NOT_RESPONDED` | comes back |
+| 3002 | `INVALID_JSON` | ends |
+| 3003 | `SCHEMA_MISMATCH` | ends |
+| 3004 | `BEFORE_REGISTRATION` | comes back |
+| 3005 | `TRANSPORT_FAILED` | comes back |
+| 4003 | `BLOCKED` | ends |
+| 4004 | `ALREADY_CONNECTED` | ends |
+| 4005 | `REPLACED` | ends |
+| 4006 | `REGISTRATION_REJECTED` | ends |
+
+A takt asked to stop closes its connections with 1012 and releases their leases; the agents'
+work waits for them as after any disconnect.

@@ -8,6 +8,7 @@
 use chrono::Utc;
 use sqlx::PgPool;
 
+use crate::codes;
 use crate::context::Context;
 use crate::liveness::{agent_is_live, agent_is_stale};
 use crate::registration::clear_drawers;
@@ -40,11 +41,37 @@ pub struct LeaseClaim {
     pub prior_session: Option<String>,
 }
 
+/// Whether [`on_agent_connected`] would refuse this registration, read without a lock: asked
+/// before a `REGISTER` writes anything about the agent, which is the live one's until the lease
+/// changes hands. The claim decides again, under the lock.
+pub async fn is_taken(
+    db: &PgPool,
+    settings: &Settings,
+    agent: i64,
+    session_id: Option<&str>,
+    force: bool,
+) -> Result<bool, sqlx::Error> {
+    let (connected, last_seen, prior): (bool, Option<chrono::DateTime<Utc>>, Option<String>) =
+        sqlx::query_as(
+            "SELECT connected, last_seen, active_session_id FROM facade_agent WHERE id = $1",
+        )
+        .bind(agent)
+        .fetch_one(db)
+        .await?;
+    Ok(agent_is_live(settings, connected, last_seen, Utc::now())
+        && !force
+        && !same_process(prior.as_deref(), session_id))
+}
+
 /// Decide the executor singleton and take the lease, atomically (`_claim_lease_sync`).
 ///
 /// Refused only when the incumbent is provably live (connected AND a fresh heartbeat), `force`
 /// is not set, and it is not this same process's previous connection. A stale incumbent (its
 /// process died without a clean close) is displaced without `force`.
+///
+/// A fresh process gets the lease, but the agent keeps the session of its predecessor until
+/// what that one left is settled ([`adopt_session`]): should this backend die in between, the
+/// next connection is a fresh process again and settles it.
 async fn claim_lease(
     db: &PgPool,
     settings: &Settings,
@@ -76,6 +103,10 @@ async fn claim_lease(
         });
     }
 
+    let session = match fresh_process(prior_session.as_deref(), session_id) {
+        true => prior_session.as_deref(),
+        false => session_id,
+    };
     // The connection id is the fencing token: a fresh one per socket, so writing it displaces
     // whoever held the lease before.
     sqlx::query(
@@ -87,7 +118,7 @@ async fn claim_lease(
     .bind(agent)
     .bind(Utc::now())
     .bind(connection_id)
-    .bind(session_id)
+    .bind(session)
     .execute(&mut *tx)
     .await?;
 
@@ -107,6 +138,27 @@ async fn claim_lease(
     })
 }
 
+/// What the previous process left is settled: the agent is this session's now. False when the
+/// lease went to another connection meanwhile.
+pub async fn adopt_session(
+    db: &PgPool,
+    agent: i64,
+    connection_id: &str,
+    session_id: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let rows = sqlx::query(
+        "UPDATE facade_agent SET active_session_id = $3
+          WHERE id = $1 AND active_connection_id = $2",
+    )
+    .bind(agent)
+    .bind(connection_id)
+    .bind(session_id)
+    .execute(db)
+    .await?
+    .rows_affected();
+    Ok(rows == 1)
+}
+
 /// Open work the agent may hold: not done, not an undelivered `QUEUED` task or a child still
 /// `HELD` for a decision (no agent has either), not a virtual higher-order wrapper
 /// nor a move its repeat runs for ([`crate::halfway`])
@@ -121,7 +173,7 @@ pub const IN_FLIGHT: &str = "t.is_done = false
 ///
 /// Work it never picked up restarts its pickup clock. A same-session reconnect is asked about
 /// its in-flight tasks (`inquiries`); a fresh process's in-flight work is orphaned (`orphaned`),
-/// and the caller fails and cascades it. Not through `reconcile_orphaned_executor_work`: the
+/// and the caller fails and cascades it, then adopts the session ([`adopt_session`]). Not through `reconcile_orphaned_executor_work`: the
 /// agent is live again, which is exactly what makes that one step aside.
 pub async fn on_agent_connected(
     db: &PgPool,
@@ -237,6 +289,21 @@ pub async fn renew_agent_lease(
     .await?
     .rows_affected();
     Ok(rows == 1)
+}
+
+/// Why a connection no longer holds the lease, as the code it closes with: another one took it,
+/// or it was only revoked (not heard from in time, by a server that may itself have been away)
+/// and the agent may come back.
+pub async fn lost_code(db: &PgPool, agent: i64) -> u16 {
+    let revoked: Result<bool, _> =
+        sqlx::query_scalar("SELECT active_connection_id IS NULL FROM facade_agent WHERE id = $1")
+            .bind(agent)
+            .fetch_one(db)
+            .await;
+    match revoked {
+        Ok(false) => codes::REPLACED,
+        _ => codes::HEARTBEAT_NOT_RESPONDED,
+    }
 }
 
 /// Whether this connection still holds the agent's lease: asked before every delivery

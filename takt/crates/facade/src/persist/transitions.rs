@@ -171,7 +171,7 @@ pub async fn insert_event(
     )
     .bind(task)
     .bind(kind)
-    .bind(&event.message)
+    .bind(event.message.as_deref().map(crate::persist::storable_text))
     .bind(
         event
             .returns

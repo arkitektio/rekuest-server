@@ -299,6 +299,53 @@ async fn a_fresh_process_leaves_the_old_work_lost_and_the_undelivered_queued() {
 }
 
 #[tokio::test]
+async fn a_takeover_cut_short_is_settled_by_the_next_connection() {
+    let _serial = serial().await;
+    let Some(ctx) = context(settings()).await else {
+        return;
+    };
+    let (agent, action) = agent(&ctx).await;
+    let running = task(&ctx, agent, action).await;
+    start(&ctx, running).await;
+    leases::on_agent_connected(&ctx.db, &ctx.settings, agent, "c1", Some("S1"), false)
+        .await
+        .unwrap();
+    leases::release_lease(&ctx.db, agent, "c1").await.unwrap();
+
+    // The new process gets the lease, and the backend dies before the old work is settled.
+    leases::on_agent_connected(&ctx.db, &ctx.settings, agent, "c2", Some("S2"), false)
+        .await
+        .unwrap();
+    leases::release_lease(&ctx.db, agent, "c2").await.unwrap();
+
+    let claim = leases::on_agent_connected(&ctx.db, &ctx.settings, agent, "c3", Some("S2"), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        claim.orphaned,
+        vec![running],
+        "still the old process's work"
+    );
+    assert!(
+        !leases::adopt_session(&ctx.db, agent, "c2", Some("S2"))
+            .await
+            .unwrap(),
+        "a connection without the lease adopts nothing"
+    );
+    assert!(leases::adopt_session(&ctx.db, agent, "c3", Some("S2"))
+        .await
+        .unwrap());
+    leases::release_lease(&ctx.db, agent, "c3").await.unwrap();
+    let claim = leases::on_agent_connected(&ctx.db, &ctx.settings, agent, "c4", Some("S2"), false)
+        .await
+        .unwrap();
+    assert!(
+        claim.orphaned.is_empty(),
+        "settled: S2 is the agent's process"
+    );
+}
+
+#[tokio::test]
 async fn a_same_session_reconnect_is_asked_about_its_work() {
     let _serial = serial().await;
     let Some(ctx) = context(settings()).await else {
@@ -629,6 +676,8 @@ async fn an_undeliverable_webhook_task_is_retried_once_then_lost() {
     reconcile::reconcile_unpicked_tasks(&ctx, LIMIT)
         .await
         .unwrap();
+    // Nobody waits for a hook: that it did not take it is recorded a moment later.
+    tokio::time::sleep(Duration::from_millis(500)).await;
     let (attempts, dispatched_at, done): (i16, Option<chrono::DateTime<chrono::Utc>>, bool) =
         sqlx::query_as(
             "SELECT dispatch_attempts, dispatched_at, is_done FROM facade_task WHERE id = $1",
@@ -721,6 +770,36 @@ async fn a_webhook_agents_redelivery_is_posted_to_its_hook() {
         (2, true),
         "a delivered handoff counts as dispatched"
     );
+}
+
+#[tokio::test]
+async fn a_hook_that_does_not_answer_holds_nobody_up() {
+    let _serial = serial().await;
+    let Some(ctx) = context(settings()).await else {
+        return;
+    };
+    // It accepts connections, and never says anything.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hook = format!("http://{}/hook", listener.local_addr().unwrap());
+    let (agent, action) = agent(&ctx).await;
+    sqlx::query("UPDATE facade_agent SET kind = 'WEBHOOK', hook_url = $2 WHERE id = $1")
+        .bind(agent)
+        .bind(&hook)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let implementation = implementation(&ctx, agent, action, "PLAIN").await;
+    let task = assignable(&ctx, agent, action, implementation).await;
+    backdate(&ctx, task, 10).await;
+
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        reconcile::reconcile_unpicked_tasks(&ctx, LIMIT),
+    )
+    .await
+    .expect("the sweep does not wait for the hook")
+    .unwrap();
+    drop(listener);
 }
 
 // -- expiry (test_pickup_watchdog.py TestExpiry) -----------------------------------------------
@@ -1119,6 +1198,105 @@ async fn a_due_task_whose_assign_cannot_be_built_is_critical() {
 
 // -- the reaper (test_pickup_watchdog.py TestReaperPass) ---------------------------------------
 
+/// The reaper last looked after the agents `seconds_ago`.
+async fn beat(ctx: &Context, seconds_ago: i64) {
+    sqlx::query(
+        "INSERT INTO facade_sweepbeat (name, at) VALUES ('agents', now() - make_interval(secs => $1))
+         ON CONFLICT (name) DO UPDATE SET at = EXCLUDED.at",
+    )
+    .bind(seconds_ago as f64)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn an_outage_of_takts_own_is_not_held_against_the_agents() {
+    let _serial = serial().await;
+    let Some(ctx) = context(Settings {
+        grace: Duration::from_secs(30),
+        ..settings()
+    })
+    .await
+    else {
+        return;
+    };
+    let (connected, action) = agent(&ctx).await;
+    let connected_task = task(&ctx, connected, action).await;
+    start(&ctx, connected_task).await;
+    seen(&ctx, connected, true, 300).await;
+    let (away, action) = self::agent(&ctx).await;
+    let away_task = task(&ctx, away, action).await;
+    start(&ctx, away_task).await;
+    seen(&ctx, away, false, 300).await;
+
+    beat(&ctx, 300).await;
+    assert!(reaper::run_sweeps(&ctx).await);
+    assert_eq!(state(&ctx, connected_task).await, ("STARTED".into(), false));
+    assert_eq!(state(&ctx, away_task).await, ("STARTED".into(), false));
+
+    // They did not come back in the time they were given.
+    seen(&ctx, connected, true, 300).await;
+    seen(&ctx, away, false, 300).await;
+    assert!(reaper::run_sweeps(&ctx).await);
+    assert_eq!(state(&ctx, connected_task).await, ("LOST".into(), true));
+    assert_eq!(state(&ctx, away_task).await, ("LOST".into(), true));
+}
+
+#[tokio::test]
+async fn an_end_whose_second_half_is_missing_is_finished() {
+    let _serial = serial().await;
+    let Some(ctx) = context(settings()).await else {
+        return;
+    };
+    let (agent, action) = agent(&ctx).await;
+    let lower = implementation(&ctx, agent, action, "PLAIN").await;
+    let (_, other) = self::agent(&ctx).await;
+    let higher = implementation(&ctx, agent, other, "PLAIN").await;
+    sqlx::query("UPDATE facade_implementation SET higher_order_for_id = $2 WHERE id = $1")
+        .bind(higher)
+        .bind(lower)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let wrapper = assignable(&ctx, agent, action, higher).await;
+    let child = assignable(&ctx, agent, action, lower).await;
+    let held = task(&ctx, agent, action).await;
+    // As a backend leaves them that dies right after the child's end, or the wrapper's.
+    sqlx::query(
+        "UPDATE facade_task SET parent_id = $2, is_higher_order_child = true, is_done = true,
+                latest_event_kind = 'FAILED', finished_at = now() - interval '1 minute' WHERE id = $1",
+    )
+    .bind(child)
+    .bind(wrapper)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO facade_taskevent (task_id, kind, message, created_at) VALUES ($1, 'FAILED', 'why', now())")
+        .bind(child)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE facade_task SET parent_id = $2, latest_event_kind = 'HELD', dispatch_attempts = 0,
+                dispatched_at = NULL WHERE id = $1",
+    )
+    .bind(held)
+    .bind(child)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+
+    reconcile::finish_ends(&ctx, LIMIT).await.unwrap();
+
+    assert_eq!(state(&ctx, wrapper).await, ("FAILED".into(), true));
+    assert_eq!(
+        event(&ctx, wrapper, "FAILED").await.0.as_deref(),
+        Some("why")
+    );
+    assert_eq!(state(&ctx, held).await, ("CANCELLED".into(), true));
+}
+
 #[tokio::test]
 async fn one_reaper_pass_heals_a_crashed_backends_leftovers() {
     let _serial = serial().await;
@@ -1142,6 +1320,8 @@ async fn one_reaper_pass_heals_a_crashed_backends_leftovers() {
     start(&ctx, graced_task).await;
     seen(&ctx, graced, false, 300).await;
 
+    // takt itself was there all along: the absence is the agents'.
+    beat(&ctx, 1).await;
     assert!(reaper::run_sweeps(&ctx).await, "a correct clock sweeps");
 
     assert_eq!(state(&ctx, stuck_task).await, ("LOST".into(), true));

@@ -25,6 +25,7 @@ use crate::persist::transitions::{
 };
 use crate::provenance::{assigner, mint_token_as, MintTask};
 use crate::signals;
+use crate::transport::{hand_over, Handover};
 
 /// The pickup watchdog's budget: the original dispatch plus ONE redelivery. Failed handoffs
 /// (redis down, a webhook that is not delivered) count, or a broken transport never fails.
@@ -291,12 +292,6 @@ pub async fn journal(ctx: &Context, task: i64) -> Result<Journal, sqlx::Error> {
     })
 }
 
-/// Hand an Assign to the agent's transport, as an assign's own dispatch does
-/// ([`crate::backend::dispatch`]): once, with what a failure means decided there.
-async fn dispatch(ctx: &Context, task: i64, agent: i64, assign: Assign) -> bool {
-    crate::backend::dispatch(ctx, task, agent, assign).await
-}
-
 /// Fail an agent's in-flight work after a confirmed loss (`reconcile_orphaned_executor_work`).
 /// Idempotent. A no-op while the agent is live: a reconnect in the meantime means the work is
 /// being reclaimed, not orphaned. Asks [`agent_is_live`], never `connected` alone, so a
@@ -406,10 +401,12 @@ async fn send_again(ctx: &Context, task: i64, again: Again) -> Result<bool, sqlx
     let Some(assign) = build_redispatch_assign(ctx, task).await? else {
         return Ok(false);
     };
-    let won = transitions::claim(
-        ctx,
+    // One transaction: queued again and its new assign, or neither.
+    let mut tx = ctx.db.begin().await?;
+    let claimed = transitions::claim_in(
+        &mut tx,
         task,
-        Claim {
+        &Claim {
             skip_if_kind: Some("QUEUED"),
             extra: Some(
                 "picked_up_at = NULL, dispatched_at = $2, dispatch_attempts = 1, resumes = resumes + 1",
@@ -428,18 +425,125 @@ async fn send_again(ctx: &Context, task: i64, again: Again) -> Result<bool, sqlx
         },
     )
     .await?;
-    if won {
-        if matches!(again, Again::Resume) {
-            crate::locks::resumed(&mut *ctx.db.acquire().await?, task).await?;
-        }
-        // The assign it was first given may still wait unacknowledged: only the new one counts.
-        if let Err(e) = crate::consumers::agent_queue::withdraw_assigns(&ctx.db, agent, task).await
-        {
-            tracing::error!(task, "withdrawing the task's earlier assign failed: {e}");
-        }
-        dispatch(ctx, task, agent, assign).await;
+    let Some(event) = claimed else {
+        return Ok(true);
+    };
+    if matches!(again, Again::Resume) {
+        crate::locks::resumed(&mut tx, task).await?;
     }
+    // The assign it was first given may still wait unacknowledged: only the new one counts.
+    crate::consumers::agent_queue::withdraw_assigns(&mut *tx, agent, task).await?;
+    let handover = hand_over(&mut tx, agent, assign).await?;
+    tx.commit().await?;
+    signals::task_saved(ctx, task, false).await;
+    if let Some(event) = event {
+        signals::task_event_created(ctx, event).await;
+    }
+    crate::backend::handed_over(ctx, task, agent, handover).await;
     Ok(true)
+}
+
+/// The reaper's beat for [`forgive_outage`].
+const AGENTS_BEAT: &str = "agents";
+
+/// Whether nobody ran `beat` for a while (takt was away, or its database), or ever did; writes
+/// the beat. An absence counts against whoever was absent only while somebody was watching.
+pub async fn was_away(
+    conn: &mut sqlx::PgConnection,
+    ctx: &Context,
+    beat: &str,
+) -> Result<bool, sqlx::Error> {
+    let gap: Option<f64> = sqlx::query_scalar(
+        "WITH previous AS (SELECT at FROM facade_sweepbeat WHERE name = $1),
+              written AS (
+                INSERT INTO facade_sweepbeat (name, at) VALUES ($1, now())
+                ON CONFLICT (name) DO UPDATE SET at = now()
+              )
+         SELECT EXTRACT(EPOCH FROM now() - at)::float8 FROM previous",
+    )
+    .bind(beat)
+    .fetch_optional(conn)
+    .await?;
+    let outage = ctx.settings.sweep_interval.as_secs_f64() * 3.0;
+    Ok(gap.is_none_or(|gap| gap > outage))
+}
+
+/// After an outage of takt's own, every socket agent that was connected, or has work under way,
+/// counts as seen just now: it could not reach anyone, and has the whole window to come back
+/// before its work is given up. Ahead of the agent sweeps; how many were forgiven.
+pub async fn forgive_outage(ctx: &Context) -> Result<usize, sqlx::Error> {
+    let mut tx = ctx.db.begin().await?;
+    let mut forgiven = 0;
+    if was_away(&mut tx, ctx, AGENTS_BEAT).await? {
+        forgiven = sqlx::query(&format!(
+            "UPDATE facade_agent a SET last_seen = $1
+              WHERE a.kind = 'WEBSOCKET' AND (a.last_seen < $1 OR a.last_seen IS NULL)
+                AND (a.connected OR EXISTS (
+                      SELECT 1 FROM facade_task t WHERE t.agent_id = a.id AND {IN_FLIGHT}))"
+        ))
+        .bind(Utc::now())
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    }
+    tx.commit().await?;
+    Ok(forgiven as usize)
+}
+
+/// Ends whose second half is missing, because the backend that wrote the first died: an end is
+/// committed, and what follows from it is written after.
+///
+/// * a higher-order child (or a move's repeat) ended, and its wrapper was not told;
+/// * a task ended, and its children still held for a decision were not cancelled.
+///
+/// Both are what the end itself would have done, and do nothing once it has. Returns the count.
+pub async fn finish_ends(ctx: &Context, limit: i64) -> Result<usize, sqlx::Error> {
+    // Long enough that the backend that wrote the end is not in the middle of it.
+    let cutoff = ago(Utc::now(), std::time::Duration::from_secs(10));
+    let untold: Vec<(i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT c.id, c.latest_event_kind,
+                (SELECT e.message FROM facade_taskevent e
+                  WHERE e.task_id = c.id AND e.kind = c.latest_event_kind ORDER BY e.id DESC LIMIT 1)
+           FROM facade_task p
+           JOIN facade_implementation i ON i.id = p.implementation_id
+           JOIN facade_task c ON c.parent_id = p.id AND c.is_higher_order_child
+          WHERE p.is_done = false AND p.latest_event_kind <> 'HELD'
+            AND c.is_done AND c.finished_at < $1
+            AND (i.higher_order_for_id IS NOT NULL OR i.id = c.implementation_id)
+            AND NOT EXISTS (SELECT 1 FROM facade_task later
+                             WHERE later.parent_id = p.id AND later.is_higher_order_child
+                               AND later.id > c.id)
+          ORDER BY c.id LIMIT $2",
+    )
+    .bind(cutoff)
+    .bind(limit)
+    .fetch_all(&ctx.db)
+    .await?;
+    let orphaned: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT p.id FROM facade_task c JOIN facade_task p ON p.id = c.parent_id
+          WHERE c.is_done = false AND c.latest_event_kind = 'HELD' AND c.dispatch_attempts = 0
+            AND c.picked_up_at IS NULL AND p.is_done AND p.finished_at < $1
+          LIMIT $2",
+    )
+    .bind(cutoff)
+    .bind(limit)
+    .fetch_all(&ctx.db)
+    .await?;
+    for (child, kind, message) in &untold {
+        transitions::unfold_to_higher_order(
+            ctx,
+            *child,
+            kind,
+            None,
+            message.as_deref(),
+            Some(true),
+        )
+        .await?;
+    }
+    for parent in &orphaned {
+        crate::holds::settle_held_children(ctx, *parent).await?;
+    }
+    Ok(untold.len() + orphaned.len())
 }
 
 /// Fail the work of websocket agents that disconnected and stayed gone past the grace
@@ -749,7 +853,7 @@ pub async fn reconcile_unpicked_tasks(ctx: &Context, limit: i64) -> Result<usize
         match decide_unpicked(ctx, task, cutoff).await? {
             Unpicked::Skip => continue,
             Unpicked::Redeliver(assign, agent) => {
-                dispatch(ctx, task, agent, *assign).await;
+                crate::backend::dispatch(ctx, task, agent, *assign).await;
             }
             Unpicked::Finalized(kind) => {
                 transitions::unfold_to_higher_order(ctx, task, kind, None, None, None).await?;
@@ -818,7 +922,10 @@ pub async fn reconcile_unreachable_assigns(
 /// Claim one due delayed task for its first dispatch, under the row lock (`_claim_due_sync`):
 /// `None` to skip, `Some(None)` when it was finalized CRITICAL, `Some(Some(..))` to dispatch
 /// after the commit.
-async fn claim_due(ctx: &Context, task: i64) -> Result<Option<Option<(Assign, i64)>>, sqlx::Error> {
+async fn claim_due(
+    ctx: &Context,
+    task: i64,
+) -> Result<Option<Option<(Handover, i64)>>, sqlx::Error> {
     let mut tx = ctx.db.begin().await?;
     let row: Option<TaskRow> = sqlx::query_as(&format!(
         "SELECT {TASK_ROW} FROM facade_task WHERE id = $1 FOR UPDATE SKIP LOCKED"
@@ -887,9 +994,10 @@ async fn claim_due(ctx: &Context, task: i64) -> Result<Option<Option<(Assign, i6
     .bind(now)
     .execute(&mut *tx)
     .await?;
+    let handover = hand_over(&mut tx, row.agent_id, assign).await?;
     tx.commit().await?;
     signals::task_saved(ctx, task, false).await;
-    Ok(Some(Some((assign, row.agent_id))))
+    Ok(Some(Some((handover, row.agent_id))))
 }
 
 /// Hand over delayed tasks whose `not_before` has passed (`dispatch_due_tasks`); a task fires
@@ -918,8 +1026,8 @@ pub async fn dispatch_due_tasks(ctx: &Context, limit: i64) -> Result<usize, sqlx
         match claim_due(ctx, task).await? {
             None => continue,
             Some(None) => {}
-            Some(Some((assign, agent))) => {
-                dispatch(ctx, task, agent, assign).await;
+            Some(Some((handover, agent))) => {
+                crate::backend::handed_over(ctx, task, agent, handover).await;
             }
         }
         acted += 1;

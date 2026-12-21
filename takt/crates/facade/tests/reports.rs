@@ -343,6 +343,57 @@ async fn each_task_numbers_its_own_events() {
 }
 
 #[tokio::test]
+async fn a_report_that_cannot_be_stored_ends_its_task_and_nothing_else() {
+    let Some(ctx) = context().await else { return };
+    let (agent, action) = agent(&ctx).await;
+    let (talks, breaks) = (
+        task(&ctx, agent, action).await,
+        task(&ctx, agent, action).await,
+    );
+    let session = format!("js-{}", uuid::Uuid::new_v4());
+    for (at, body) in [
+        // Too long, and with a character Postgres has none of: a log line, so cut and kept.
+        json!({"type": "LOG", "task": talks.to_string(), "level": "INFO",
+               "message": format!("\0{}", "x".repeat(30_001))}),
+        // A value that cannot be kept is not changed behind its caller's back.
+        json!({"type": "YIELD", "task": breaks.to_string(), "returns": {"out": "a\0b"}}),
+        json!({"type": "FAILED", "task": talks.to_string(), "error": "e".repeat(40_000)}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut body = body;
+        body["pos"] = json!(at + 1);
+        body["journal_session"] = json!(session);
+        facade::message_router::route_socket(&ctx, agent, &frame(body), None)
+            .await
+            .expect("the connection goes on");
+    }
+
+    assert_eq!(kinds(&ctx, talks).await, vec!["LOG", "FAILED"]);
+    assert_eq!(kinds(&ctx, breaks).await, vec!["CRITICAL"]);
+    assert_eq!(
+        positions::projected_position(&ctx.db, agent, &session)
+            .await
+            .unwrap(),
+        3,
+        "each position is counted, or it would come back forever"
+    );
+    let broken = breaks.to_string();
+    let told: Vec<Value> = facade::consumers::agent_queue::pending(&ctx.db, agent)
+        .await
+        .unwrap()
+        .iter()
+        .map(|frame| serde_json::from_str(frame).unwrap())
+        .collect();
+    assert!(
+        told.iter()
+            .any(|f| f["type"] == "INTERRUPT" && f["task"] == broken),
+        "the agent is told to stop it: {told:?}"
+    );
+}
+
+#[tokio::test]
 async fn numbered_frames_are_projected_once() {
     let Some(ctx) = context().await else { return };
     let (agent, action) = agent(&ctx).await;

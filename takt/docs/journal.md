@@ -170,6 +170,12 @@ effects too.
   `JOURNAL_ACK`s come in. The acknowledgements are the credit: what the server holds of one agent
   is bounded, and a backlog built up while the server was away arrives at the pace it is taken.
   A `JOURNAL_NACK` has the session it names sent again from `expected`, not everything retained.
+- A report the database will never take (a value with a NUL character, one past a limit) would
+  fail on every resend. Its position is counted, its task ends `CRITICAL` saying why, and the
+  agent is sent an `INTERRUPT`; the connection goes on. Text (a log line, an error) is worth less
+  than a task: a NUL is replaced, and what is over 30 000 characters is cut, saying so.
+- A command about a task that the agent cannot read is acknowledged like any other, and answered
+  with that task's `CRITICAL`.
 
 ### One transaction
 

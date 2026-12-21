@@ -9,25 +9,14 @@
 
 use crate::backend::{self, Control};
 use crate::context::Context;
+use crate::persist::reconcile;
 use crate::persist::transitions::{self, NewEvent};
 
 const BEAT: &str = "reaper";
 
 /// Forgive the time takt was not serving, then cancel what is due. How many were cancelled.
 pub async fn sweep(ctx: &Context, limit: i64) -> Result<usize, sqlx::Error> {
-    let gap: Option<f64> = sqlx::query_scalar(
-        "WITH previous AS (SELECT at FROM facade_sweepbeat WHERE name = $1),
-              written AS (
-                INSERT INTO facade_sweepbeat (name, at) VALUES ($1, now())
-                ON CONFLICT (name) DO UPDATE SET at = now()
-              )
-         SELECT EXTRACT(EPOCH FROM now() - at)::float8 FROM previous",
-    )
-    .bind(BEAT)
-    .fetch_optional(&ctx.db)
-    .await?;
-    let outage = ctx.settings.sweep_interval.as_secs_f64() * 3.0;
-    if gap.is_none_or(|gap| gap > outage) {
+    if reconcile::was_away(&mut *ctx.db.acquire().await?, ctx, BEAT).await? {
         // takt was not serving for a while (or never swept before): nobody was watching for
         // the windows either, so their absence starts now.
         sqlx::query(

@@ -15,10 +15,13 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use sqlx::PgConnection;
+use tokio::sync::oneshot;
+
 use crate::caller_events::{build_execution_event, EventLike};
 use crate::context::Context;
 use crate::hooks::{self, HookTarget};
-use crate::messages::{ToAgent, ToAgentFrame};
+use crate::messages::{Assign, ToAgent, ToAgentFrame};
 
 /// `AgentKind.WEBHOOK`.
 pub const WEBHOOK: &str = "WEBHOOK";
@@ -54,6 +57,40 @@ pub fn frame_text(message: ToAgent) -> String {
     .expect("a ToAgent frame serializes")
 }
 
+/// Whether an agent of this kind has its commands kept for its socket.
+fn is_socket(kind: &str) -> bool {
+    !matches!(kind, WEBHOOK | HUMAN | THING)
+}
+
+/// What is left to do for an `ASSIGN` once the transaction that handed it over is committed
+/// ([`crate::backend::handed_over`]).
+pub enum Handover {
+    /// Kept among the agent's commands, in that transaction: its connection is woken.
+    Kept,
+    /// Its agent has no commands: it is sent ([`crate::backend::dispatch`]).
+    ToSend(Box<Assign>),
+}
+
+/// Hand an `ASSIGN` over in the transaction that makes its task a dispatched one: a socket
+/// agent's is a command written with it, so neither is there without the other.
+pub async fn hand_over(
+    conn: &mut PgConnection,
+    agent: i64,
+    assign: Assign,
+) -> Result<Handover, sqlx::Error> {
+    let kind: String = sqlx::query_scalar("SELECT kind FROM facade_agent WHERE id = $1")
+        .bind(agent)
+        .fetch_one(&mut *conn)
+        .await?;
+    let assign = Box::new(assign);
+    if !is_socket(&kind) {
+        return Ok(Handover::ToSend(assign));
+    }
+    let command = agent_queue::NewCommand::of(frame_text(ToAgent::Assign(assign)));
+    agent_queue::push(&mut *conn, agent, &command).await?;
+    Ok(Handover::Kept)
+}
+
 /// Send one message to `agent` over its transport (`deliver_to_agent`). Whether the transport
 /// accepted it; a command that could not be kept is an error. `priority` (a probe's frame, a
 /// question, an order to a connection) jumps the backlog and is kept by nobody.
@@ -79,9 +116,13 @@ pub async fn deliver_to_agent(
         return Ok(true);
     }
     if kind == WEBHOOK {
-        // No queue to jump: `priority` means nothing to a hook.
-        let target = hook_target(ctx, agent).await?;
-        return Ok(hooks::deliver_to_hook(&ctx.settings, &target, &frame_text(message)).await);
+        // Behind what is on its way already, `priority` or not. Only a probe or a question
+        // waits to hear whether it arrived.
+        let arrival = send_to_hook(ctx, agent, message).await?;
+        return Ok(match arrival {
+            Some(arrival) if priority => arrival.await.unwrap_or(false),
+            arrival => arrival.is_some(),
+        });
     }
     if priority {
         let mut redis = ctx.redis.clone();
@@ -92,6 +133,52 @@ pub async fn deliver_to_agent(
     agent_queue::push(&ctx.db, agent, &command).await?;
     agent_queue::wake(ctx, agent).await;
     Ok(true)
+}
+
+/// Put a message in a HookAgent's lane ([`hooks::deliver_in_order`]).
+async fn send_to_hook(
+    ctx: &Context,
+    agent: i64,
+    message: ToAgent,
+) -> Result<Option<oneshot::Receiver<bool>>, sqlx::Error> {
+    let target = hook_target(ctx, agent).await?;
+    Ok(hooks::deliver_in_order(
+        &ctx.settings,
+        &target,
+        frame_text(message),
+    ))
+}
+
+/// Send a task's `ASSIGN` to a HookAgent. One that does not arrive is recorded as never having
+/// left (`dispatched_at` NULL): the pickup watchdog's.
+pub async fn assign_to_hook(
+    ctx: &Context,
+    task: i64,
+    agent: i64,
+    assign: Assign,
+) -> Result<(), sqlx::Error> {
+    let arrival = send_to_hook(ctx, agent, ToAgent::Assign(Box::new(assign))).await?;
+    let db = ctx.db.clone();
+    tokio::spawn(async move {
+        let arrived = match arrival {
+            Some(arrival) => arrival.await.unwrap_or(false),
+            None => false,
+        };
+        if arrived {
+            return;
+        }
+        if let Err(e) = sqlx::query(
+            "UPDATE facade_task SET dispatched_at = NULL
+              WHERE id = $1 AND is_done = false AND picked_up_at IS NULL",
+        )
+        .bind(task)
+        .execute(&db)
+        .await
+        {
+            tracing::error!(task, "recording an undelivered dispatch failed: {e}");
+        }
+    });
+    Ok(())
 }
 
 /// The routing row of a HookAgent, read fresh (`get_agent_for_delivery`).
@@ -159,7 +246,7 @@ pub async fn deliver_caller_event_to_webhook(ctx: &Context, caller: i64, event: 
         }
     };
     if let Some(mirror) = build_execution_event(event) {
-        hooks::deliver_to_hook(&ctx.settings, &target, &frame_text(mirror)).await;
+        hooks::deliver_in_order(&ctx.settings, &target, frame_text(mirror));
     }
 }
 
@@ -187,7 +274,6 @@ pub async fn order_connection(ctx: &Context, agent: i64, order: ToAgent) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::messages::Assign;
     use serde_json::Value;
 
     #[test]

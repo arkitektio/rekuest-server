@@ -7,11 +7,13 @@
 //! Delivery is persist-then-POST: the row is written first, so a failed POST is logged, never
 //! raised, and the row stays the record a redelivery works from.
 
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::settings::Settings;
 
@@ -177,6 +179,69 @@ pub async fn deliver_to_hook(settings: &Settings, agent: &HookTarget, body: &str
                 agent.id
             );
             false
+        }
+    }
+}
+
+/// How many deliveries may wait for one HookAgent; past it they are not delivered.
+const LANE_MAX: usize = 1000;
+/// How long a lane without work is kept.
+const LANE_IDLE: Duration = Duration::from_secs(60);
+
+/// A body on its way to a hook, and who wants to know whether it arrived.
+type Delivery = (Arc<Settings>, HookTarget, String, oneshot::Sender<bool>);
+
+/// The deliveries waiting in this process, by agent.
+static LANES: LazyLock<Mutex<HashMap<i64, mpsc::Sender<Delivery>>>> = LazyLock::new(Mutex::default);
+
+/// [`deliver_to_hook`], behind what is already on its way to that agent: in order, one at a
+/// time, and without the caller waiting for an endpoint that takes its time. The receiver says
+/// whether it arrived; `None` when the lane is full.
+pub fn deliver_in_order(
+    settings: &Arc<Settings>,
+    agent: &HookTarget,
+    body: String,
+) -> Option<oneshot::Receiver<bool>> {
+    let (arrived, arrival) = oneshot::channel();
+    let delivery = (settings.clone(), agent.clone(), body, arrived);
+    let mut lanes = LANES.lock().expect("hook lanes");
+    let delivery = match lanes.get(&agent.id) {
+        None => delivery,
+        Some(lane) => match lane.try_send(delivery) {
+            Ok(()) => return Some(arrival),
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                tracing::error!(
+                    agent = agent.id,
+                    "too much waits for this HookAgent: dropped"
+                );
+                return None;
+            }
+            // Its worker is gone: a new lane.
+            Err(mpsc::error::TrySendError::Closed(delivery)) => delivery,
+        },
+    };
+    let (lane, waiting) = mpsc::channel(LANE_MAX);
+    let _ = lane.try_send(delivery);
+    lanes.insert(agent.id, lane);
+    tokio::spawn(run_lane(agent.id, waiting));
+    Some(arrival)
+}
+
+async fn run_lane(agent: i64, mut waiting: mpsc::Receiver<Delivery>) {
+    loop {
+        match tokio::time::timeout(LANE_IDLE, waiting.recv()).await {
+            Ok(Some((settings, target, body, arrived))) => {
+                let _ = arrived.send(deliver_to_hook(&settings, &target, &body).await);
+            }
+            Ok(None) => return,
+            Err(_) => {
+                // Under the lock everything is sent under: nothing can slip in behind the check.
+                let mut lanes = LANES.lock().expect("hook lanes");
+                if waiting.is_empty() {
+                    lanes.remove(&agent);
+                    return;
+                }
+            }
         }
     }
 }

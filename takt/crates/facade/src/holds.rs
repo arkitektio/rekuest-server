@@ -849,6 +849,22 @@ async fn decide_child(
         }
         events.push(insert_event(&mut *tx, task, "DENIED", &denied).await?);
     }
+    // Handed over in the transaction that approves it. (What the assign is built from, the
+    // approval does not change.)
+    let mut handover = None;
+    if approved && !early {
+        let agent: i64 = sqlx::query_scalar("SELECT agent_id FROM facade_task WHERE id = $1")
+            .bind(runner)
+            .fetch_one(&mut *tx)
+            .await?;
+        if let Some(mut assign) = build_redispatch_assign(ctx, runner).await? {
+            assign.message = answer;
+            handover = Some((
+                agent,
+                crate::transport::hand_over(&mut tx, agent, assign).await?,
+            ));
+        }
+    }
     tx.commit().await?;
     for target in saved {
         signals::task_saved(ctx, target, false).await;
@@ -858,14 +874,9 @@ async fn decide_child(
     }
 
     if approved && !early {
-        let agent: i64 = sqlx::query_scalar("SELECT agent_id FROM facade_task WHERE id = $1")
-            .bind(runner)
-            .fetch_one(&ctx.db)
-            .await?;
-        match build_redispatch_assign(ctx, runner).await? {
-            Some(mut assign) => {
-                assign.message = answer;
-                crate::backend::dispatch(ctx, runner, agent, assign).await;
+        match handover {
+            Some((agent, handover)) => {
+                crate::backend::handed_over(ctx, runner, agent, handover).await
             }
             None => {
                 transitions::finalize_terminal(

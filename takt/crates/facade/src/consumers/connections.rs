@@ -13,6 +13,8 @@ use tokio::sync::mpsc;
 pub enum Control {
     /// Another connection of this agent took the lease: stop and close with `AGENT_REPLACED`.
     Displace,
+    /// This process is stopping: close with `SERVER_RESTARTING`; the agent comes back.
+    Restart,
 }
 
 /// One agent's connections in this process, by connection id.
@@ -37,6 +39,14 @@ impl Connections {
     /// How many agents have a connection in this process.
     pub fn agents(&self) -> usize {
         self.inner.lock().expect("connections lock").len()
+    }
+
+    /// Tell every connection of this process that it is stopping.
+    pub fn restart_all(&self) {
+        let inner = self.inner.lock().expect("connections lock");
+        for control in inner.values().flat_map(HashMap::values) {
+            let _ = control.send(Control::Restart);
+        }
     }
 
     /// Leave it again (on disconnect).

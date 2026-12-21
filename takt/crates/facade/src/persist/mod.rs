@@ -16,6 +16,11 @@ pub enum PersistError {
     /// `IntegrityError`). Logged; a numbered frame counts as handled.
     #[error("{0}")]
     Refused(String),
+    /// The database will never take what the frame carries (too long, a character it has no
+    /// place for): sent again, it fails again. The task it is about ends with it
+    /// (`message_router`).
+    #[error("cannot be stored: {0}")]
+    Unstorable(String),
     /// Anything else (the database is down): a numbered frame is released for its resend.
     #[error("database: {0}")]
     Database(sqlx::Error),
@@ -25,16 +30,52 @@ impl From<sqlx::Error> for PersistError {
     fn from(e: sqlx::Error) -> Self {
         match &e {
             sqlx::Error::RowNotFound => PersistError::Refused("not found".into()),
-            sqlx::Error::Database(db)
-                if db.is_unique_violation()
-                    || db.is_foreign_key_violation()
-                    || db.is_check_violation() =>
-            {
+            sqlx::Error::Database(db) if is_constraint(&e) => {
                 PersistError::Refused(db.message().to_owned())
+            }
+            sqlx::Error::Database(db) if is_unstorable(&e) => {
+                PersistError::Unstorable(db.message().to_owned())
             }
             _ => PersistError::Database(e),
         }
     }
+}
+
+/// The class of a Postgres error (the first two characters of its SQLSTATE).
+fn is_of_class(e: &sqlx::Error, classes: &[&str]) -> bool {
+    e.as_database_error()
+        .and_then(|db| db.code())
+        .is_some_and(|code| classes.iter().any(|class| code.starts_with(class)))
+}
+
+/// A constraint said no (class 23).
+pub fn is_constraint(e: &sqlx::Error) -> bool {
+    is_of_class(e, &["23"])
+}
+
+/// The value itself was refused (22: data exception, 54: a limit of the database): the same
+/// value is refused every time.
+pub fn is_unstorable(e: &sqlx::Error) -> bool {
+    is_of_class(e, &["22", "54"])
+}
+
+/// How many characters of text an event keeps (`TaskEvent.message`, `Task.latest_message`).
+pub const TEXT_MAX: usize = 30_000;
+
+/// An agent's text as the database takes it: a NUL (Postgres has none) replaced, and what is
+/// over [`TEXT_MAX`] cut, saying so. A log line is never worth a task.
+pub fn storable_text(text: &str) -> std::borrow::Cow<'_, str> {
+    let length = text.chars().count();
+    if length <= TEXT_MAX && !text.contains('\0') {
+        return text.into();
+    }
+    let text = text.replace('\0', "\u{FFFD}");
+    if length <= TEXT_MAX {
+        return text.into();
+    }
+    const ROOM: usize = 60; // for the note
+    let kept: String = text.chars().take(TEXT_MAX - ROOM).collect();
+    format!("{kept}… [{} characters cut]", length - (TEXT_MAX - ROOM)).into()
 }
 
 pub type PersistResult<T> = Result<T, PersistError>;
@@ -96,5 +137,20 @@ pub async fn run_after(ctx: &crate::context::Context, after: Vec<After>) {
             After::AgentSaved(agent) => crate::signals::agent_saved(ctx, agent, false).await,
             After::Wake(agent) => crate::consumers::agent_queue::wake(ctx, agent).await,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_is_cut_to_what_fits_and_says_so() {
+        assert_eq!(storable_text("a\0b"), "a\u{FFFD}b");
+        let fits = "ä".repeat(TEXT_MAX);
+        assert_eq!(storable_text(&fits), fits);
+        let cut = storable_text(&"ä".repeat(TEXT_MAX + 1)).into_owned();
+        assert!(cut.chars().count() <= TEXT_MAX);
+        assert!(cut.ends_with("… [61 characters cut]"), "{cut:.0}");
     }
 }

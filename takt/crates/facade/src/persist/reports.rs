@@ -206,6 +206,7 @@ async fn finalize_from_agent(
     let Some(row) = agent_task(ctx, agent, task).await? else {
         return Ok(());
     };
+    let message = message.map(|m| crate::persist::storable_text(&m).into_owned());
     let mut event = NewEvent::stamped(position_stamp(frame)).with_message(message.clone());
     // A FAILED report's code (`STATE_PRECONDITION`) is the event's value: `{"code": ...}`.
     if let FromAgent::Failed {

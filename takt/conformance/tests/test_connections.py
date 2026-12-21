@@ -18,6 +18,20 @@ async def test_another_process_is_refused_while_the_first_is_live(agents) -> Non
     assert await intruder.expect_close() == ALREADY_CONNECTED
 
 
+async def test_a_refused_registration_leaves_the_live_agent_as_it_was(agents, graphql) -> None:  # noqa: ANN001
+    api = graphql("conf_3")
+    query = "query ($id: ID!) { agent(id: $id) { specVersion } }"
+    incumbent = await agents()
+    agent_id = (await incumbent.register("conf_3", session_id=session_id(), spec_version="9.1.0"))["agent"]
+
+    intruder = await agents()
+    await intruder.send({"type": "REGISTER", "token": "conf_3", "session_id": session_id(), "spec_version": "9.2.0", "features": ["protocol_2"]})
+
+    assert (await intruder.receive())["type"] == "PROTOCOL_ERROR"
+    assert await intruder.expect_close() == ALREADY_CONNECTED
+    assert (await api(query, id=agent_id))["agent"]["specVersion"] == "9.1.0"
+
+
 async def test_force_takes_over_and_the_incumbent_is_replaced(agents) -> None:  # noqa: ANN001
     incumbent = await agents()
     agent_id = (await incumbent.register("conf_4", session_id=session_id()))["agent"]

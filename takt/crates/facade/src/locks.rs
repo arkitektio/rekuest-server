@@ -1485,7 +1485,7 @@ fn held((key, task): (String, i64)) -> HeldLock {
 
 /// The locks of `agent` that a task called by `parent` runs under (its `ASSIGN`).
 pub async fn under(
-    db: &PgPool,
+    db: impl sqlx::PgExecutor<'_>,
     parent: Option<i64>,
     agent: i64,
 ) -> Result<Vec<HeldLock>, sqlx::Error> {
