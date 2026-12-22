@@ -484,12 +484,15 @@ pub(crate) async fn implementation_row(db: &PgPool, id: i64) -> BackendResult<Im
 /// The implementation of `action` that should take `args`: the first by id whose agent is available
 /// and whose `Fits` hold, then one that cannot be tested yet because no service has described the
 /// object, which refuses it itself if it must. Refused when everyone who could be asked says no.
+///
+/// Args held in one agent's memory go to that agent.
 async fn available_implementation(
     ctx: &Context,
     action: &ActionRow,
     organization: i64,
     args: &Map<String, Value>,
 ) -> BackendResult<ImplementationRow> {
+    let holder = holder_of(ctx, organization, args).await?;
     let best: Option<(i64, i32, Option<String>)> = sqlx::query_as(&format!(
         "SELECT i.id, COALESCE(fit.verdict, 0), fit.source
            FROM facade_implementation i JOIN facade_agent a ON a.id = i.agent_id
@@ -508,13 +511,14 @@ async fn available_implementation(
               WHERE f.implementation_id = i.id
               ORDER BY verdict DESC LIMIT 1
            ) fit ON true
-          WHERE i.action_id = $2 AND {PICKABLE}
+          WHERE i.action_id = $2 AND {PICKABLE} AND ($5::bigint IS NULL OR i.agent_id = $5)
           ORDER BY 2, i.id LIMIT 1"
     ))
     .bind(live_cutoff(ctx))
     .bind(action.id)
     .bind(organization)
     .bind(Value::Object(args.clone()))
+    .bind(holder)
     .fetch_optional(&ctx.db)
     .await?;
     match best {
@@ -524,9 +528,27 @@ async fn available_implementation(
             action.name,
             source.unwrap_or_default()
         ))),
-        None => Err(BackendError::Refused(format!(
-            "No active implementation found for action {}",
-            action.name
+        None => Err(BackendError::Refused(match holder {
+            Some(holder) => format!(
+                "Agent {holder} holds the object in its memory, and cannot run {} right now",
+                action.name
+            ),
+            None => format!("No active implementation found for action {}", action.name),
+        })),
+    }
+}
+
+/// The one agent that can be given `args`, when something in them is held in its memory.
+async fn holder_of(
+    ctx: &Context,
+    organization: i64,
+    args: &Map<String, Value>,
+) -> BackendResult<Option<i64>> {
+    match crate::drawers::holders(&ctx.db, organization, args).await?[..] {
+        [] => Ok(None),
+        [holder] => Ok(Some(holder)),
+        ref holders => Err(BackendError::Refused(format!(
+            "The objects are in the memory of different agents ({holders:?}): none can be given all of them"
         ))),
     }
 }
@@ -657,12 +679,14 @@ pub(crate) async fn resolve_direct_target(
 
 /// `(action, implementation, dependencies)` from the parent's frozen dependency snapshot
 /// (`resolve_dependency_target`): a dependency keeps hitting the peer chosen when the parent
-/// was assigned, among those that can receive work right now.
+/// was assigned, among those that can receive work right now. Only `holder` can be given what is
+/// in its memory.
 async fn resolve_dependency_target(
     ctx: &Context,
     parent: Option<&str>,
     dependency: &str,
     method: Option<&str>,
+    holder: Option<i64>,
 ) -> BackendResult<(ActionRow, ImplementationRow, Value)> {
     let Some(method) = method.filter(|m| !m.is_empty()) else {
         return Err(BackendError::Refused(
@@ -706,7 +730,7 @@ async fn resolve_dependency_target(
         .as_array()
         .map(|e| e.iter().collect())
         .unwrap_or_default();
-    let ids: Vec<i64> = entries
+    let mut ids: Vec<i64> = entries
         .iter()
         .filter_map(|entry| entry.get("agent"))
         .filter_map(|agent| match agent {
@@ -715,6 +739,14 @@ async fn resolve_dependency_target(
             _ => None,
         })
         .collect();
+    if let Some(holder) = holder {
+        ids.retain(|id| *id == holder);
+        if ids.is_empty() {
+            return Err(BackendError::Refused(format!(
+                "Agent {holder} holds the object in its memory, and dependency {dependency} is not bound to it"
+            )));
+        }
+    }
     let available: Vec<i64> = sqlx::query_scalar(&format!(
         "SELECT a.id FROM facade_agent a WHERE a.id = ANY($2) AND {AVAILABLE}"
     ))
@@ -2187,11 +2219,13 @@ async fn assign_traced(
     let (action, implementation, mut dependency_dict) =
         match input.dependency.as_deref().filter(|d| !d.is_empty()) {
             Some(dependency) => {
+                let holder = holder_of(ctx, organization, &input.args).await?;
                 let (action, implementation, nested) = resolve_dependency_target(
                     ctx,
                     input.parent.as_deref(),
                     dependency,
                     input.method.as_deref(),
+                    holder,
                 )
                 .await?;
                 (action, implementation, Some(nested))

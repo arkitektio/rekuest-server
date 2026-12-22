@@ -213,6 +213,11 @@ numbered and never answered; only its own run's values go. A value shelved outsi
 run and lives until the agent drops it or restarts. A state cannot contain a memory structure: a
 registration with one is refused.
 
+A call given such a value goes to the agent that holds it (`drawers::holders`): that agent's
+implementation of the action, or its share of the dependency. It is refused when that agent cannot
+run it, or when the values are held by different agents. An implementation named in the call is
+taken as named.
+
 A `Shelve` frame upserts the drawer on `(shelve, resource_id)` with `agent_minted = true`.
 `Collect` names agent-minted drawers by `resource_id` and the rest (drawers made through GraphQL)
 by pk; the GraphQL `collect` and `unshelveMemoryDrawer` accept either form.

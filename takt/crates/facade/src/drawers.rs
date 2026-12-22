@@ -7,7 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use sqlx::PgConnection;
+use serde_json::{Map, Value};
+use sqlx::{PgConnection, PgPool};
 
 use crate::consumers::agent_queue;
 use crate::context::Context;
@@ -86,6 +87,52 @@ pub async fn collect_from_run(
         agent_queue::wake(ctx, holder).await;
     }
     Ok(())
+}
+
+/// What `args` refer to, however deep: `(identifier, object)` of each reference in them.
+fn references<'a>(value: &'a Value, found: &mut (Vec<&'a str>, Vec<&'a str>)) {
+    match value {
+        Value::Object(map) => {
+            let text = |key| map.get(key).and_then(Value::as_str);
+            if let (Some(identifier), Some(object)) = (text("__identifier"), text("object")) {
+                found.0.push(identifier);
+                found.1.push(object);
+            } else {
+                map.values().for_each(|value| references(value, found));
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| references(item, found)),
+        _ => {}
+    }
+}
+
+/// The agents that hold what `args` refer to in memory: only they can be given it. One whose
+/// process is gone holds nothing any more, so a reference to that names nobody, and the agent
+/// that gets the call says that the object is gone.
+pub async fn holders(
+    db: &PgPool,
+    organization: i64,
+    args: &Map<String, Value>,
+) -> Result<Vec<i64>, sqlx::Error> {
+    let mut found = (vec![], vec![]);
+    args.values()
+        .for_each(|value| references(value, &mut found));
+    if found.0.is_empty() {
+        return Ok(vec![]);
+    }
+    sqlx::query_scalar(
+        "SELECT DISTINCT s.agent_id
+           FROM unnest($2::text[], $3::text[]) AS named(identifier, object)
+           JOIN facade_memorydrawer d ON d.resource_id = named.object AND d.identifier = named.identifier
+           JOIN facade_memoryshelve s ON s.id = d.shelve_id
+           JOIN facade_agent a ON a.id = s.agent_id
+          WHERE a.organization_id = $1 AND d.agent_minted ORDER BY 1",
+    )
+    .bind(organization)
+    .bind(found.0)
+    .bind(found.1)
+    .fetch_all(db)
+    .await
 }
 
 /// Whether the run `root` is over. Its end waits until this transaction is through, so that a

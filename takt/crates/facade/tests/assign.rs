@@ -1066,6 +1066,63 @@ async fn the_tree_is_resolved_at_the_root_and_children_inherit_their_subtree() {
 }
 
 #[tokio::test]
+async fn an_object_in_memory_is_given_to_the_agent_that_holds_it_only() {
+    let Some(ctx) = context().await else { return };
+    let [(workflow_agent, workflow), (relay_agent, _), (leaf_agent, leaf)] = chain(&ctx).await;
+    depends_on(&ctx, workflow, "relay", relay_agent, true, false).await;
+    let principal = principal(&ctx, workflow_agent).await;
+    let assigned = echo(workflow, 1, None);
+    let root = backend::assign_with_status(&ctx, &principal, &assigned, AssignOrigin::default())
+        .await
+        .unwrap()
+        .task;
+
+    let mut held = vec![];
+    for agent in [relay_agent, leaf_agent] {
+        let object = uuid::Uuid::new_v4().simple().to_string();
+        let by = facade::registration::ShelvedBy::Agent { task: None };
+        facade::registration::shelve(&ctx.db, agent, "@test/frame", &object, None, None, by)
+            .await
+            .unwrap();
+        held.push(json!({"__identifier": "@test/frame", "object": object}));
+    }
+    let given = |x: Value| json!({"x": x}).as_object().unwrap().clone();
+
+    let call = AssignInput {
+        dependency: Some("relay".into()),
+        method: Some("echo".into()),
+        parent: Some(root.to_string()),
+        args: given(held[1].clone()),
+        ..AssignInput::default()
+    };
+    let refused = refusal(&ctx, &principal, &call).await;
+    assert!(refused.contains("relay is not bound to it"), "{refused}");
+
+    let action: i64 =
+        sqlx::query_scalar("SELECT action_id FROM facade_implementation WHERE id = $1")
+            .bind(leaf)
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap();
+    let elsewhere = AssignInput {
+        action: Some(action.to_string()),
+        args: given(json!({"deep": [held[0]]})),
+        ..AssignInput::default()
+    };
+    let refused = refusal(&ctx, &principal, &elsewhere).await;
+    assert!(
+        refused.contains("holds the object in its memory"),
+        "{refused}"
+    );
+    let both = AssignInput {
+        args: given(json!(held)),
+        ..elsewhere
+    };
+    let refused = refusal(&ctx, &principal, &both).await;
+    assert!(refused.contains("different agents"), "{refused}");
+}
+
+#[tokio::test]
 async fn a_pin_applies_at_its_own_level_only() {
     let Some(ctx) = context().await else { return };
     let [(workflow_agent, workflow), (relay_agent, relay), (leaf_agent, leaf)] = chain(&ctx).await;
