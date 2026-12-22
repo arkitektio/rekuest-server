@@ -19,6 +19,7 @@ pub mod context;
 pub mod deletion;
 pub mod demands;
 pub mod descriptors;
+pub mod drawers;
 pub mod embeddings;
 pub mod fit;
 pub mod guards;

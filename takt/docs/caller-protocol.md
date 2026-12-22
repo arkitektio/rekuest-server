@@ -260,6 +260,7 @@ Set it to `strict` once your HookAgents sign V1.
 | `Register{token, session_id, name, hash, implementations, states, locks, bloks}` | `Init{agent, hash, diagnostics, nonce, positions}` (or `ProtocolError` + close) | — |
 | `Shelve{ref, identifier, resource_id, label?, description?}` | nothing | `Collect{drawers}` when the server wants them dropped |
 | `Unshelve{ref, drawer}` | nothing | — |
+| `CollectRequest{parent, drawers}` | nothing | the agent that keeps them gets `Collect{drawers}` |
 | `AssignRequest{reference, parent, …targeting…, args}` | `AssignResponse{task, created, error}` | `BoundEvent/Queued/Assigned/Progress/Yield/Log/…` then `CompletedEvent/Error/Critical` |
 | `CancelRequest{task, auto_interrupt?}` | nothing (HTTP: `ControlResponse`) | `CancellingEvent` → `CancelledEvent` (or escalated → `InterruptedEvent`) |
 | `InterruptRequest{task}` | nothing (HTTP: `ControlResponse`) | `InterruptingEvent` → `InterruptedEvent` |

@@ -972,7 +972,7 @@ internal!(shelve, ShelveRequest, |state, request| {
         &request.resource_id,
         request.label.as_deref(),
         request.description.as_deref(),
-        false,
+        facade::registration::ShelvedBy::Api,
     )
     .await
     .map_err(BackendError::Database)?;

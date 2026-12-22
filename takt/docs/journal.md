@@ -291,7 +291,8 @@ that does not.
   `UNSHELVE {ref, drawer: resource_id}`.
 - **The server** upserts the drawer on `(agent's shelve, resource_id)`. `COLLECT`, `UNSHELVE` and the
   GraphQL drawer operations name it by `resource_id`. Drawers are cleared when a new session
-  registers, and kept when the same session reconnects.
+  registers, and kept when the same session reconnects. They are collected
+  when the run they were made in ends ([agent-protocol.md](agent-protocol.md)).
 
 ## Server storage
 

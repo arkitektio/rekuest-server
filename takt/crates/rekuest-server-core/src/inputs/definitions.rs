@@ -966,9 +966,20 @@ impl StateImplementationInputModel {
     pub fn validate(&mut self) -> Result<(), ValidationError> {
         for port in &mut self.definition.ports {
             port.validate()?;
+            if keeps_in_memory(port) {
+                return Err(ValidationError(format!(
+                    "The state {:?} cannot contain a memory structure ({:?}): one lives only as long as the workflow it was made in. Keep the object in the app and return it from an action.",
+                    self.interface, port.key
+                )));
+            }
         }
         Ok(())
     }
+}
+
+/// Whether a value of this port is, or contains, a memory structure.
+fn keeps_in_memory(port: &ReturnPortInputModel) -> bool {
+    port.kind == PortKind::MEMORY_STRUCTURE || port.children.iter().flatten().any(keeps_in_memory)
 }
 
 /// A lock's description (`LockDefinitionInputModel`).

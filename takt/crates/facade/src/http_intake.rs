@@ -127,14 +127,15 @@ pub(crate) async fn release_request(
 }
 
 /// How to answer a request the replay guard has seen, or `None` to route it anyway
-/// (`reply_for_duplicate`): an assign request and shelving are idempotent and routed; a report
+/// (`reply_for_duplicate`): an assign request, shelving and collecting are idempotent and routed; a report
 /// is acked, so the agent stops retaining it; a control request is refused (409), since acking
 /// an instruction not applied this time would be a lie; anything else is dropped.
 pub fn reply_for_duplicate(frame: &AgentFrame) -> Option<Answer> {
     match &frame.message {
-        FromAgent::AssignRequest { .. } | FromAgent::Shelve { .. } | FromAgent::Unshelve { .. } => {
-            None
-        }
+        FromAgent::AssignRequest { .. }
+        | FromAgent::Shelve { .. }
+        | FromAgent::Unshelve { .. }
+        | FromAgent::CollectRequest { .. } => None,
         FromAgent::CancelRequest { .. }
         | FromAgent::InterruptRequest { .. }
         | FromAgent::PauseRequest { .. }

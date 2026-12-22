@@ -176,9 +176,19 @@ pub async fn clear_drawers(
     .rows_affected())
 }
 
+/// Who says that an agent holds a value in memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShelvedBy<'a> {
+    /// The agent itself (a `SHELVE` frame), which addresses the value by the id it minted.
+    /// `task` is the task that shelved it: it goes with that task's run ([`crate::drawers`]).
+    Agent { task: Option<&'a str> },
+    /// A client over GraphQL: the value lives until it is unshelved or collected.
+    Api,
+}
+
 /// Record that `agent` holds `resource_id` (an `identifier`) in memory (`shelve`): upsert the
-/// drawer on its shelve, keyed by `resource_id`. `agent_minted` (a SHELVE frame) marks a drawer
-/// the agent references by that id; a later plain upsert never unsets it. The drawer's id.
+/// drawer on its shelve, keyed by `resource_id`. A later upsert over GraphQL does not change
+/// that the agent minted it, or whose run made it. The drawer's id.
 pub async fn shelve(
     db: &PgPool,
     agent: i64,
@@ -186,8 +196,24 @@ pub async fn shelve(
     resource_id: &str,
     label: Option<&str>,
     description: Option<&str>,
-    agent_minted: bool,
+    by: ShelvedBy<'_>,
 ) -> Result<i64, sqlx::Error> {
+    let (agent_minted, task) = match by {
+        ShelvedBy::Agent { task } => (true, task.and_then(|task| task.parse::<i64>().ok())),
+        ShelvedBy::Api => (false, None),
+    };
+    let mut tx = db.begin().await?;
+    let root: Option<i64> = sqlx::query_scalar(
+        "SELECT COALESCE(root_id, id) FROM facade_task WHERE id = $1 AND agent_id = $2",
+    )
+    .bind(task)
+    .bind(agent)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let over = match root {
+        Some(root) => drawers::run_is_over(&mut tx, root).await?,
+        None => false,
+    };
     let shelve: i64 = sqlx::query_scalar(
         "INSERT INTO facade_memoryshelve (name, description, agent_id, creator_id, organization_id)
          SELECT a.name || ' memory shelve', '', a.id, a.user_id, a.organization_id
@@ -196,14 +222,16 @@ pub async fn shelve(
          RETURNING id",
     )
     .bind(agent)
-    .fetch_one(db)
+    .fetch_one(&mut *tx)
     .await?;
-    sqlx::query_scalar(
-        "INSERT INTO facade_memorydrawer (shelve_id, resource_id, identifier, label, description, agent_minted)
-         VALUES ($1, $2, $3, $4, $5, $6)
+    let drawer: i64 = sqlx::query_scalar(
+        "INSERT INTO facade_memorydrawer (shelve_id, resource_id, identifier, label, description, agent_minted,
+                                          root_task)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (shelve_id, resource_id) WHERE resource_id IS NOT NULL
          DO UPDATE SET identifier = EXCLUDED.identifier, label = EXCLUDED.label, description = EXCLUDED.description,
-                       agent_minted = facade_memorydrawer.agent_minted OR EXCLUDED.agent_minted
+                       agent_minted = facade_memorydrawer.agent_minted OR EXCLUDED.agent_minted,
+                       root_task = COALESCE(EXCLUDED.root_task, facade_memorydrawer.root_task)
          RETURNING id",
     )
     .bind(shelve)
@@ -212,8 +240,14 @@ pub async fn shelve(
     .bind(label)
     .bind(description)
     .bind(agent_minted)
-    .fetch_one(db)
-    .await
+    .bind(root)
+    .fetch_one(&mut *tx)
+    .await?;
+    if let (Some(root), true) = (root, over) {
+        drawers::run_ended(&mut tx, root).await?;
+    }
+    tx.commit().await?;
+    Ok(drawer)
 }
 
 /// Why an unshelve was refused.
@@ -288,6 +322,7 @@ use crate::deletion::{
     delete_implementations, delete_materialized_bloks, delete_states, gc_action_bloks,
     gc_provided_bloks,
 };
+use crate::drawers;
 use crate::mutations::blok::sync_blok_dependencies;
 use crate::mutations::implementation::{
     check_blok_arg_descriptor_keys, create_implementation, create_ports_level_by_level,

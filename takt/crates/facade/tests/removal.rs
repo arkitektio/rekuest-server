@@ -127,9 +127,17 @@ async fn work(ctx: &Context, agent: i64) -> i64 {
     facade::persist::positions::get_or_create_session(&ctx.db, agent, "session-1")
         .await
         .unwrap();
-    facade::registration::shelve(&ctx.db, agent, "@x/y", "r1", None, None, false)
-        .await
-        .unwrap();
+    facade::registration::shelve(
+        &ctx.db,
+        agent,
+        "@x/y",
+        "r1",
+        None,
+        None,
+        facade::registration::ShelvedBy::Api,
+    )
+    .await
+    .unwrap();
     task
 }
 

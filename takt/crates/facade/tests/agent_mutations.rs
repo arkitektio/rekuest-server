@@ -94,9 +94,17 @@ async fn an_agent_is_ensured_configured_and_turned_into_a_hook() {
     )
     .await
     .unwrap();
-    facade::registration::shelve(&ctx.db, agent, "@x/y", "r1", None, None, false)
-        .await
-        .unwrap();
+    facade::registration::shelve(
+        &ctx.db,
+        agent,
+        "@x/y",
+        "r1",
+        None,
+        None,
+        facade::registration::ShelvedBy::Api,
+    )
+    .await
+    .unwrap();
 
     ensure(
         &ctx,

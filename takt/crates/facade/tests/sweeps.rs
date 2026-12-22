@@ -1440,3 +1440,84 @@ async fn the_reaper_counts_what_the_lease_changed() {
         .unwrap();
     assert_eq!(live_implementations(&ctx, action).await, (0, false));
 }
+
+// -- how long a shelved value lives -----------------------------------------------------------
+
+async fn shelved(ctx: &Context, agent: i64, task: i64) -> String {
+    let reference = uuid::Uuid::new_v4().simple().to_string();
+    let by = facade::registration::ShelvedBy::Agent {
+        task: Some(&task.to_string()),
+    };
+    facade::registration::shelve(&ctx.db, agent, "@test/frame", &reference, None, None, by)
+        .await
+        .unwrap();
+    reference
+}
+
+async fn end(ctx: &Context, task: i64) {
+    use facade::persist::transitions::{claim, Claim};
+    let ended = Claim {
+        mark_done: true,
+        by_agent: true,
+        ..Claim::to("COMPLETED")
+    };
+    assert!(claim(ctx, task, ended).await.unwrap());
+}
+
+/// What the agent was told to collect, all in all.
+async fn collected(ctx: &Context, agent: i64) -> Vec<String> {
+    queued(ctx, agent)
+        .await
+        .iter()
+        .filter(|frame| frame["type"] == "COLLECT")
+        .flat_map(|frame| frame["drawers"].as_array().unwrap().clone())
+        .map(|drawer| drawer.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_shelved_value_goes_with_the_run_it_was_made_in() {
+    let _serial = serial().await;
+    let Some(ctx) = context(settings()).await else {
+        return;
+    };
+    let (agent, action) = agent(&ctx).await;
+    let run = task(&ctx, agent, action).await;
+    let making = task(&ctx, agent, action).await;
+    let other = task(&ctx, agent, action).await;
+    sqlx::query("UPDATE facade_task SET root_id = $2, parent_id = $2 WHERE id = $1")
+        .bind(making)
+        .bind(run)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let frame = shelved(&ctx, agent, making).await;
+    let early = shelved(&ctx, agent, making).await;
+    let foreign = shelved(&ctx, agent, other).await;
+
+    // The task that made it is over, its run is not.
+    end(&ctx, making).await;
+    assert!(collected(&ctx, agent).await.is_empty());
+
+    let named = [early.clone(), foreign];
+    facade::drawers::collect_from_run(&ctx, agent, &run.to_string(), &named)
+        .await
+        .unwrap();
+    assert_eq!(
+        collected(&ctx, agent).await,
+        std::slice::from_ref(&early),
+        "its own only"
+    );
+    facade::registration::unshelve(&ctx.db, agent, &early)
+        .await
+        .unwrap();
+
+    end(&ctx, run).await;
+    assert_eq!(collected(&ctx, agent).await, [early.clone(), frame.clone()]);
+    facade::registration::unshelve(&ctx.db, agent, &frame)
+        .await
+        .unwrap();
+
+    let late = shelved(&ctx, agent, making).await;
+    assert_eq!(collected(&ctx, agent).await, [early, frame, late]);
+}

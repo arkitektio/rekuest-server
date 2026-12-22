@@ -48,6 +48,7 @@ use tokio::sync::Semaphore;
 use crate::backend::{BackendError, Control};
 use crate::consumers::agent_queue;
 use crate::context::Context;
+use crate::drawers;
 use crate::guards;
 use crate::locks;
 use crate::messages::{is_probe_task, AgentFrame, FromAgent, ToAgent};
@@ -459,6 +460,12 @@ async fn project(
         FromAgent::Shelve { .. } | FromAgent::Unshelve { .. } => {
             return shelving(ctx, agent, frame, session_id).await
         }
+        FromAgent::CollectRequest { parent, drawers } => {
+            drawers::collect_from_run(ctx, agent, parent, drawers)
+                .await
+                .map_err(RouteError::Database)?;
+            return Ok(None);
+        }
         FromAgent::AssignRequest { .. } => {
             return Ok(Some(assign_request(ctx, agent, frame).await))
         }
@@ -806,7 +813,7 @@ async fn shelving(
             resource_id,
             label,
             description,
-            ..
+            task,
         } => {
             if is_numbered(frame)
                 && session_id.is_some()
@@ -823,7 +830,9 @@ async fn shelving(
                 resource_id,
                 label.as_deref(),
                 description.as_deref(),
-                true,
+                registration::ShelvedBy::Agent {
+                    task: task.as_deref(),
+                },
             )
             .await
             .map_err(PersistError::from);

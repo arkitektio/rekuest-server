@@ -213,3 +213,20 @@ fn a_port_blok_is_checked_on_the_port_it_is_the_widget_of() {
         "{error}"
     );
 }
+
+#[test]
+fn a_state_cannot_contain_a_memory_structure() {
+    use rekuest_core::inputs::StateImplementationInputModel;
+    let state = |port: Value| -> StateImplementationInputModel {
+        serde_json::from_value(serde_json::json!({
+            "interface": "viewer", "definition": {"name": "viewer", "ports": [port]}
+        }))
+        .unwrap()
+    };
+    let frame = serde_json::json!({"key": "frame", "kind": "MEMORY_STRUCTURE", "identifier": "@x/frame", "nullable": false});
+    let frames = serde_json::json!({"key": "frames", "kind": "LIST", "nullable": false, "children": [frame.clone()]});
+    for port in [frame, frames] {
+        let refused = state(port).validate().unwrap_err();
+        assert!(refused.0.contains("memory structure"), "{refused:?}");
+    }
+}

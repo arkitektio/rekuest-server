@@ -200,10 +200,18 @@ alone does reconcile. An agent that hints nothing sends no `protocols` field: a 
 predates hints refuses the field (`deny_unknown_fields`, 3003), so hints need this takt.
 
 Shelving is never answered. The agent mints the `resource_id` itself and keeps the value:
-`Shelve{identifier, resource_id, label, description}` records it, and `Unshelve{drawer}`
+`Shelve{identifier, resource_id, label, description, task}` records it, and `Unshelve{drawer}`
 drops it, by that id. A refusal is only logged. `Collect{drawers}` remains the server's outbound request to drop drawers,
 which the agent answers with `Unshelve`. Both are twins of the GraphQL `shelveInMemoryDrawer` /
 `unshelveMemoryDrawer` mutations.
+
+A shelved value lives as long as the run it was made in (`drawers.rs`): the drawer names the root
+of `task`, and when that root ends, however it ends, the agent is told to drop the run's values
+with a `Collect` written in the transaction that ends it. One shelved after that is collected as
+it comes in. A workflow done with a value earlier says `CollectRequest{parent, drawers}`, which is
+numbered and never answered; only its own run's values go. A value shelved outside a task has no
+run and lives until the agent drops it or restarts. A state cannot contain a memory structure: a
+registration with one is refused.
 
 A `Shelve` frame upserts the drawer on `(shelve, resource_id)` with `agent_minted = true`.
 `Collect` names agent-minted drawers by `resource_id` and the rest (drawers made through GraphQL)
@@ -454,6 +462,7 @@ socket and the HookAgent HTTP intake:
 | `StateUpdate` (`StatePatch` from older agents) / `StateSnapshot` / `SessionInit` / `Lock` / `Unlock` | `persist::state::on_state_in` | append one `Patch` row for the update, write `Snapshot`s, initialize a `Session`, record the lock report |
 | `Shelve` | `registration::shelve` | upsert a `MemoryDrawer` on the agent's shelve, agent-minted; no reply |
 | `Unshelve` | `registration::unshelve` | drop the drawer if it is the agent's, by `resource_id`, else by pk; no reply |
+| `CollectRequest` | `drawers::collect_from_run` | `Collect` to the agents that keep these drawers of the run; no reply |
 | `Effect` | `persist::reports::on_report` | `TaskEvent(EFFECT)`: a value the task took from outside, kept for replay (see [journal.md](journal.md)) |
 | `Inform` | `holds` | a blok shown to a person while the task goes on |
 | `CommandAck` | the worker (`agent_queue`) | forgets the commands it covers and records the pickup of the assigns among them, as one statement |

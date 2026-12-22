@@ -242,6 +242,9 @@ pub async fn update_task_kind(
     .bind(done)
     .execute(&mut *conn)
     .await?;
+    if done {
+        crate::drawers::run_ended(&mut *conn, task).await?;
+    }
     crate::carry::follow(conn, task, kind, done).await
 }
 

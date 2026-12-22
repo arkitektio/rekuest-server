@@ -379,6 +379,12 @@ class MemoryDrawer(models.Model):
         help_text="The agent minted this drawer's reference (a numbered SHELVE): the agent addresses it by resource_id, and COLLECT names it by resource_id. False for drawers of older agents, which reference the pk.",
         db_default=False,
     )
+    root_task = models.BigIntegerField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="The id of the root task it was shelved under: when that ends, takt has the agent drop it. NULL for one shelved outside a task or over GraphQL. Not a foreign key: takt deletes tasks with SQL of its own.",
+    )
 
     class Meta:
         constraints = [
