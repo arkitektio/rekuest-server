@@ -47,15 +47,8 @@ These frames carry the numbering fields next to `id` (and `seq`, where it exists
 
 **Not numbered:**
 - `REGISTER`, `HEARTBEAT_ANSWER`, the agent's own acknowledgements (`COMMAND_ACK`, `JOURNAL_SKIP`), and
-  the two requests that are safe to lose: `PROBE_REQUEST` (a probe is ephemeral) and
-  `STATE_REVISION_REQUEST` (a read). Everything else a task sends is numbered, the requests it makes
+  the one request that is safe to lose, `STATE_REVISION_REQUEST` (a read). Everything else a task sends is numbered, the requests it makes
   included (`ASSIGN_REQUEST`, the control requests) and what it asks a person (`HELD`, `INFORM`).
-- A **probe's task reports**: frames whose `task` has the id prefix `p-` (an `ASSIGN` with
-  `probe: true`). Probes are ephemeral by design: the server keeps them in redis and never in the
-  database, so they have no durable key and are never retained or resent.
-  - State frames are the exception. A `STATE_UPDATE` a probe caused is still numbered, because the
-    `global_rev` chain must not have holes. It carries no `task_step`, and its `task` stays the
-    probe id.
 
 **Task steps also number child calls.** A task that calls another action takes the next
 `task_step` for it and sends it on `ASSIGN_REQUEST` as `parent_step`, next to `parent`. (It isn't
@@ -215,16 +208,15 @@ What the server sends an agent and must not lose is numbered the same way, in a 
   answer to a request for a child goes ahead of that child's events, which were written first. A command that commits late is numbered late, so an agent never meets
   a position below one it has handled.
 - The mirror of an event is a row that names the event; the frame is built from the event when it
-  is sent. Redis carries only what is worth nothing later: a probe's frames, a question, an order
+  is sent. Redis carries only what is worth nothing later: a question, an order
   to a connection, and the wake that tells a connection a command was committed.
 - `REGISTER` carries `commands_seen`, the highest position the process has handled (0 for a fresh
   process): the server sends from the one after. So a command written into a connection that died is
   sent again, and the agent, which hands a position on once, does not carry it out twice.
 - Not commands: `INIT`, `HEARTBEAT`, `JOURNAL_ACK`, `JOURNAL_NACK`, `PROTOCOL_ERROR`, `KICK`, `BOUNCE`,
-  the answers to unnumbered requests, and every frame of a probe, which travels on a lane of its own
-  ahead of the commands and at most once.
+  and the answers to unnumbered requests.
 - `KICK` and `BOUNCE` are **orders to a connection**, not to the agent: leaving is all an agent does
-  with one, so nothing would ever acknowledge it. They travel on the probes' lane, and one given
+  with one, so nothing would ever acknowledge it. They travel on the priority lane, and one given
   before a connection began is not sent to it (`agent_queue::is_connection_order`). An agent that
   meets one at a position (a server from before this) counts the position as seen.
 - **An assign that was never written is an outcome too.** An `ASSIGN` follows its task's commit

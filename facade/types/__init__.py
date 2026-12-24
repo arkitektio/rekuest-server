@@ -20,7 +20,6 @@ from . import (
     dependency,
     implementation,
     module,
-    probe,
     schedule,
     session,
     shelve,
@@ -76,7 +75,6 @@ from .dependency import (
 )
 from .implementation import Implementation, ImplementationInteraction
 from .module import BaseCatalog, Module
-from .probe import Probe, ProbeEvent, ProbeStats, TaskInquiry
 from .resource import Opening, Resource, ResourceBlock, Thing, ThingSource
 from .schedule import Schedule
 from .session import Session, SessionBoundary, TaskBoundary
@@ -110,6 +108,7 @@ from .task import (
     ActionAllowance,
     Task,
     TaskEvent,
+    TaskInquiry,
     TaskInstruct,
 )
 from .task_trigger import TaskTrigger
@@ -166,9 +165,6 @@ __all__ = [
     "Task",
     "Booking",
     "TaskTrigger",
-    "Probe",
-    "ProbeEvent",
-    "ProbeStats",
     "TaskInquiry",
     "TaskStats",
     "task_stats",
@@ -237,7 +233,6 @@ _SUBMODULES = (
     task,
     auth,
     blok,
-    probe,
     module,
     demand,
     dependency,

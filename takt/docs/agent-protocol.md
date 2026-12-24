@@ -359,7 +359,7 @@ survives the reconnect, and it is written in the transaction that makes it true.
   reach an agent. For a WEBSOCKET agent it inserts the command (`agent_queue::push`) and wakes the
   agent's connection. The mirror of a task event is written by the statement that inserts the event
   (`persist::transitions::insert_event`), and the answer to a numbered request with the request's
-  position (`message_router`). A probe's frame, a question and an order to a connection go to the
+  position (`message_router`). A question and an order to a connection go to the
   redis stream `{prefix}:agent:{id}:priority` instead, without a position. A WEBHOOK agent gets a
   signed POST (`hooks.rs`).
 - **Consumer:** `drain` numbers what waits (`agent_queue::number`: only the connection holding the
@@ -482,15 +482,12 @@ socket and the HookAgent HTTP intake:
 | `InquiryAnswer` | `inquiry` | resolves the question it answers; `UNKNOWN` ends the task `LOST` |
 | `InquireRequest` | `inquiry` | asks about a task this agent assigned; answered with `InquireResponse` |
 
-Frames whose task is a probe (`p-…`) go to the redis-held probe handlers (`probes/`), never to
-the database.
-
 The four lifecycle **confirmation events** are the executor's half of the two-phase controls: the
 server forwards a `Cancel` / `Interrupt` / `Pause` / `Resume`, and the executing agent reports the
 matching event above when it has acted (terminal for cancel/interrupt, non-terminal for
 pause/resume). A numbered report is confirmed by the cumulative `JournalAck`; no report gets a reply of its
 own. The router also handles the sub-assignment requests (`AssignRequest`,
-`Cancel/Interrupt/Pause/ResumeRequest`, `StateRevisionRequest`, `ProbeRequest`) through
+`Cancel/Interrupt/Pause/ResumeRequest`, `StateRevisionRequest`) through
 `persist::caller_ops` — see [caller-protocol.md](caller-protocol.md).
 
 The declaration a `Register` carries is reconciled from the handshake itself (see the
@@ -504,8 +501,7 @@ connection (3003).
 When the socket closes, `run_session` stops executing first and then tears down: it aborts the
 drain, the heartbeat and the mirror, lets the worker finish the frames it already has, leaves
 the caller group, and calls `on_agent_disconnected(agent, connection_id)`. That releases the
-lease only if it is still this connection's (a displaced one releases nothing) and fails the
-agent's probes at once. The released lease marks the agent offline; after the grace window its
+lease only if it is still this connection's (a displaced one releases nothing). The released lease marks the agent offline; after the grace window its
 still-running tasks end `LOST` (workflows are resumed) — see
 [task-lifecycle.md](task-lifecycle.md).
 

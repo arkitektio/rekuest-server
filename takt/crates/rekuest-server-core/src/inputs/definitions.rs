@@ -350,8 +350,6 @@ pub struct DefinitionInputModel {
     #[serde(default)]
     pub idempotent: bool,
     #[serde(default)]
-    pub allow_probe: bool,
-    #[serde(default)]
     pub args: Vec<ArgPortInputModel>,
     #[serde(default)]
     pub returns: Vec<ReturnPortInputModel>,

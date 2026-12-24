@@ -71,6 +71,7 @@ pub fn here(given: Option<&str>) -> Option<String> {
 /// What takt measures of tasks. The global meter's no-ops until the binary names a collector.
 pub mod measures {
     use std::sync::OnceLock;
+    use std::time::Duration;
 
     use chrono::{DateTime, Utc};
     use opentelemetry::metrics::{Counter, Histogram};
@@ -80,7 +81,14 @@ pub mod measures {
         assigned: Counter<u64>,
         pickup: Histogram<f64>,
         duration: Histogram<f64>,
+        assign: Histogram<f64>,
     }
+
+    /// In seconds: the default buckets are made for milliseconds, and would put every one of
+    /// these in the first.
+    const QUICK: [f64; 14] = [
+        0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 5.0, 30.0, 300.0,
+    ];
 
     /// Made at first use, which is after the binary set its provider: an instrument made
     /// before that stays a no-op.
@@ -97,11 +105,20 @@ pub mod measures {
                     .f64_histogram("rekuest.task.pickup.duration")
                     .with_unit("s")
                     .with_description("From a task's dispatch to its agent picking it up.")
+                    .with_boundaries(QUICK.to_vec())
                     .build(),
                 duration: meter
                     .f64_histogram("rekuest.task.duration")
                     .with_unit("s")
                     .with_description("From a task's creation to its end, by how it ended.")
+                    .build(),
+                assign: meter
+                    .f64_histogram("rekuest.assign.stage.duration")
+                    .with_unit("s")
+                    .with_description(
+                        "What takt spends on an assign, by stage: resolve, write, tell.",
+                    )
+                    .with_boundaries(QUICK.to_vec())
                     .build(),
             }
         })
@@ -114,6 +131,16 @@ pub mod measures {
     /// A task was created.
     pub fn assigned() {
         instruments().assigned.add(1, &[]);
+    }
+
+    /// The stages of an assign that made a task: what it found out before its transaction, the
+    /// transaction, and waking the agent and telling the watchers after it.
+    pub fn assign_stages(resolve: Duration, write: Duration, tell: Duration) {
+        for (stage, took) in [("resolve", resolve), ("write", write), ("tell", tell)] {
+            instruments()
+                .assign
+                .record(took.as_secs_f64(), &[KeyValue::new("stage", stage)]);
+        }
     }
 
     /// A task was picked up, having waited since `dispatched`.

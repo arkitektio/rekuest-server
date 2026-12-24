@@ -36,7 +36,6 @@ use crate::messages::{
 };
 use crate::persist::positions;
 use crate::persist::{caller_ops, leases, reconcile};
-use crate::probes;
 use crate::registration;
 use rekuest_core::inputs::ImplementAgentInputModel;
 
@@ -299,7 +298,6 @@ async fn first_frame(
             nonce,
             commands_seen,
             sessions,
-            // Probes are not tasks the server keeps: only what it could have under way.
             tasks: tasks.map(|tasks| tasks.iter().filter_map(|task| task.parse().ok()).collect()),
         },
         &declaration,
@@ -1178,8 +1176,7 @@ async fn answer_inquiry(
     sender.send(response);
 }
 
-/// The lease is released if it is still ours (`on_agent_disconnected`). Its probes fail at
-/// once; its in-flight work waits out the grace window, which is the reconcile sweep's, or with
+/// The lease is released if it is still ours (`on_agent_disconnected`). Its in-flight work waits out the grace window, which is the reconcile sweep's, or with
 /// no grace is failed right here, unless it was this server that left.
 async fn on_agent_disconnected(
     ctx: &Context,
@@ -1191,12 +1188,6 @@ async fn on_agent_disconnected(
         return Ok(()); // displaced: the new owner is authoritative
     }
     crate::signals::agent_saved(ctx, agent, false).await;
-    if let Err(e) = probes::persist::fail_all_for_agent(ctx, agent).await {
-        tracing::error!(
-            agent,
-            "failing the probes of a disconnected agent failed: {e}"
-        );
-    }
     if ctx.settings.grace.is_zero() && !restarting {
         reconcile::reconcile_orphaned_executor_work(ctx, agent).await?;
     }
@@ -1254,8 +1245,8 @@ struct EventRow {
     value: Option<Value>,
 }
 
-/// Forward what arrives in the caller group (`channel_TaskEventCreatedEvent`,
-/// `channel_probe_event_broadcast`), and re-join it hourly. Only a task event's `event` branch is
+/// Forward what arrives in the caller group (`channel_TaskEventCreatedEvent`), and re-join it
+/// hourly. Only a task event's `event` branch is
 /// forwarded: a `create` is covered by the `ASSIGN_RESPONSE`. Best effort, like every mirror.
 async fn mirror(ctx: Context, caller: i64, mirror: Mirror, sender: Sender, turn: Turn) {
     let Mirror { channel, mut inbox } = mirror;

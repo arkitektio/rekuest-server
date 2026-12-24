@@ -415,25 +415,27 @@ Retention is an takt sweep (`retention.rs`), run on every 60th tick, one batch a
   instructs and patches; trees with any member that is not done are skipped. The default, `0`,
   disables it — deletion also removes runs from replay discovery, so it is an explicit operator
   opt-in.
-- Terminal *ephemeral* trees (the runs of a schedule with `ephemeral_runs`) have their own,
-  shorter horizon, `rekuest.ephemeral_task_retention`, which is on by default.
+- Terminal *ephemeral* tasks have their own, shorter horizon,
+  `rekuest.ephemeral_task_retention`, which is on by default (next section).
 - Processed signals older than `rekuest.signal_retention` are deleted; the runs they caused
   keep their tasks.
 
 Control ops (cancel/interrupt/pause/resume) write a `TaskInstruct` audit row naming the
 requesting caller.
 
-## Ephemeral work is a Probe, not a Task
+## Ephemeral tasks
 
-Work that should leave no history is not a Task at all — it is an **ephemeral Probe**
-(`probes/`): the `probe` GraphQL mutation (internal route `probe`) dispatches the same `Assign` wire message
-under a `p-…` id, all server state lives in redis under a TTL, and no Task/TaskEvent rows
-are ever written. Probes trade every Task guarantee (crash recovery, replay, locks, DB
-provenance lineage) for latency and zero storage — built for hover-frequency interactive
-work. Two contracts keep the concepts honest: the action author must declare
-`allow_probe` on the definition (a non-identity-bearing qualifier like
-`pure`/`idempotent` — the `probe` mutation refuses undeclared actions), and the `Assign`
-wire message carries `probe: true` so the agent knows it is running a probe (no
-history, no sub-assignment, no locks) rather than a task. `Task.ephemeral` is something else:
-it marks a schedule's housekeeping runs, which are real tasks with a short retention.
-`capture` independently controls whether logs/events are retained for debugging.
+A caller marks a run it does not want to keep with `ephemeral` (GraphQL `assign`, the session and
+`ASSIGN_REQUEST` alike): a preview, a live parameter tweak. A schedule does it with
+`ephemeral_runs`. It is an ordinary task in every other way: it is recorded, survives a crash,
+takes locks and signs its provenance. What differs:
+
+- what it calls is ephemeral too;
+- it is never offered for replay;
+- it is dropped `ephemeral_task_retention` after it ended, with what it called. One called by an
+  ordinary run waits until that run is over: a resumed workflow reads its results back.
+
+**A task that returned a stored structure keeps its row**, and so do its callers within the
+ephemeral tree: the data's provenance names it. Events, instructs and patches still go. Only
+returned structures count, so an action that creates data without returning it loses its record:
+`ephemeral` is for previews. `capture` independently controls whether logs/events are retained for debugging.

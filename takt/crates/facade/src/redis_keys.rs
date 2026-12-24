@@ -1,6 +1,6 @@
 //! Every redis key this service owns, under one configurable namespace (`facade/redis_keys.py`).
 //!
-//! Redis is shared infrastructure: the channel layer, the agent queues, probe state and the
+//! Redis is shared infrastructure: the channel layer, the agent queues and the
 //! reaper's tick token all live on one instance, next to every other arkitekt service, and
 //! in some setups next to a second rekuest deployment. `REDIS_KEY_PREFIX` scopes them.
 

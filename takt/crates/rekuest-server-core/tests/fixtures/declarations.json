@@ -15,7 +15,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -101,7 +100,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -197,7 +195,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -288,7 +285,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "to",
@@ -401,7 +397,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -610,7 +605,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -829,7 +823,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -1048,7 +1041,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "to",
@@ -1289,7 +1281,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -1357,7 +1348,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -1443,7 +1433,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -1511,7 +1500,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -1597,7 +1585,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -1711,7 +1698,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -1785,7 +1771,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -1876,7 +1861,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -1950,7 +1934,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -2041,7 +2024,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -2174,7 +2156,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -2242,7 +2223,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -2346,7 +2326,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -2432,7 +2411,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -2536,7 +2514,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -2640,7 +2617,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -2736,7 +2712,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -2810,7 +2785,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -2918,7 +2892,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -3009,7 +2982,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "left",
@@ -3117,7 +3089,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -3225,7 +3196,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -3417,7 +3387,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -4111,7 +4080,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -4879,7 +4847,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -5591,7 +5558,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -6420,7 +6386,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -7137,7 +7102,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -7924,7 +7888,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -8658,7 +8621,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "text",
@@ -9450,7 +9412,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -9558,7 +9519,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "volume",
@@ -9682,7 +9642,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -9848,7 +9807,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "trace",
@@ -10029,7 +9987,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -10125,7 +10082,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "name",
@@ -10237,7 +10193,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [],
@@ -10286,7 +10241,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -10354,7 +10308,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -10440,7 +10393,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -10518,7 +10470,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [],
       "returns": [
        {
@@ -10574,7 +10525,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "path",
@@ -10648,7 +10598,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "image",
@@ -10739,7 +10688,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "labels",
@@ -10837,7 +10785,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -11059,7 +11006,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -11246,7 +11192,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "x_um",
@@ -11377,7 +11322,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [],
@@ -11443,7 +11387,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -11521,7 +11464,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [],
       "returns": [
        {
@@ -11593,7 +11535,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "name",
@@ -11689,7 +11630,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -11768,7 +11708,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -11863,7 +11802,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "image",
@@ -11948,7 +11886,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "image",
@@ -12121,7 +12058,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -12191,7 +12127,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -12279,7 +12214,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -12414,7 +12348,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "barcode",
@@ -12490,7 +12423,6 @@
       "stateful": true,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "well",
@@ -12583,7 +12515,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "well",
@@ -12680,7 +12611,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -13048,7 +12978,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "image",
@@ -13673,7 +13602,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "dataset",
@@ -13998,7 +13926,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "catalogs": [],
       "port_groups": [],
       "args": [
@@ -14153,7 +14080,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "x",
@@ -14451,7 +14377,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "x",
@@ -14548,7 +14473,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [],
       "returns": [],
       "kind": "FUNCTION",
@@ -14670,7 +14594,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "route",
@@ -14864,7 +14787,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "q",
@@ -15049,7 +14971,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "o",
@@ -15314,7 +15235,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "limit",
@@ -15543,7 +15463,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "f",
@@ -22322,7 +22241,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "slides",
@@ -23050,7 +22968,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "slides",
@@ -23555,7 +23472,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "slides",
@@ -24686,7 +24602,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "slides",
@@ -25029,7 +24944,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "slides",
@@ -25461,7 +25375,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "slides",
@@ -25704,7 +25617,6 @@
       "stateful": false,
       "pure": false,
       "idempotent": false,
-      "allow_probe": false,
       "args": [
        {
         "key": "slides",

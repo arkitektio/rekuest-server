@@ -60,13 +60,7 @@ pub async fn delete_tasks(conn: &mut PgConnection, tasks: &[i64]) -> Result<(), 
         &all,
     )
     .await?;
-    // What was kept for an agent about a task that is gone has nothing left to say.
-    exec(
-        conn,
-        "DELETE FROM facade_command WHERE task = ANY($1)",
-        &all,
-    )
-    .await?;
+    delete_task_history(conn, &all).await?;
     exec(
         conn,
         "UPDATE facade_signal SET causing_task_id = NULL WHERE causing_task_id = ANY($1)",
@@ -89,24 +83,6 @@ pub async fn delete_tasks(conn: &mut PgConnection, tasks: &[i64]) -> Result<(), 
     .await?;
     exec(
         conn,
-        "DELETE FROM facade_taskevent WHERE task_id = ANY($1) OR delegated_to_id = ANY($1)",
-        &all,
-    )
-    .await?;
-    exec(
-        conn,
-        "DELETE FROM facade_taskinstruct WHERE task_id = ANY($1)",
-        &all,
-    )
-    .await?;
-    exec(
-        conn,
-        "DELETE FROM facade_patch WHERE task_id = ANY($1)",
-        &all,
-    )
-    .await?;
-    exec(
-        conn,
         "UPDATE facade_occupancy SET task_id = NULL WHERE task_id = ANY($1)",
         &all,
     )
@@ -119,6 +95,48 @@ pub async fn delete_tasks(conn: &mut PgConnection, tasks: &[i64]) -> Result<(), 
     .await?;
     delete_task_bloks(conn, &all).await?;
     exec(conn, "DELETE FROM facade_task WHERE id = ANY($1)", &all).await
+}
+
+/// What was recorded of tasks: their events, instructs and patches, and what still waits for an
+/// agent about them.
+async fn delete_task_history(conn: &mut PgConnection, tasks: &[i64]) -> Result<(), sqlx::Error> {
+    for statement in [
+        "DELETE FROM facade_command WHERE task = ANY($1)",
+        "DELETE FROM facade_taskevent WHERE task_id = ANY($1) OR delegated_to_id = ANY($1)",
+        "DELETE FROM facade_taskinstruct WHERE task_id = ANY($1)",
+        "DELETE FROM facade_patch WHERE task_id = ANY($1)",
+    ] {
+        exec(conn, statement, tasks).await?;
+    }
+    Ok(())
+}
+
+/// Ephemeral tasks and what is below them, except the rows of those that returned a stored
+/// structure and of their callers: the data names the task it came from. Those lose their
+/// history.
+pub async fn prune_tasks(conn: &mut PgConnection, tops: &[i64]) -> Result<(), sqlx::Error> {
+    let tree: Vec<(i64, bool)> = sqlx::query_as(
+        "WITH RECURSIVE tree(id, parent_id, action_id) AS (
+             SELECT id, NULL::bigint, action_id FROM facade_task WHERE id = ANY($1)
+             UNION
+             SELECT t.id, t.parent_id, t.action_id FROM facade_task t JOIN tree ON t.parent_id = tree.id
+         ), kept(id, parent_id) AS (
+             SELECT tree.id, tree.parent_id FROM tree JOIN facade_action a ON a.id = tree.action_id
+              WHERE jsonb_path_exists(a.returns, '$.** ? (@.kind == \"STRUCTURE\")')
+                AND EXISTS (SELECT 1 FROM facade_taskevent e
+                             WHERE e.task_id = tree.id AND e.kind = 'YIELD')
+             UNION
+             SELECT tree.id, tree.parent_id FROM tree JOIN kept ON tree.id = kept.parent_id
+         ) SELECT id, id IN (SELECT id FROM kept) FROM tree",
+    )
+    .bind(tops)
+    .fetch_all(&mut *conn)
+    .await?;
+    let (kept, gone): (Vec<_>, Vec<_>) = tree.into_iter().partition(|(_, kept)| *kept);
+    let [kept, gone] =
+        [kept, gone].map(|tasks| tasks.into_iter().map(|(id, _)| id).collect::<Ids>());
+    delete_tasks(conn, &gone).await?;
+    delete_task_history(conn, &kept).await
 }
 
 /// What tasks showed (CASCADE on `owner_task`): their materializations, and the bloks made from

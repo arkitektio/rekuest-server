@@ -216,7 +216,7 @@ The same key signs the service tokens of the internal API and of requests to the
 | Canonical args hash | `provenance/canonical.rs` |
 | Human classification | `provenance/principal.rs` |
 | Audience derivation (registration) | `provenance/audience.rs` |
-| Claim builder + signer | `provenance/mint.rs` (`mint_token_for_task`) |
+| Claim builder + signer | `provenance/mint.rs` (`mint_token`) |
 | Mint at dispatch | `backend.rs` (`assign_with_status`, `assign_higher_order`); a redelivered Assign gets a fresh token (`persist/reconcile.rs`, `redispatch_token`) |
 | Verifying this rekuest's own token (a signal's causing task) | `provenance/verify.rs` |
 | Token on the wire | `Assign.token` (the `rekuest-protocol` crate) |

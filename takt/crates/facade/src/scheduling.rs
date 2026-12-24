@@ -189,7 +189,7 @@ pub async fn reassign(
     let action = action_row(&ctx.db, row.action_id).await?;
     let new = match (implementation, agent) {
         (Some(implementation), _) => {
-            let implementation = implementation_row(&ctx.db, parse_id(implementation)?).await?;
+            let implementation = implementation_row(ctx, parse_id(implementation)?).await?;
             if implementation.action_id != action.id {
                 return Err(BackendError::Refused(format!(
                     "Implementation {} is not of the task's action {}.",
@@ -208,7 +208,9 @@ pub async fn reassign(
             }
             implementation
         }
-        (None, Some(agent)) => implementation_on(ctx, &action, parse_id(agent)?, later).await?,
+        (None, Some(agent)) => {
+            implementation_on(ctx, &action, organization, parse_id(agent)?, later).await?
+        }
         (None, None) => {
             return Err(BackendError::Refused(
                 "Name the agent or the implementation to give the task to.".into(),
@@ -352,7 +354,7 @@ pub async fn reassign_if_possible(
     .await?;
     let later = scheduled_for(row.not_before);
     for candidate in candidates {
-        let new = implementation_row(&ctx.db, candidate).await?;
+        let new = implementation_row(ctx, candidate).await?;
         if !agent_can_take(ctx, new.agent_id, later).await? {
             continue;
         }

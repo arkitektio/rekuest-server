@@ -638,3 +638,29 @@ class ActionAllowance:
     run: Task | None = strawberry_django.field(
         description="The root task it holds under; null for every run of the user."
     )
+
+
+@strawberry.type(
+    description="What is known of a task someone asked about: what its agent said of it, or, where the agent was not asked (it is away, or has not acknowledged the assign yet), what the server knows."
+)
+class TaskInquiry:
+    task: strawberry.ID
+    status: enums.TaskStatus | None = strawberry.field(
+        description="What the agent said; ENDED for a task the server already closed. Null where the agent was not asked or did not answer: `detail` says why."
+    )
+    asked: bool = strawberry.field(description="Whether the agent was asked.")
+    detail: str | None = strawberry.field(
+        description="Why the agent was not asked, or why there is no answer."
+    )
+    step: int | None = strawberry.field(
+        description="The last step the task reported, as the agent has it."
+    )
+    reported_at: datetime.datetime | None = strawberry.field(
+        description="When the task last reported anything, as the agent has it."
+    )
+    progress: int | None = strawberry.field(
+        description="What the task last said of its progress, as the agent has it."
+    )
+    message: str | None = strawberry.field(
+        description="The message of its last progress or log, as the agent has it."
+    )

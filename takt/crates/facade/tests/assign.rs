@@ -1,6 +1,6 @@
-//! Assign, control, guards and probes against a database the Python server migrated: the
+//! Assign, control and guards against a database the Python server migrated: the
 //! idempotency of an assign (a concurrent duplicate included), control ownership and its
-//! escalation columns, a workflow's guard, and a probe's life in redis. Needs
+//! escalation columns, and a workflow's guard. Needs
 //! `TAKT_TEST_DATABASE_URL` and `TAKT_TEST_REDIS_URL` (`eval "$(scripts/test-db.sh)"`).
 
 use std::sync::Arc;
@@ -16,7 +16,6 @@ use facade::messages::{AgentFrame, ToAgent};
 use facade::provenance::keys::InstanceKey;
 use facade::settings::Settings;
 use facade::Context;
-use redis::AsyncCommands;
 use serde_json::{json, Value};
 
 /// The conformance stack's instance key.
@@ -93,21 +92,20 @@ async fn agent(ctx: &Context, organization: Option<&str>) -> i64 {
 }
 
 /// An action of `agent` with one `INT` port `x`, and its implementation: `(action, implementation)`.
-async fn action(ctx: &Context, agent: i64, allow_probe: bool) -> (i64, i64) {
+async fn action(ctx: &Context, agent: i64) -> (i64, i64) {
     let unique = uuid::Uuid::new_v4().simple().to_string();
     let ports =
         json!([{"key": "x", "kind": "INT", "nullable": false, "effects": [], "validators": []}]);
     let action: i64 = sqlx::query_scalar(
-        "INSERT INTO facade_action (defined_at, key, version, pure, idempotent, allow_probe, stateful,
+        "INSERT INTO facade_action (defined_at, key, version, pure, idempotent, stateful,
                                     kind, name, description, scope, hash, args, returns,
                                     arg_count, return_count, app_id, organization_id)
-         SELECT now(), 'echo', '1', false, false, $3, false, 'FUNCTION', 'Echo', '', 'GLOBAL', $2,
-                $4, '[]', 1, 0, a.app_id, a.organization_id FROM facade_agent a WHERE a.id = $1
+         SELECT now(), 'echo', '1', false, false, false, 'FUNCTION', 'Echo', '', 'GLOBAL', $2,
+                $3, '[]', 1, 0, a.app_id, a.organization_id FROM facade_agent a WHERE a.id = $1
          RETURNING id",
     )
     .bind(agent)
     .bind(format!("hash-{unique}"))
-    .bind(allow_probe)
     .bind(&ports)
     .fetch_one(&ctx.db)
     .await
@@ -213,7 +211,7 @@ async fn instructs(ctx: &Context, task: i64) -> Vec<(String, Option<i64>)> {
 /// agent with `memory_mib` to test it against.
 async fn fitting_action(ctx: &Context, agents: &[(i64, Option<i64>)]) -> i64 {
     let (first, _) = agents[0];
-    let (action, implementation) = action(ctx, first, false).await;
+    let (action, implementation) = action(ctx, first).await;
     sqlx::query("UPDATE facade_action SET args = $2 WHERE id = $1")
         .bind(action)
         .bind(
@@ -343,7 +341,7 @@ async fn an_action_goes_to_the_first_agent_it_fits() {
 async fn a_stateful_action_is_assigned_to_a_named_agent() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (stateful, implementation) = action(&ctx, executor, false).await;
+    let (stateful, implementation) = action(&ctx, executor).await;
     let hash: String =
         sqlx::query_scalar("UPDATE facade_action SET stateful = true WHERE id = $1 RETURNING hash")
             .bind(stateful)
@@ -422,7 +420,7 @@ async fn a_stateful_action_is_assigned_to_a_named_agent() {
 async fn an_assign_is_persisted_dispatched_once_and_deduped() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
     let reference = uuid::Uuid::new_v4().to_string();
 
@@ -510,7 +508,7 @@ async fn a_delegated_task_carries_the_roots_assigner() {
     let human = agent(&ctx, Some(&organization)).await;
     let delegate = agent(&ctx, Some(&organization)).await;
     let executor = agent(&ctx, Some(&organization)).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let root_caller = principal(&ctx, human).await;
     let delegating = principal(&ctx, delegate).await;
 
@@ -570,7 +568,7 @@ async fn a_delegated_task_carries_the_roots_assigner() {
 async fn an_empty_reference_is_not_a_reference() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
 
     let mut tasks = vec![];
@@ -596,7 +594,7 @@ async fn an_empty_reference_is_not_a_reference() {
 async fn a_reference_names_one_action_with_one_set_of_arguments() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
     let reference = uuid::Uuid::new_v4().to_string();
 
@@ -632,7 +630,7 @@ async fn a_reference_names_one_action_with_one_set_of_arguments() {
 
     // Another implementation under the same reference.
     let other_agent = agent(&ctx, None).await;
-    let (_, other) = action(&ctx, other_agent, false).await;
+    let (_, other) = action(&ctx, other_agent).await;
     let refused = refusal(&ctx, &principal, &echo(other, 1, Some(&reference))).await;
     assert!(
         refused.contains("which was assigned to something else"),
@@ -652,7 +650,7 @@ async fn a_reference_names_one_action_with_one_set_of_arguments() {
 async fn a_concurrent_duplicate_has_one_winner() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
     let reference = uuid::Uuid::new_v4().to_string();
 
@@ -691,7 +689,7 @@ async fn a_concurrent_duplicate_has_one_winner() {
 async fn children_dedupe_by_step_and_key_and_a_changed_call_is_refused() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
     let parent = backend::assign_with_status(
         &ctx,
@@ -760,7 +758,7 @@ async fn children_dedupe_by_step_and_key_and_a_changed_call_is_refused() {
 async fn args_are_validated_and_roots_come_only_from_humans() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
 
     let unknown = AssignInput {
@@ -830,7 +828,7 @@ async fn an_optional_dependency_may_stay_unbound() {
     let principal = principal(&ctx, executor).await;
 
     // Required and unmapped: refused.
-    let (_, required) = action(&ctx, executor, false).await;
+    let (_, required) = action(&ctx, executor).await;
     dependency(&ctx, required, "camera", false, None).await;
     let refused = backend::assign_with_status(
         &ctx,
@@ -849,7 +847,7 @@ async fn an_optional_dependency_may_stay_unbound() {
     // Optional and unmapped: the task runs with the dependency unbound, whatever its minimum.
     let executor = agent(&ctx, None).await;
     let principal = self::principal(&ctx, executor).await;
-    let (_, optional) = action(&ctx, executor, false).await;
+    let (_, optional) = action(&ctx, executor).await;
     dependency(&ctx, optional, "stage", true, Some(2)).await;
     let assigned = backend::assign_with_status(
         &ctx,
@@ -952,7 +950,7 @@ async fn chain(ctx: &Context) -> [(i64, i64); 3] {
     let mut links = [(0, 0); 3];
     for link in &mut links {
         let agent = agent(ctx, Some(&organization)).await;
-        *link = (agent, action(ctx, agent, false).await.1);
+        *link = (agent, action(ctx, agent).await.1);
     }
     links
 }
@@ -1257,7 +1255,7 @@ async fn an_unmet_dependency_below_refuses_the_root_and_a_dry_run_reports_it() {
     // An agent of another organization cannot be pinned: it binds nothing, and the dry run
     // says why; an assign pinned to it is refused, never run on whatever is left.
     let foreign = agent(&ctx, None).await;
-    action(&ctx, foreign, false).await;
+    action(&ctx, foreign).await;
     let tree = backend::resolve_dependencies(
         &ctx,
         &principal,
@@ -1328,7 +1326,7 @@ async fn a_dependency_by_hash_binds_its_implementer_and_a_stateful_one_only_one(
     let Some(ctx) = context().await else { return };
     let organization = format!("o-{}", uuid::Uuid::new_v4().simple());
     let runner = agent(&ctx, Some(&organization)).await;
-    let (_, flow) = action(&ctx, runner, false).await;
+    let (_, flow) = action(&ctx, runner).await;
     let stage = agent(&ctx, Some(&organization)).await;
     let step = fitting_action(&ctx, &[(stage, None)]).await;
     let (hash, on_stage): (String, i64) = sqlx::query_as(
@@ -1403,7 +1401,7 @@ async fn a_dependency_by_hash_binds_its_implementer_and_a_stateful_one_only_one(
 async fn an_auto_resolvable_dependency_without_an_app_is_unbound() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
     let declare = |key: &'static str, optional: bool| {
         sqlx::query(
@@ -1439,9 +1437,9 @@ async fn an_assign_request_answers_and_a_resend_is_not_created_again() {
     let Some(ctx) = context().await else { return };
     let caller = agent(&ctx, None).await;
     let executor = agent(&ctx, None).await;
-    let (_, parent_implementation) = action(&ctx, caller, false).await;
+    let (_, parent_implementation) = action(&ctx, caller).await;
     // Addressed by agent + interface, the executor's implementation of `echo`.
-    action(&ctx, executor, false).await;
+    action(&ctx, executor).await;
     // An unattended run (AUTO): its children are handed on without anyone approving them.
     let parent = backend::assign_with_status(
         &ctx,
@@ -1521,8 +1519,8 @@ async fn only_the_caller_controls_and_the_deadlines_are_columns() {
     let caller = agent(&ctx, Some(&organization)).await;
     let stranger = agent(&ctx, Some(&organization)).await;
     let executor = agent(&ctx, Some(&organization)).await;
-    let (_, parent_implementation) = action(&ctx, caller, false).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, parent_implementation) = action(&ctx, caller).await;
+    let (_, implementation) = action(&ctx, executor).await;
     // An unattended run (AUTO): its children are handed on without anyone approving them.
     let parent = backend::assign_with_status(
         &ctx,
@@ -1672,7 +1670,7 @@ async fn only_the_caller_controls_and_the_deadlines_are_columns() {
 async fn a_delayed_task_waits_and_a_cancel_settles_it() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
     let delayed = AssignInput {
         not_before: Some(Utc::now() + chrono::Duration::hours(1)),
@@ -1749,8 +1747,8 @@ async fn a_guard_sees_changes_but_not_its_own() {
     let Some(ctx) = context().await else { return };
     let workflow_agent = agent(&ctx, None).await;
     let owner = agent(&ctx, None).await;
-    let (_, workflow) = action(&ctx, workflow_agent, false).await;
-    let (_, dispense) = action(&ctx, owner, false).await;
+    let (_, workflow) = action(&ctx, workflow_agent).await;
+    let (_, dispense) = action(&ctx, owner).await;
     let session = format!("s-{}", uuid::Uuid::new_v4());
     sqlx::query("UPDATE facade_agent SET active_session_id = $2 WHERE id = $1")
         .bind(owner)
@@ -1911,160 +1909,6 @@ async fn a_guard_sees_changes_but_not_its_own() {
     );
 }
 
-#[tokio::test]
-async fn a_probe_lives_in_redis_and_mirrors_to_its_requester() {
-    let Some(ctx) = context().await else { return };
-    let organization = format!("o-{}", uuid::Uuid::new_v4().simple());
-    let requester = agent(&ctx, Some(&organization)).await;
-    let executor = agent(&ctx, Some(&organization)).await;
-    let (action, _) = action(&ctx, executor, true).await;
-    let caller = facade::persist::caller_ops::get_or_create_caller_id(&ctx.db, requester)
-        .await
-        .unwrap();
-    let (channel, mut inbox) = ctx.channel_layer.subscribe("specific").await.unwrap();
-    ctx.channel_layer
-        .group_add(&format!("task_caller_{caller}"), &channel)
-        .await
-        .unwrap();
-
-    let reply = route(
-        &ctx,
-        requester,
-        &frame(json!({"type": "PROBE_REQUEST", "action": action.to_string(), "args": {"x": 2}})),
-        None,
-    )
-    .await
-    .unwrap();
-    let Some(ToAgent::ProbeResponse {
-        probe: Some(probe),
-        error: None,
-        ..
-    }) = reply
-    else {
-        panic!("{reply:?}")
-    };
-    assert!(probe.starts_with("p-"));
-    let assign = queued(&ctx, executor).await;
-    let assign = assign
-        .iter()
-        .find(|f| f["task"] == probe)
-        .expect("the probe's ASSIGN");
-    assert_eq!(
-        (assign["probe"].clone(), assign["args"].clone()),
-        (json!(true), json!({"x": 2}))
-    );
-    let claims = ctx
-        .settings
-        .instance_key
-        .as_ref()
-        .unwrap()
-        .verify_jwt(assign["token"].as_str().unwrap())
-        .unwrap()
-        .1;
-    assert_eq!(
-        (
-            claims["tsk"].clone(),
-            claims["rtk"].clone(),
-            claims["ptk"].clone()
-        ),
-        (json!(probe), json!(probe), Value::Null)
-    );
-
-    let report = |kind: &str| frame(json!({"type": kind, "task": probe}));
-    assert!(route(&ctx, executor, &report("STARTED"), None)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(route(&ctx, executor, &report("COMPLETED"), None)
-        .await
-        .unwrap()
-        .is_none());
-    // The resent terminal is not published again.
-    assert!(route(&ctx, executor, &report("COMPLETED"), None)
-        .await
-        .unwrap()
-        .is_none());
-    // An agent cannot control a probe.
-    let reply = route(
-        &ctx,
-        requester,
-        &frame(json!({"type": "CANCEL_REQUEST", "task": probe})),
-        None,
-    )
-    .await
-    .unwrap();
-    assert!(
-        matches!(&reply, Some(ToAgent::ControlResponse { accepted: false, error: Some(e), .. }) if e.starts_with("Probes are controlled by their caller")),
-        "{reply:?}"
-    );
-
-    let mut seen = vec![];
-    while seen.len() < 2 {
-        let message = tokio::time::timeout(std::time::Duration::from_secs(5), inbox.recv())
-            .await
-            .expect("the probe's events reach the requester's caller group")
-            .unwrap();
-        let payload = kante::channel::payload_of(&message, "probe_event_broadcast").unwrap();
-        seen.push((
-            payload["kind"].as_str().unwrap().to_owned(),
-            payload["seq"].as_i64().unwrap(),
-        ));
-    }
-    assert_eq!(seen, vec![("STARTED".into(), 1), ("COMPLETED".into(), 2)]);
-    assert!(
-        tokio::time::timeout(std::time::Duration::from_millis(300), inbox.recv())
-            .await
-            .is_err(),
-        "one COMPLETED"
-    );
-
-    let mut redis = ctx.redis.clone();
-    let state: std::collections::HashMap<String, String> = redis
-        .hgetall(format!("rekuest:probe:{probe}"))
-        .await
-        .unwrap();
-    assert_eq!(state.get("done").map(String::as_str), Some("COMPLETED"));
-    let inflight: i64 = redis
-        .get(format!("rekuest:probe-inflight:{caller}"))
-        .await
-        .unwrap();
-    assert_eq!(inflight, 0, "the slot is given back");
-
-    // A second probe dies with its agent.
-    let Some(ToAgent::ProbeResponse {
-        probe: Some(second),
-        ..
-    }) = route(
-        &ctx,
-        requester,
-        &frame(json!({"type": "PROBE_REQUEST", "action": action.to_string(), "args": {"x": 3}})),
-        None,
-    )
-    .await
-    .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(
-        facade::probes::persist::fail_all_for_agent(&ctx, executor)
-            .await
-            .unwrap(),
-        1
-    );
-    let state: std::collections::HashMap<String, String> = redis
-        .hgetall(format!("rekuest:probe:{second}"))
-        .await
-        .unwrap();
-    assert_eq!(
-        (
-            state.get("done").map(String::as_str),
-            state.get("err").map(String::as_str)
-        ),
-        (Some("CRITICAL"), Some("Agent disconnected"))
-    );
-    ctx.channel_layer.unsubscribe(&channel);
-}
-
 /// A space of `agent`'s organization (and user), named `name`.
 async fn space(ctx: &Context, agent: i64, name: &str) -> i64 {
     sqlx::query_scalar(
@@ -2090,7 +1934,7 @@ async fn space_of(ctx: &Context, task: i64) -> Option<i64> {
 async fn a_root_run_keeps_the_space_it_was_started_in() {
     let Some(ctx) = context().await else { return };
     let executor = agent(&ctx, None).await;
-    let (_, implementation) = action(&ctx, executor, false).await;
+    let (_, implementation) = action(&ctx, executor).await;
     let principal = principal(&ctx, executor).await;
     let lab = space(&ctx, executor, "lab").await;
 
@@ -2137,8 +1981,8 @@ async fn a_call_found_at_run_time_needs_its_own_task_the_flag_and_the_scope() {
     let Some(ctx) = context().await else { return };
     let caller = agent(&ctx, None).await;
     let executor = agent(&ctx, None).await;
-    let (_, parent_implementation) = action(&ctx, caller, false).await;
-    action(&ctx, executor, false).await;
+    let (_, parent_implementation) = action(&ctx, caller).await;
+    action(&ctx, executor).await;
     let parent = backend::assign_with_status(
         &ctx,
         &principal(&ctx, caller).await,
@@ -2229,7 +2073,7 @@ async fn a_dependency_call_needs_its_own_task_and_the_scope_and_no_hooks() {
     let Some(ctx) = context().await else { return };
     let caller = agent(&ctx, None).await;
     let other = agent(&ctx, None).await;
-    let (_, parent_implementation) = action(&ctx, caller, false).await;
+    let (_, parent_implementation) = action(&ctx, caller).await;
     let parent = backend::assign_with_status(
         &ctx,
         &principal(&ctx, caller).await,
@@ -2301,10 +2145,10 @@ async fn a_binding_names_the_agents_action_state_and_lock_the_implementation_cal
     let Some(ctx) = context().await else { return };
     let organization = format!("o-{}", uuid::Uuid::new_v4().simple());
     let runner = agent(&ctx, Some(&organization)).await;
-    let (_, flow) = action(&ctx, runner, false).await;
+    let (_, flow) = action(&ctx, runner).await;
     // The stage calls it `transport`, `stage_position` and `axes`; the flow `carry`, `position`, `motion`.
     let stage = agent(&ctx, Some(&organization)).await;
-    let (transport, on_stage) = action(&ctx, stage, false).await;
+    let (transport, on_stage) = action(&ctx, stage).await;
     sqlx::query("UPDATE facade_action SET key = 'transport' WHERE id = $1")
         .bind(transport)
         .execute(&ctx.db)

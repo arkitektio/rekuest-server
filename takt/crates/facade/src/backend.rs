@@ -11,7 +11,8 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use rand::seq::IndexedRandom;
@@ -33,7 +34,7 @@ use crate::messages::{Assign, AssignPrompt, StateRequirement, ToAgent};
 use crate::persist::transitions::{insert_event, NewEvent};
 use crate::place_requires::Names;
 use crate::provenance::canonical::args_hash;
-use crate::provenance::{assigner, mint_token_for_task, MintError, MintTask};
+use crate::provenance::{assigner, mint_token, Executor, MintError, MintTask, Root, WITH_ROOT};
 use crate::{signals, transport};
 
 #[derive(Debug, thiserror::Error)]
@@ -51,10 +52,7 @@ pub enum BackendError {
 
 impl From<MintError> for BackendError {
     fn from(e: MintError) -> Self {
-        match e {
-            MintError::Refused(message) => BackendError::Refused(message),
-            MintError::Database(e) => BackendError::Database(e),
-        }
+        BackendError::Refused(e.0)
     }
 }
 
@@ -313,6 +311,10 @@ pub struct AssignInput {
     /// What signals do to the task (see [`crate::task_triggers`]).
     #[serde(default)]
     pub triggers: Option<Vec<crate::task_triggers::TaskTriggerInput>>,
+    /// A preview, not history: hidden from task lists, and deleted a while after its run is over
+    /// (see [`crate::retention`]). What an ephemeral task calls is ephemeral too.
+    #[serde(default)]
+    pub ephemeral: Option<bool>,
     /// A child the server makes itself (an init hook, a trigger's run): never held. With
     /// `policy`, it runs under that instead of its parent's. Not on the wire.
     #[serde(skip)]
@@ -397,13 +399,17 @@ pub async fn agent_is_available(ctx: &Context, agent: i64) -> BackendResult<bool
     get(available, "Agent")
 }
 
+/// An action, as the columns of [`ACTION`] and [`TARGET`] name it.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ActionRow {
+    #[sqlx(rename = "action_id")]
     pub id: i64,
+    #[sqlx(rename = "action_name")]
     pub name: String,
+    #[sqlx(rename = "action_hash")]
     pub hash: String,
+    #[sqlx(rename = "action_args")]
     pub args: Value,
-    pub allow_probe: bool,
     /// Whether it matters which agent runs it: it reads or changes that agent's state.
     pub stateful: bool,
 }
@@ -443,6 +449,8 @@ fn names_its_agent(action: &ActionRow) -> BackendResult<()> {
     Ok(())
 }
 
+/// An implementation and what an assign asks of its agent, read together. Never kept: whether
+/// an agent is there, or blocked, is only true of the moment it was read in.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ImplementationRow {
     pub id: i64,
@@ -452,16 +460,99 @@ pub(crate) struct ImplementationRow {
     pub higher_order_for_id: Option<i64>,
     pub higher_order_config: Value,
     pub code_hash: Option<String>,
+    pub place_requires: Option<Value>,
+    pub has_dependencies: bool,
+    pub needs_token: bool,
+    pub provenance_audience: Option<Value>,
+    pub agent_kind: String,
+    /// Whether the agent can receive work now (`agent_is_available`).
+    pub agent_available: bool,
+    pub agent_blocked: bool,
+    pub agent_sub: String,
+    pub agent_client_id: String,
 }
 
-const IMPLEMENTATION: &str = "i.id, i.interface, i.action_id, i.agent_id, i.higher_order_for_id, \
-                              i.higher_order_config, i.code_hash";
+impl ImplementationRow {
+    /// Whether its agent can be given a task (see [`agent_can_take`]).
+    fn can_take(&self, later: bool) -> BackendResult<()> {
+        let can = if later {
+            !self.agent_blocked
+        } else {
+            self.agent_available
+        };
+        can.then_some(())
+            .ok_or_else(|| BackendError::Refused(NOT_AVAILABLE.into()))
+    }
+
+    /// What the provenance token says of who runs `action`.
+    fn executor(&self, action: &ActionRow) -> Executor {
+        Executor {
+            needs_token: self.needs_token,
+            audience: self.provenance_audience.clone(),
+            agent_sub: self.agent_sub.clone(),
+            agent_client_id: self.agent_client_id.clone(),
+            action_id: action.id,
+            action_hash: action.hash.clone(),
+            action_name: action.name.clone(),
+        }
+    }
+}
+
+/// What an assign runs: an implementation and its action, in one query.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct Target {
+    #[sqlx(flatten)]
+    pub action: ActionRow,
+    #[sqlx(flatten)]
+    pub implementation: ImplementationRow,
+}
+
+const ACTION: &str = "ac.id AS action_id, ac.name AS action_name, ac.hash AS action_hash, \
+                      ac.args AS action_args, ac.stateful";
+
+/// The columns of a [`Target`] over [`TARGET_FROM`], the live cutoff bound as `$1`.
+fn target_columns() -> String {
+    format!(
+        "{ACTION}, i.id, i.interface, i.agent_id, i.higher_order_for_id, i.higher_order_config,
+         i.code_hash, i.place_requires, i.needs_token, i.provenance_audience,
+         EXISTS (SELECT 1 FROM facade_dependency d WHERE d.implementation_id = i.id) AS has_dependencies,
+         a.kind AS agent_kind, a.blocked AS agent_blocked,
+         COALESCE({AVAILABLE}, false) AS agent_available,
+         u.sub AS agent_sub, c.client_id AS agent_client_id"
+    )
+}
+
+const TARGET_FROM: &str = "facade_implementation i
+    JOIN facade_action ac ON ac.id = i.action_id
+    JOIN facade_agent a ON a.id = i.agent_id
+    JOIN authentikate_user u ON u.id = a.user_id
+    JOIN authentikate_client c ON c.id = a.client_id";
+
+/// An action, as an assign names it.
+#[derive(Debug, Clone, Copy)]
+enum NamedAction<'a> {
+    Id(i64),
+    /// Its contract: every action of the organization with this hash.
+    Hash(&'a str),
+}
+
+impl NamedAction<'_> {
+    /// The condition on `ac`, its id or hash bound at `$at`, the organization at `$organization`.
+    fn condition(&self, at: u8, organization: u8) -> String {
+        match self {
+            NamedAction::Id(_) => format!("ac.id = ${at}"),
+            NamedAction::Hash(_) => {
+                format!("ac.hash = ${at} AND ac.organization_id = ${organization}")
+            }
+        }
+    }
+}
 
 pub(crate) async fn action_row(db: &PgPool, id: i64) -> BackendResult<ActionRow> {
     get(
-        sqlx::query_as(
-            "SELECT id, name, hash, args, allow_probe, stateful FROM facade_action WHERE id = $1",
-        )
+        sqlx::query_as(&format!(
+            "SELECT {ACTION} FROM facade_action ac WHERE ac.id = $1"
+        ))
         .bind(id)
         .fetch_optional(db)
         .await?,
@@ -469,16 +560,45 @@ pub(crate) async fn action_row(db: &PgPool, id: i64) -> BackendResult<ActionRow>
     )
 }
 
-pub(crate) async fn implementation_row(db: &PgPool, id: i64) -> BackendResult<ImplementationRow> {
+/// The action itself: to say why nothing can run it.
+async fn named_action(
+    ctx: &Context,
+    action: NamedAction<'_>,
+    organization: i64,
+) -> BackendResult<ActionRow> {
+    match action {
+        NamedAction::Id(id) => action_row(&ctx.db, id).await,
+        NamedAction::Hash(hash) => get(
+            sqlx::query_as(&format!(
+                "SELECT {ACTION} FROM facade_action ac WHERE {} ORDER BY ac.id LIMIT 1",
+                action.condition(1, 2)
+            ))
+            .bind(hash)
+            .bind(organization)
+            .fetch_optional(&ctx.db)
+            .await?,
+            "Action",
+        ),
+    }
+}
+
+/// An implementation with its action, by id.
+pub(crate) async fn target(ctx: &Context, implementation: i64) -> BackendResult<Target> {
     get(
         sqlx::query_as(&format!(
-            "SELECT {IMPLEMENTATION} FROM facade_implementation i WHERE i.id = $1"
+            "SELECT {} FROM {TARGET_FROM} WHERE i.id = $2",
+            target_columns()
         ))
-        .bind(id)
-        .fetch_optional(db)
+        .bind(live_cutoff(ctx))
+        .bind(implementation)
+        .fetch_optional(&ctx.db)
         .await?,
         "Implementation",
     )
+}
+
+pub(crate) async fn implementation_row(ctx: &Context, id: i64) -> BackendResult<ImplementationRow> {
+    Ok(target(ctx, id).await?.implementation)
 }
 
 /// The implementation of `action` that should take `args`: the first by id whose agent is available
@@ -486,16 +606,23 @@ pub(crate) async fn implementation_row(db: &PgPool, id: i64) -> BackendResult<Im
 /// object, which refuses it itself if it must. Refused when everyone who could be asked says no.
 ///
 /// Args held in one agent's memory go to that agent.
-async fn available_implementation(
+async fn available_target(
     ctx: &Context,
-    action: &ActionRow,
+    action: NamedAction<'_>,
     organization: i64,
     args: &Map<String, Value>,
-) -> BackendResult<ImplementationRow> {
+) -> BackendResult<Target> {
+    #[derive(sqlx::FromRow)]
+    struct Best {
+        #[sqlx(flatten)]
+        target: Target,
+        fits: i32,
+        source: Option<String>,
+    }
     let holder = holder_of(ctx, organization, args).await?;
-    let best: Option<(i64, i32, Option<String>)> = sqlx::query_as(&format!(
-        "SELECT i.id, COALESCE(fit.verdict, 0), fit.source
-           FROM facade_implementation i JOIN facade_agent a ON a.id = i.agent_id
+    let sql = format!(
+        "SELECT {}, COALESCE(fit.verdict, 0) AS fits, fit.source
+           FROM {TARGET_FROM}
            LEFT JOIN LATERAL (
              SELECT CASE WHEN known.descriptors IS NULL THEN 1
                          WHEN COALESCE(jsonb_path_match(known.descriptors, f.compiled_jsonpath::jsonpath,
@@ -506,36 +633,46 @@ async fn available_implementation(
                FROM facade_implementationfit f
                JOIN facade_argport p ON p.action_id = i.action_id AND p.parent_id IS NULL AND p.key = f.port_key
                LEFT JOIN facade_objectdescriptors known
-                      ON known.organization_id = $3 AND known.identifier = p.identifier
-                     AND known.object = COALESCE($4::jsonb -> f.port_key ->> 'object', $4::jsonb ->> f.port_key)
+                      ON known.organization_id = $2 AND known.identifier = p.identifier
+                     AND known.object = COALESCE($3::jsonb -> f.port_key ->> 'object', $3::jsonb ->> f.port_key)
               WHERE f.implementation_id = i.id
               ORDER BY verdict DESC LIMIT 1
            ) fit ON true
-          WHERE i.action_id = $2 AND {PICKABLE} AND ($5::bigint IS NULL OR i.agent_id = $5)
-          ORDER BY 2, i.id LIMIT 1"
-    ))
-    .bind(live_cutoff(ctx))
-    .bind(action.id)
-    .bind(organization)
-    .bind(Value::Object(args.clone()))
-    .bind(holder)
-    .fetch_optional(&ctx.db)
-    .await?;
-    match best {
-        Some((id, verdict, _)) if verdict < 2 => implementation_row(&ctx.db, id).await,
-        Some((_, _, source)) => Err(BackendError::Refused(format!(
-            "No available agent can handle this for action {}: {}",
-            action.name,
-            source.unwrap_or_default()
-        ))),
-        None => Err(BackendError::Refused(match holder {
+          WHERE {} AND {PICKABLE} AND ($4::bigint IS NULL OR i.agent_id = $4)
+          ORDER BY fits, i.id LIMIT 1",
+        target_columns(),
+        action.condition(5, 2),
+    );
+    let query = sqlx::query_as(&sql)
+        .bind(live_cutoff(ctx))
+        .bind(organization)
+        .bind(Value::Object(args.clone()))
+        .bind(holder);
+    let query = match action {
+        NamedAction::Id(id) => query.bind(id),
+        NamedAction::Hash(hash) => query.bind(hash),
+    };
+    let best: Option<Best> = query.fetch_optional(&ctx.db).await?;
+    let Some(best) = best else {
+        let action = named_action(ctx, action, organization).await?;
+        names_its_agent(&action)?;
+        return Err(BackendError::Refused(match holder {
             Some(holder) => format!(
                 "Agent {holder} holds the object in its memory, and cannot run {} right now",
                 action.name
             ),
             None => format!("No active implementation found for action {}", action.name),
-        })),
+        }));
+    };
+    names_its_agent(&best.target.action)?;
+    if best.fits == 2 {
+        return Err(BackendError::Refused(format!(
+            "No available agent can handle this for action {}: {}",
+            best.target.action.name,
+            best.source.unwrap_or_default()
+        )));
     }
+    Ok(best.target)
 }
 
 /// The one agent that can be given `args`, when something in them is held in its memory.
@@ -571,149 +708,168 @@ pub(crate) async fn agent_can_take(ctx: &Context, agent: i64, later: bool) -> Ba
 
 /// The implementation of `action` on `agent`: what "this action, on that agent" names. An action
 /// (or its hash) given together with an agent is a named target, also for a stateful action.
-pub(crate) async fn implementation_on(
+async fn target_on(
     ctx: &Context,
-    action: &ActionRow,
+    action: NamedAction<'_>,
+    organization: i64,
     agent: i64,
     later: bool,
-) -> BackendResult<ImplementationRow> {
-    let implementation: Option<ImplementationRow> = sqlx::query_as(&format!(
-        "SELECT {IMPLEMENTATION} FROM facade_implementation i
-          WHERE i.action_id = $1 AND i.agent_id = $2 AND i.higher_order_for_id IS NULL
-          ORDER BY i.id LIMIT 1"
-    ))
-    .bind(action.id)
-    .bind(agent)
-    .fetch_optional(&ctx.db)
-    .await?;
-    let Some(implementation) = implementation else {
+) -> BackendResult<Target> {
+    let sql = format!(
+        "SELECT {} FROM {TARGET_FROM}
+          WHERE {} AND i.agent_id = $2 AND i.higher_order_for_id IS NULL
+          ORDER BY i.id LIMIT 1",
+        target_columns(),
+        action.condition(3, 4),
+    );
+    let query = sqlx::query_as(&sql).bind(live_cutoff(ctx)).bind(agent);
+    let query = match action {
+        NamedAction::Id(id) => query.bind(id),
+        NamedAction::Hash(hash) => query.bind(hash).bind(organization),
+    };
+    let found: Option<Target> = query.fetch_optional(&ctx.db).await?;
+    let Some(target) = found else {
+        let action = named_action(ctx, action, organization).await?;
         return Err(BackendError::Refused(format!(
             "Agent {agent} has no implementation of {}",
             action.name
         )));
     };
-    if !agent_can_take(ctx, agent, later).await? {
-        return Err(BackendError::Refused(NOT_AVAILABLE.into()));
-    }
-    Ok(implementation)
+    target.implementation.can_take(later)?;
+    Ok(target)
 }
 
-/// `(action, implementation)` from one of the direct target forms (`resolve_direct_target`).
+/// The implementation of `action` on `agent`, for a task that is given to another agent.
+pub(crate) async fn implementation_on(
+    ctx: &Context,
+    action: &ActionRow,
+    organization: i64,
+    agent: i64,
+    later: bool,
+) -> BackendResult<ImplementationRow> {
+    let action = NamedAction::Id(action.id);
+    Ok(target_on(ctx, action, organization, agent, later)
+        .await?
+        .implementation)
+}
+
+/// What one of the direct target forms names (`resolve_direct_target`).
 /// Precedence: action (with an agent: that agent's implementation of it) → implementation →
 /// action_hash (likewise) → agent+interface. A stateful action named without an agent is refused.
 /// A named agent of a scheduled assign need not be online now; one picked for the caller must.
-pub(crate) async fn resolve_direct_target(
+async fn resolve_direct_target(
     ctx: &Context,
     input: &AssignInput,
     organization: i64,
-) -> BackendResult<(ActionRow, ImplementationRow)> {
+) -> BackendResult<Target> {
+    fn named(given: &Option<String>) -> Option<&str> {
+        given.as_deref().filter(|g| !g.is_empty())
+    }
     let later = scheduled_for(input.not_before);
-    if let Some(action) = input.action.as_deref().filter(|a| !a.is_empty()) {
-        let action = action_row(&ctx.db, parse_id(action)?).await?;
-        if let Some(agent) = input.agent.as_deref().filter(|a| !a.is_empty()) {
-            let implementation = implementation_on(ctx, &action, parse_id(agent)?, later).await?;
-            return Ok((action, implementation));
-        }
-        names_its_agent(&action)?;
-        let implementation =
-            available_implementation(ctx, &action, organization, &input.args).await?;
-        return Ok((action, implementation));
-    }
-    if let Some(implementation) = input.implementation.as_deref().filter(|i| !i.is_empty()) {
-        let implementation = implementation_row(&ctx.db, parse_id(implementation)?).await?;
-        // A higher-order wrapper's agent is checked by the higher-order path.
-        if implementation.higher_order_for_id.is_none()
-            && !agent_can_take(ctx, implementation.agent_id, later).await?
-        {
-            return Err(BackendError::Refused(NOT_AVAILABLE.into()));
-        }
-        let action = action_row(&ctx.db, implementation.action_id).await?;
-        return Ok((action, implementation));
-    }
-    if let Some(hash) = input.action_hash.as_deref().filter(|h| !h.is_empty()) {
-        let action: ActionRow = get(
-            sqlx::query_as(
-                "SELECT id, name, hash, args, allow_probe, stateful FROM facade_action WHERE hash = $1 AND organization_id = $2",
-            )
-            .bind(hash)
-            .bind(organization)
-            .fetch_optional(&ctx.db)
-            .await?,
-            "Action",
-        )?;
-        if let Some(agent) = input.agent.as_deref().filter(|a| !a.is_empty()) {
-            let implementation = implementation_on(ctx, &action, parse_id(agent)?, later).await?;
-            return Ok((action, implementation));
-        }
-        names_its_agent(&action)?;
-        let implementation =
-            available_implementation(ctx, &action, organization, &input.args).await?;
-        return Ok((action, implementation));
-    }
-    if let (Some(agent), Some(interface)) = (
-        input.agent.as_deref().filter(|a| !a.is_empty()),
-        input.interface.as_deref().filter(|i| !i.is_empty()),
+    let action = match (
+        named(&input.action),
+        named(&input.implementation),
+        named(&input.action_hash),
     ) {
-        let implementation: ImplementationRow = get(
-            sqlx::query_as(&format!(
-                "SELECT {IMPLEMENTATION} FROM facade_implementation i WHERE i.agent_id = $1 AND i.interface = $2"
-            ))
-            .bind(parse_id(agent)?)
-            .bind(interface)
-            .fetch_optional(&ctx.db)
-            .await?,
-            "Implementation",
-        )?;
-        if implementation.higher_order_for_id.is_none()
-            && !agent_can_take(ctx, implementation.agent_id, later).await?
-        {
-            return Err(BackendError::Refused(NOT_AVAILABLE.into()));
+        (Some(id), _, _) => NamedAction::Id(parse_id(id)?),
+        (None, None, Some(hash)) => NamedAction::Hash(hash),
+        (None, implementation, None) | (None, implementation @ Some(_), _) => {
+            let target = match implementation {
+                Some(id) => target(ctx, parse_id(id)?).await?,
+                None => match (named(&input.agent), named(&input.interface)) {
+                    (Some(agent), Some(interface)) => {
+                        target_called(ctx, parse_id(agent)?, interface).await?
+                    }
+                    _ => return Err(BackendError::Refused(
+                        "You need to provide an action, action_hash, implementation, or agent+interface to create an assignment for an agent".into(),
+                    )),
+                },
+            };
+            // A higher-order wrapper's agent is checked by the higher-order path.
+            if target.implementation.higher_order_for_id.is_none() {
+                target.implementation.can_take(later)?;
+            }
+            return Ok(target);
         }
-        let action = action_row(&ctx.db, implementation.action_id).await?;
-        return Ok((action, implementation));
+    };
+    match named(&input.agent) {
+        Some(agent) => target_on(ctx, action, organization, parse_id(agent)?, later).await,
+        None => available_target(ctx, action, organization, &input.args).await,
     }
-    Err(BackendError::Refused(
-        "You need to provide an action, action_hash, implementation, or agent+interface to create an assignment for an agent".into(),
-    ))
 }
 
-/// `(action, implementation, dependencies)` from the parent's frozen dependency snapshot
+/// What `agent` offers as `interface`.
+async fn target_called(ctx: &Context, agent: i64, interface: &str) -> BackendResult<Target> {
+    get(
+        sqlx::query_as(&format!(
+            "SELECT {} FROM {TARGET_FROM} WHERE i.agent_id = $2 AND i.interface = $3",
+            target_columns()
+        ))
+        .bind(live_cutoff(ctx))
+        .bind(agent)
+        .bind(interface)
+        .fetch_optional(&ctx.db)
+        .await?,
+        "Implementation",
+    )
+}
+
+/// The task a child is asked for under, as an assign needs it: read once.
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct ParentRow {
+    id: i64,
+    root_id: Option<i64>,
+    policy: String,
+    ephemeral: bool,
+    traceparent: Option<String>,
+    /// The dependencies frozen when it was assigned.
+    dependencies: Option<Value>,
+    /// The dependencies a person took over for the rest of the run.
+    taken_over: Option<Value>,
+    #[sqlx(flatten)]
+    root: Root,
+}
+
+async fn parent_row(db: &PgPool, parent: i64) -> Result<Option<ParentRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{WITH_ROOT}
+         SELECT t.id, t.root_id, t.policy, t.ephemeral, t.traceparent, t.dependencies,
+                t.taken_over, root.*
+           FROM facade_task t CROSS JOIN root WHERE t.id = $1"
+    ))
+    .bind(parent)
+    .fetch_optional(db)
+    .await
+}
+
+/// The target and its dependencies from the parent's frozen dependency snapshot
 /// (`resolve_dependency_target`): a dependency keeps hitting the peer chosen when the parent
 /// was assigned, among those that can receive work right now. Only `holder` can be given what is
 /// in its memory.
 async fn resolve_dependency_target(
     ctx: &Context,
-    parent: Option<&str>,
+    parent: Option<&ParentRow>,
     dependency: &str,
     method: Option<&str>,
     holder: Option<i64>,
-) -> BackendResult<(ActionRow, ImplementationRow, Value)> {
+) -> BackendResult<(Target, Value)> {
     let Some(method) = method.filter(|m| !m.is_empty()) else {
         return Err(BackendError::Refused(
             "Method key must be provided when assigning to a dependency".into(),
         ));
     };
-    let Some(parent) = parent.filter(|p| !p.is_empty()) else {
+    let Some(parent) = parent else {
         return Err(BackendError::Refused(
             "Dependency assignments must have a parent task".into(),
         ));
     };
-    let parent = parse_id(parent)?;
-    let (dependencies, taken): (Option<Value>, Option<Value>) = get(
-        sqlx::query_as("SELECT dependencies, taken_over FROM facade_task WHERE id = $1")
-            .bind(parent)
-            .fetch_optional(&ctx.db)
-            .await?,
-        "Task",
-    )?;
-    let dependencies = dependencies.unwrap_or(Value::Null);
+    let dependencies = parent.dependencies.as_ref().unwrap_or(&Value::Null);
     // A person took it over for the rest of the run.
-    if let Some(person) = taken.and_then(|t| crate::takeover::agent_for(&t, dependency)) {
+    let taken = parent.taken_over.as_ref();
+    if let Some(person) = taken.and_then(|t| crate::takeover::agent_for(t, dependency)) {
         let implementation =
-            crate::takeover::implementation(&ctx.db, parent, dependency, method, person).await?;
-        let implementation = implementation_row(&ctx.db, implementation).await?;
-        let action = action_row(&ctx.db, implementation.action_id).await?;
-        return Ok((action, implementation, json!({})));
+            crate::takeover::implementation(&ctx.db, parent.id, dependency, method, person).await?;
+        return Ok((target(ctx, implementation).await?, json!({})));
     }
     let Some(entries) = dependencies.get(dependency) else {
         let bound: Vec<&String> = dependencies
@@ -730,43 +886,38 @@ async fn resolve_dependency_target(
         .as_array()
         .map(|e| e.iter().collect())
         .unwrap_or_default();
-    let mut ids: Vec<i64> = entries
-        .iter()
-        .filter_map(|entry| entry.get("agent"))
-        .filter_map(|agent| match agent {
-            Value::String(s) => s.parse().ok(),
-            Value::Number(n) => n.as_i64(),
-            _ => None,
-        })
+    let agent_of = |entry: &Value| entry.get("agent").and_then(|a| py_str(a).parse().ok());
+    let mut bound: Vec<(i64, &Value)> = entries
+        .into_iter()
+        .filter_map(|entry| Some((agent_of(entry)?, entry)))
         .collect();
     if let Some(holder) = holder {
-        ids.retain(|id| *id == holder);
-        if ids.is_empty() {
+        bound.retain(|(id, _)| *id == holder);
+        if bound.is_empty() {
             return Err(BackendError::Refused(format!(
                 "Agent {holder} holds the object in its memory, and dependency {dependency} is not bound to it"
             )));
         }
     }
-    let available: Vec<i64> = sqlx::query_scalar(&format!(
-        "SELECT a.id FROM facade_agent a WHERE a.id = ANY($2) AND {AVAILABLE}"
-    ))
-    .bind(live_cutoff(ctx))
-    .bind(&ids)
-    .fetch_all(&ctx.db)
-    .await?;
-    let candidates: Vec<&Value> = entries
-        .into_iter()
-        .filter(|entry| {
-            entry
-                .get("agent")
-                .map(py_str)
-                .is_some_and(|agent| available.iter().any(|id| id.to_string() == agent))
-        })
-        .collect();
-    let Some(chosen) = candidates.choose(&mut rand::rng()) else {
-        return Err(BackendError::Refused(format!(
+    let nobody = || {
+        BackendError::Refused(format!(
             "No agent resolved for dependency {dependency} is available right now"
-        )));
+        ))
+    };
+    // Bound to one agent, as most are, that agent's row comes with its implementation's below.
+    if bound.len() > 1 {
+        let ids: Vec<i64> = bound.iter().map(|(id, _)| *id).collect();
+        let available: Vec<i64> = sqlx::query_scalar(&format!(
+            "SELECT a.id FROM facade_agent a WHERE a.id = ANY($2) AND {AVAILABLE}"
+        ))
+        .bind(live_cutoff(ctx))
+        .bind(&ids)
+        .fetch_all(&ctx.db)
+        .await?;
+        bound.retain(|(id, _)| available.contains(id));
+    }
+    let Some((_, chosen)) = bound.choose(&mut rand::rng()) else {
+        return Err(nobody());
     };
     let Some(actions) = chosen.get("actions") else {
         return Err(BackendError::Refused(format!(
@@ -782,21 +933,23 @@ async fn resolve_dependency_target(
         .get("implementation")
         .map(py_str)
         .unwrap_or_default();
-    let implementation = implementation_row(&ctx.db, parse_id(&implementation)?).await?;
-    let action = action_row(&ctx.db, implementation.action_id).await?;
+    let target = target(ctx, parse_id(&implementation)?).await?;
+    if !target.implementation.agent_available {
+        return Err(nobody());
+    }
     // A dependency bound to several agents is called on one of them, picked here. That is no
     // way to choose whose state a stateful action reads or changes: the binding names one.
-    if action.stateful && candidates.len() > 1 {
+    if target.action.stateful && bound.len() > 1 {
         return Err(BackendError::Refused(format!(
             "{STATEFUL_BINDS_ONE}: {method} of dependency {dependency} is stateful, and the dependency is bound to {} agents. Bind it to one.",
-            candidates.len()
+            bound.len()
         )));
     }
     let nested = implementation_dep
         .get("dependencies")
         .cloned()
         .unwrap_or(Value::Null);
-    Ok((action, implementation, nested))
+    Ok((target, nested))
 }
 
 /// `str(value)` of the Python object `json.loads` would build.
@@ -1587,6 +1740,24 @@ pub async fn resolve_dependencies(
     }))
 }
 
+/// `(client, user, organization)` → the id of its `Caller`. The row never changes and nobody but a
+/// cascade (its user, client or organization deleted) removes it, so it is looked up once; an
+/// assign that finds it gone forgets it ([`forget_caller`]).
+type Callers = Mutex<HashMap<(i64, i64, i64), i64>>;
+
+fn callers() -> &'static Callers {
+    static CALLERS: OnceLock<Callers> = OnceLock::new();
+    CALLERS.get_or_init(Callers::default)
+}
+
+/// How many callers are remembered before all are forgotten.
+const CALLERS_MAX: usize = 4096;
+
+fn forget_caller(caller: i64) {
+    let mut callers = callers().lock().expect("callers lock");
+    callers.retain(|_, id| *id != caller);
+}
+
 /// The durable `Caller` of an identity (`get_caller_for_context`).
 pub async fn get_caller_for_context(
     executor: impl sqlx::PgExecutor<'_>,
@@ -1597,7 +1768,16 @@ pub async fn get_caller_for_context(
             "Cannot assign without an organization".into(),
         ));
     };
-    Ok(sqlx::query_scalar(
+    let identity = (caller.client, caller.user, organization);
+    let known = callers()
+        .lock()
+        .expect("callers lock")
+        .get(&identity)
+        .copied();
+    if let Some(id) = known {
+        return Ok(id);
+    }
+    let id = sqlx::query_scalar(
         "INSERT INTO facade_caller (client_id, user_id, organization_id) VALUES ($1, $2, $3)
          ON CONFLICT (client_id, user_id, organization_id) DO UPDATE SET client_id = EXCLUDED.client_id
          RETURNING id",
@@ -1606,7 +1786,13 @@ pub async fn get_caller_for_context(
     .bind(caller.user)
     .bind(organization)
     .fetch_one(executor)
-    .await?)
+    .await?;
+    let mut callers = callers().lock().expect("callers lock");
+    if callers.len() >= CALLERS_MAX {
+        callers.clear();
+    }
+    callers.insert(identity, id);
+    Ok(id)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1627,7 +1813,6 @@ struct ExistingRow {
     agent_id: i64,
     interface: Option<String>,
     /// Found by `(caller, reference)` alone, not by its place in a parent's run.
-    #[sqlx(default)]
     by_reference: bool,
 }
 
@@ -1639,50 +1824,37 @@ async fn existing_assign(
     input: &AssignInput,
     reference: Option<&str>,
 ) -> BackendResult<Option<ExistingRow>> {
-    const EXISTING: &str = "SELECT t.id, t.reference, t.call_key, t.action_id, t.implementation_id,
-                                   a.hash AS action_hash, t.dependency, t.dependency_method,
-                                   t.args_hash, t.agent_id, i.interface
-                              FROM facade_task t JOIN facade_action a ON a.id = t.action_id
-                              LEFT JOIN facade_implementation i ON i.id = t.implementation_id";
     let parent = input.parent.as_deref().map(parse_id).transpose()?;
-    if let (Some(parent), Some(call_key)) = (parent, input.call_key.as_deref()) {
-        let found = sqlx::query_as(&format!(
-            "{EXISTING} WHERE t.parent_id = $1 AND t.call_key = $2 ORDER BY t.id LIMIT 1"
-        ))
-        .bind(parent)
-        .bind(call_key)
-        .fetch_optional(db)
-        .await?;
-        if found.is_some() {
-            return Ok(found);
-        }
+    let placed = parent.is_some() && (input.call_key.is_some() || input.parent_step.is_some());
+    if !placed && reference.is_none() {
+        return Ok(None); // nothing it could be found by
     }
-    if let (Some(parent), Some(step)) = (parent, input.parent_step) {
-        let found = sqlx::query_as(&format!(
-            "{EXISTING} WHERE t.parent_id = $1 AND t.parent_step = $2 ORDER BY t.id LIMIT 1"
-        ))
-        .bind(parent)
-        .bind(step)
-        .fetch_optional(db)
-        .await?;
-        if found.is_some() {
-            return Ok(found);
-        }
-    }
-    if let Some(reference) = reference {
-        let found: Option<ExistingRow> = sqlx::query_as(&format!(
-            "{EXISTING} WHERE t.caller_id = $1 AND t.reference = $2 ORDER BY t.id LIMIT 1"
-        ))
-        .bind(caller)
-        .bind(reference)
-        .fetch_optional(db)
-        .await?;
-        return Ok(found.map(|found| ExistingRow {
-            by_reference: true,
-            ..found
-        }));
-    }
-    Ok(None)
+    Ok(sqlx::query_as(
+        "SELECT t.id, t.reference, t.call_key, t.action_id, t.implementation_id,
+                a.hash AS action_hash, t.dependency, t.dependency_method, t.args_hash, t.agent_id,
+                i.interface, found.rank = 2 AS by_reference
+           FROM (
+             (SELECT id, 0 AS rank FROM facade_task
+               WHERE parent_id = $1 AND call_key = $2 ORDER BY id LIMIT 1)
+             UNION ALL
+             (SELECT id, 1 FROM facade_task
+               WHERE parent_id = $1 AND parent_step = $3 ORDER BY id LIMIT 1)
+             UNION ALL
+             (SELECT id, 2 FROM facade_task
+               WHERE caller_id = $4 AND reference = $5 ORDER BY id LIMIT 1)
+           ) found
+           JOIN facade_task t ON t.id = found.id
+           JOIN facade_action a ON a.id = t.action_id
+           LEFT JOIN facade_implementation i ON i.id = t.implementation_id
+          ORDER BY found.rank LIMIT 1",
+    )
+    .bind(parent)
+    .bind(&input.call_key)
+    .bind(input.parent_step)
+    .bind(caller)
+    .bind(reference)
+    .fetch_optional(db)
+    .await?)
 }
 
 /// A reference found again is the same assign only if it asks for the same thing: the same
@@ -1865,8 +2037,8 @@ impl NewTask {
         }
     }
 
-    async fn insert(&self, conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
-        sqlx::query_scalar(
+    async fn insert(&self, conn: &mut PgConnection) -> Result<signals::TaskRow, sqlx::Error> {
+        let returned: (i64, DateTime<Utc>, DateTime<Utc>) = sqlx::query_as(
             "INSERT INTO facade_task
                 (action_id, args, args_hash, reference, parent_id, parent_step, call_key, root_id,
                  agent_id, acted_on, capture, step, implementation_id, code_hash, dependency,
@@ -1878,7 +2050,7 @@ impl NewTask {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
                      $18, CASE WHEN $30 THEN 'HELD' ELSE 'QUEUED' END, 'ASSIGN', $19, $20, $21,
                      $22, $23, $24, $25, $26, $27, $28, 1, $29, $31, $32, $33, $34, $35, $36, $37, $38)
-             RETURNING id",
+             RETURNING id, created_at, updated_at",
         )
         .bind(self.action)
         .bind(sqlx::types::Json(Value::Object(self.args.clone())))
@@ -1923,7 +2095,25 @@ impl NewTask {
         .bind(self.duration_explicit)
         .bind(self.remind_before_seconds)
         .fetch_one(conn)
-        .await
+        .await?;
+        let (id, created_at, updated_at) = returned;
+        Ok(signals::TaskRow {
+            id,
+            reference: self.reference.clone(),
+            is_done: false,
+            latest_event_kind: if self.held { "HELD" } else { "QUEUED" }.into(),
+            latest_instruct_kind: "ASSIGN".into(),
+            action_id: self.action,
+            implementation_id: Some(self.implementation),
+            agent_id: self.agent,
+            root_id: self.root,
+            parent_id: self.parent,
+            caller_id: Some(self.caller),
+            created_at,
+            updated_at,
+            finished_at: None,
+            revision: 1,
+        })
     }
 }
 
@@ -2069,6 +2259,39 @@ fn is_unique_violation(e: &sqlx::Error) -> bool {
     matches!(e, sqlx::Error::Database(db) if db.is_unique_violation())
 }
 
+/// Commit an assign's transaction. Foreign keys are checked here: a remembered caller that is
+/// gone is forgotten, so the next assign looks it up.
+async fn commit(tx: sqlx::Transaction<'_, sqlx::Postgres>, caller: i64) -> BackendResult<()> {
+    let committed = tx.commit().await;
+    if matches!(&committed, Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation()) {
+        forget_caller(caller);
+    }
+    Ok(committed?)
+}
+
+/// The tasks of an assign are committed: wake the agent, and tell whoever watches meanwhile.
+///
+/// The agent does not wait for the watchers. The wake is one redis command and the broadcasts
+/// set out with it, well before an agent woken by it can have read its command and reported.
+/// What is sent rather than kept (a hook's, a thing's) may be answered within the call, so there
+/// the watchers hear of the task first.
+async fn tell(
+    ctx: &Context,
+    handover: Option<(i64, i64, transport::Handover)>,
+    watchers: impl Future<Output = ()>,
+) {
+    match handover {
+        Some((_, agent, transport::Handover::Kept)) => {
+            tokio::join!(crate::consumers::agent_queue::wake(ctx, agent), watchers);
+        }
+        Some((task, agent, handover)) => {
+            watchers.await;
+            handed_over(ctx, task, agent, handover).await;
+        }
+        None => watchers.await,
+    }
+}
+
 /// The transaction that handed an `ASSIGN` over ([`transport::hand_over`]) is committed: wake
 /// the agent's connection, or send it to an agent that has none.
 pub(crate) async fn handed_over(
@@ -2160,23 +2383,18 @@ pub async fn assign_with_status(
 ) -> BackendResult<Assigned> {
     // Where in a trace the assign is made: where its caller says, else where its parent was
     // assigned. An assign is a span of its own, which the task then continues from.
-    let given = match crate::trace::valid(input.traceparent.as_deref()) {
-        Some(given) => Some(given.to_owned()),
-        None => match input.parent.as_deref().and_then(|p| parse_id(p).ok()) {
-            Some(parent) => sqlx::query_scalar::<_, Option<String>>(
-                "SELECT traceparent FROM facade_task WHERE id = $1",
-            )
-            .bind(parent)
-            .fetch_optional(&ctx.db)
-            .await?
-            .flatten(),
-            None => None,
-        },
+    let started = Instant::now();
+    let parent = match input.parent.as_deref() {
+        Some(parent) => parent_row(&ctx.db, parse_id(parent)?).await?,
+        None => None,
     };
+    let given = crate::trace::valid(input.traceparent.as_deref())
+        .or(parent.as_ref().and_then(|p| p.traceparent.as_deref()))
+        .map(str::to_owned);
     let span = tracing::info_span!("assign", task = tracing::field::Empty);
     crate::trace::continue_in(&span, given.as_deref());
     let traceparent = span.in_scope(|| crate::trace::here(given.as_deref()));
-    assign_traced(ctx, principal, input, origin, traceparent)
+    assign_traced(ctx, principal, input, origin, parent, traceparent, started)
         .instrument(span)
         .await
 }
@@ -2187,7 +2405,9 @@ async fn assign_traced(
     principal: &CallerContext,
     input: &AssignInput,
     origin: AssignOrigin,
+    under: Option<ParentRow>,
     traceparent: Option<String>,
+    started: Instant,
 ) -> BackendResult<Assigned> {
     let Some(organization) = principal.organization else {
         return Err(BackendError::Refused(
@@ -2216,26 +2436,29 @@ async fn assign_traced(
         });
     }
 
-    let (action, implementation, mut dependency_dict) =
-        match input.dependency.as_deref().filter(|d| !d.is_empty()) {
-            Some(dependency) => {
-                let holder = holder_of(ctx, organization, &input.args).await?;
-                let (action, implementation, nested) = resolve_dependency_target(
-                    ctx,
-                    input.parent.as_deref(),
-                    dependency,
-                    input.method.as_deref(),
-                    holder,
-                )
-                .await?;
-                (action, implementation, Some(nested))
-            }
-            None => {
-                let (action, implementation) =
-                    resolve_direct_target(ctx, input, organization).await?;
-                (action, implementation, None)
-            }
-        };
+    if input.parent.is_some() && under.is_none() {
+        return Err(does_not_exist("Task"));
+    }
+    let (target, mut dependency_dict) = match input.dependency.as_deref().filter(|d| !d.is_empty())
+    {
+        Some(dependency) => {
+            let holder = holder_of(ctx, organization, &input.args).await?;
+            let (target, nested) = resolve_dependency_target(
+                ctx,
+                under.as_ref(),
+                dependency,
+                input.method.as_deref(),
+                holder,
+            )
+            .await?;
+            (target, Some(nested))
+        }
+        None => (resolve_direct_target(ctx, input, organization).await?, None),
+    };
+    let Target {
+        action,
+        implementation,
+    } = target;
 
     // What moves a thing is given it and its route as the workflow names them: bound here.
     let carry = crate::carry::ports(&action.args);
@@ -2247,11 +2470,10 @@ async fn assign_traced(
                 "A higher-order implementation moves nothing.".into(),
             ));
         }
-        let parent = input.parent.as_deref().map(parse_id).transpose()?;
         let args = crate::carry::asked(
             &ctx.db,
             ports,
-            parent,
+            under.as_ref().map(|parent| parent.id),
             input.dependency.as_deref(),
             &input.args,
         )
@@ -2282,39 +2504,19 @@ async fn assign_traced(
     }
     crate::state_requires::check(&ctx.db, implementation.agent_id, &state_requires).await?;
 
-    let parent = input.parent.as_deref().map(parse_id).transpose()?;
+    let parent = under.as_ref().map(|parent| parent.id);
+    let root = under.as_ref().map(|p| p.root_id.unwrap_or(p.id));
     // A root's policy is its assign's; a child's is its parent's, whatever it asks for. Only a
     // child the server makes itself (a trigger's run) may bring its own.
-    let (root, policy) = match parent {
-        Some(parent) if input.unheld && input.policy.is_some() => {
-            let (parent_root, parent_id): (Option<i64>, i64) = get(
-                sqlx::query_as("SELECT root_id, id FROM facade_task WHERE id = $1")
-                    .bind(parent)
-                    .fetch_optional(&ctx.db)
-                    .await?,
-                "Task",
-            )?;
-            (
-                Some(parent_root.unwrap_or(parent_id)),
-                holds::root_policy(input.policy.as_deref())?,
-            )
-        }
-        Some(parent) => {
-            let (parent_root, parent_id, policy): (Option<i64>, i64, String) = get(
-                sqlx::query_as("SELECT root_id, id, policy FROM facade_task WHERE id = $1")
-                    .bind(parent)
-                    .fetch_optional(&ctx.db)
-                    .await?,
-                "Task",
-            )?;
-            let policy = if policy == holds::AUTO {
+    let policy = match &under {
+        Some(under) if !input.unheld || input.policy.is_none() => {
+            if under.policy == holds::AUTO {
                 holds::AUTO
             } else {
                 holds::ASK
-            };
-            (Some(parent_root.unwrap_or(parent_id)), policy)
+            }
         }
-        None => (None, holds::root_policy(input.policy.as_deref())?),
+        _ => holds::root_policy(input.policy.as_deref())?,
     };
     // Under ASK a child an agent asks for waits, unless the user's auto list lets it through.
     let allowance = match (parent, root) {
@@ -2323,11 +2525,21 @@ async fn assign_traced(
         }
         _ => None,
     };
+    // What a person took over for the rest of the run is theirs to do, not to approve.
+    let by_hand = under
+        .as_ref()
+        .and_then(|parent| {
+            parent
+                .taken_over
+                .as_ref()?
+                .get(input.dependency.as_deref()?)
+        })
+        .is_some();
     let held = parent.is_some()
         && policy == holds::ASK
         && !input.unheld
         && allowance.is_none()
-        && !by_hand(&ctx.db, parent, input.dependency.as_deref()).await?;
+        && !by_hand;
     let space = hinted_space(ctx, organization, input, parent).await?;
 
     let mut not_before = input.not_before;
@@ -2413,6 +2625,19 @@ async fn assign_traced(
         ));
     }
 
+    // What an ephemeral task calls goes when it goes.
+    let ephemeral = under.as_ref().is_some_and(|parent| parent.ephemeral)
+        || input.ephemeral.unwrap_or(false)
+        || match origin.schedule {
+            Some(schedule) => {
+                sqlx::query_scalar("SELECT ephemeral_runs FROM facade_schedule WHERE id = $1")
+                    .bind(schedule)
+                    .fetch_one(&ctx.db)
+                    .await?
+            }
+            None => false,
+        };
+
     if implementation.higher_order_for_id.is_some() {
         if delayed {
             return Err(BackendError::Refused(
@@ -2428,11 +2653,18 @@ async fn assign_traced(
             ctx,
             principal,
             input,
+            &action,
             &implementation,
             caller,
-            root,
-            parent,
-            (policy, held, allowance, space),
+            under.as_ref(),
+            Settled {
+                policy,
+                held,
+                allowance,
+                space,
+                ephemeral,
+            },
+            started,
         )
         .await;
     }
@@ -2442,14 +2674,13 @@ async fn assign_traced(
         .reference()
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
     if dependency_dict.is_none() {
+        let overwrites = input.dependencies.as_deref().unwrap_or_default();
         dependency_dict = Some(Value::Object(
-            build_dependency_dict(
-                ctx,
-                implementation.id,
-                principal,
-                input.dependencies.as_deref().unwrap_or_default(),
-            )
-            .await?,
+            if implementation.has_dependencies || !overwrites.is_empty() {
+                build_dependency_dict(ctx, implementation.id, principal, overwrites).await?
+            } else {
+                Map::new()
+            },
         ));
     }
     // What its agent is handed: the call's args, a carry's route bound once it can be used.
@@ -2457,11 +2688,6 @@ async fn assign_traced(
     // What it waits on (RFC-2): run now, it is due now, and the due sweep holds it with what
     // is missing (a place, a person's confirmation) or hands it over.
     if !delayed && !held {
-        let requirements: Option<Value> =
-            sqlx::query_scalar("SELECT place_requires FROM facade_implementation WHERE id = $1")
-                .bind(implementation.id)
-                .fetch_one(&ctx.db)
-                .await?;
         let unconfirmed = resources
             .iter()
             .any(|booked| booked.must_confirm && booked.answer != Some("ACCEPTED"));
@@ -2469,7 +2695,7 @@ async fn assign_traced(
             dependency_dict.as_ref().unwrap_or(&Value::Null),
             Some(implementation.agent_id),
         );
-        let unmet = match &requirements {
+        let unmet = match &implementation.place_requires {
             Some(requirements) => !crate::place_requires::unmet(&ctx.db, requirements, &bindings)
                 .await?
                 .is_empty(),
@@ -2501,16 +2727,6 @@ async fn assign_traced(
             delayed = true;
         }
     }
-    let ephemeral = match origin.schedule {
-        Some(schedule) => {
-            sqlx::query_scalar("SELECT ephemeral_runs FROM facade_schedule WHERE id = $1")
-                .bind(schedule)
-                .fetch_one(&ctx.db)
-                .await?
-        }
-        None => false,
-    };
-
     let on_lost = lost_policy(ctx, input.on_lost.as_deref(), action.id, implementation.id).await?;
     if input.max_resumes.is_some_and(|limit| limit < 0) {
         return Err(BackendError::Refused(
@@ -2560,33 +2776,35 @@ async fn assign_traced(
     };
 
     // Row and token are one transaction: a token the policy refuses rolls the row back.
+    let stages = Stages::resolved(started);
     let mut tx = ctx.db.begin().await?;
-    let task = match row.insert(&mut tx).await {
-        Ok(task) => task,
+    let saved = match row.insert(&mut tx).await {
+        Ok(saved) => saved,
         Err(e) if is_unique_violation(&e) => {
             drop(tx);
             return lost_reference_race(ctx, caller, called, &reference, e).await;
         }
         Err(e) => return Err(e.into()),
     };
+    let task = saved.id;
     tracing::Span::current().record("task", task);
     crate::trace::measures::assigned();
     crate::bookings::insert(&mut tx, task, organization, &resources).await?;
     crate::task_triggers::insert(&mut tx, task, caller, triggers).await?;
-    let token = mint_token_for_task(
-        &mut tx,
+    let done_for = under.as_ref().map(|parent| &parent.root);
+    let token = mint_token(
         &ctx.settings,
         &MintTask {
-            id: task.to_string(),
+            id: task,
             parent_id: parent,
-            implementation_id: implementation.id,
-            agent_id: implementation.agent_id,
             args: &args,
         },
+        &implementation.executor(&action),
+        done_for,
         principal,
-    )
-    .await?;
-    let assigner = assigner(&mut tx, parent, &principal.user_sub).await?;
+        None,
+    )?;
+    let assigner = assigner(done_for, &principal.user_sub);
     let held_events = match (held || allowance.is_some(), parent, root) {
         (true, Some(parent), Some(root)) => {
             holds::record_asked_child(
@@ -2617,7 +2835,6 @@ async fn assign_traced(
             parent: parent.map(|p| p.to_string()),
             resolution: resolution.map(|r| r.to_string()),
             step: input.step,
-            probe: false,
             capture: Some(input.capture.unwrap_or(false)),
             reference: Some(reference.clone()),
             args,
@@ -2636,13 +2853,24 @@ async fn assign_traced(
             state_requires,
             held_locks: crate::locks::under(&mut *tx, parent, implementation.agent_id).await?,
         };
-        Some(transport::hand_over(&mut tx, implementation.agent_id, assign).await?)
+        let (agent, kind) = (implementation.agent_id, &implementation.agent_kind);
+        let handover = transport::hand_over_to(&mut tx, agent, kind, assign).await?;
+        Some((task, agent, handover))
     };
-    tx.commit().await?;
-    signals::task_saved(ctx, task, true).await;
-    for event in held_events {
-        signals::task_event_created(ctx, event).await;
-    }
+    commit(tx, caller).await?;
+    let stages = stages.written();
+    tell(ctx, handover, async {
+        if held_events.is_empty() {
+            signals::task_created(ctx, saved, organization).await;
+            return;
+        }
+        signals::task_saved(ctx, task, true).await;
+        for event in held_events {
+            signals::task_event_created(ctx, event).await;
+        }
+    })
+    .await;
+    stages.told(task);
 
     if delayed || held {
         return Ok(Assigned {
@@ -2650,10 +2878,6 @@ async fn assign_traced(
             reference,
             created: true,
         });
-    }
-
-    if let Some(handover) = handover {
-        handed_over(ctx, task, implementation.agent_id, handover).await;
     }
 
     for hook in hooks.iter().filter(|hook| hook.kind == "INIT") {
@@ -2700,22 +2924,6 @@ async fn assign_traced(
     })
 }
 
-/// Whether a person took `dependency` over for the rest of the run: what it is asked for is
-/// theirs to do, not to approve.
-async fn by_hand(
-    db: &PgPool,
-    parent: Option<i64>,
-    dependency: Option<&str>,
-) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM facade_task WHERE id = $1 AND taken_over ? $2)",
-    )
-    .bind(parent)
-    .bind(dependency.unwrap_or_default())
-    .fetch_one(db)
-    .await
-}
-
 /// The task another backend created for this very assign a moment ago (`_lost_reference_race`),
 /// after the insert hit a unique constraint. None means the violation was about something else.
 async fn lost_reference_race(
@@ -2738,6 +2946,47 @@ async fn lost_reference_race(
     }
 }
 
+/// What an assign settled before it turned out to be a higher-order one.
+struct Settled {
+    policy: &'static str,
+    held: bool,
+    allowance: Option<holds::Allowance>,
+    space: Option<i64>,
+    ephemeral: bool,
+}
+
+/// How long the stages of an assign took: finding out what to do (`resolve`), its transaction
+/// (`write`), and waking the agent and telling the watchers (`tell`).
+struct Stages {
+    since: Instant,
+    resolve: Duration,
+    write: Duration,
+}
+
+impl Stages {
+    fn resolved(started: Instant) -> Self {
+        Self {
+            since: Instant::now(),
+            resolve: started.elapsed(),
+            write: Duration::ZERO,
+        }
+    }
+
+    fn written(self) -> Self {
+        Self {
+            since: Instant::now(),
+            write: self.since.elapsed(),
+            ..self
+        }
+    }
+
+    fn told(self, task: i64) {
+        let tell = self.since.elapsed();
+        crate::trace::measures::assign_stages(self.resolve, self.write, tell);
+        tracing::debug!(task, resolve = ?self.resolve, write = ?self.write, ?tell, "assigned");
+    }
+}
+
 /// A higher-order task (`_assign_higher_order`): a virtual wrapper that is never sent to an
 /// agent, and a child on the lower implementation's agent that runs it. Its events are unfolded
 /// back onto the wrapper (`persist::transitions::unfold_to_higher_order`).
@@ -2746,29 +2995,40 @@ async fn assign_higher_order(
     ctx: &Context,
     principal: &CallerContext,
     input: &AssignInput,
+    higher_action: &ActionRow,
     higher: &ImplementationRow,
     caller: i64,
-    root: Option<i64>,
-    parent: Option<i64>,
-    (policy, held, allowance, space): (&'static str, bool, Option<holds::Allowance>, Option<i64>),
+    under: Option<&ParentRow>,
+    settled: Settled,
+    started: Instant,
 ) -> BackendResult<Assigned> {
+    let Settled {
+        policy,
+        held,
+        allowance,
+        space,
+        ephemeral,
+    } = settled;
+    let parent = under.map(|parent| parent.id);
+    let root = under.map(|p| p.root_id.unwrap_or(p.id));
     let config = &higher.higher_order_config;
-    let lower = implementation_row(
-        &ctx.db,
+    let Target {
+        action: lower_action,
+        implementation: lower,
+    } = target(
+        ctx,
         higher
             .higher_order_for_id
             .expect("a higher-order implementation"),
     )
     .await?;
-    let lower_action = action_row(&ctx.db, lower.action_id).await?;
     if crate::carry::ports(&lower_action.args).is_some() {
         return Err(BackendError::Refused(
             "An action that carries a thing is called by a workflow itself, not through another."
                 .into(),
         ));
     }
-    let higher_action = action_row(&ctx.db, higher.action_id).await?;
-    if !agent_is_available(ctx, lower.agent_id).await? {
+    if !lower.agent_available {
         return Err(BackendError::Refused(format!(
             "Agent for lower implementation {} is not available",
             lower.interface
@@ -2801,6 +3061,7 @@ async fn assign_higher_order(
         policy,
         held,
         space,
+        ephemeral,
         ..NewTask::new(
             higher.action_id,
             higher.id,
@@ -2812,15 +3073,17 @@ async fn assign_higher_order(
 
     // Wrapper, child and the child's token are one transaction: a wrapper without its child
     // could never be finished by anyone. The wrapper carries the reference the constraints guard.
+    let stages = Stages::resolved(started);
     let mut tx = ctx.db.begin().await?;
-    let higher_task = match wrapper.insert(&mut tx).await {
-        Ok(task) => task,
+    let higher_saved = match wrapper.insert(&mut tx).await {
+        Ok(saved) => saved,
         Err(e) if is_unique_violation(&e) => {
             drop(tx);
             return lost_reference_race(ctx, caller, input, &reference, e).await;
         }
         Err(e) => return Err(e.into()),
     };
+    let higher_task = higher_saved.id;
     let lower_root = root.unwrap_or(higher_task);
     let child = NewTask {
         args: lower_args.clone(),
@@ -2837,6 +3100,7 @@ async fn assign_higher_order(
         dispatch_attempts: if held { 0 } else { 1 },
         policy,
         held,
+        ephemeral,
         ..NewTask::new(
             lower.action_id,
             lower.id,
@@ -2845,21 +3109,26 @@ async fn assign_higher_order(
             String::new(),
         )
     };
-    let lower_task = child.insert(&mut tx).await?;
-    let token = mint_token_for_task(
-        &mut tx,
+    let lower_saved = child.insert(&mut tx).await?;
+    let lower_task = lower_saved.id;
+    // The wrapper is no hop of its own: the child's root is the wrapper's, or the wrapper.
+    let done_for = match under {
+        Some(parent) => parent.root.clone(),
+        None => Root::created_by(principal, higher_task),
+    };
+    let token = mint_token(
         &ctx.settings,
         &MintTask {
-            id: lower_task.to_string(),
+            id: lower_task,
             parent_id: Some(higher_task),
-            implementation_id: lower.id,
-            agent_id: lower.agent_id,
             args: &lower_args,
         },
+        &lower.executor(&lower_action),
+        Some(&done_for),
         principal,
-    )
-    .await?;
-    let assigner = assigner(&mut tx, Some(higher_task), &principal.user_sub).await?;
+        None,
+    )?;
+    let assigner = assigner(Some(&done_for), &principal.user_sub);
     let held_events = match (held || allowance.is_some(), parent, root) {
         (true, Some(parent), Some(root)) => {
             holds::record_asked_child(
@@ -2869,7 +3138,7 @@ async fn assign_higher_order(
                     task: higher_task,
                     parent,
                     root,
-                    action: &higher_action,
+                    action: higher_action,
                     agent: higher.agent_id,
                     args: &input.args,
                     prompt: input.prompt.as_ref(),
@@ -2890,7 +3159,6 @@ async fn assign_higher_order(
             parent: Some(higher_task.to_string()),
             resolution: None,
             step: input.step,
-            probe: false,
             capture: Some(false),
             reference: Some(child.reference.clone()),
             args: lower_args,
@@ -2911,25 +3179,27 @@ async fn assign_higher_order(
             state_requires: vec![],
             held_locks: crate::locks::under(&mut *tx, parent, lower.agent_id).await?,
         };
-        Some(transport::hand_over(&mut tx, lower.agent_id, assign).await?)
+        let handover =
+            transport::hand_over_to(&mut tx, lower.agent_id, &lower.agent_kind, assign).await?;
+        Some((lower_task, lower.agent_id, handover))
     };
-    tx.commit().await?;
-    signals::task_saved(ctx, higher_task, true).await;
-    signals::task_saved(ctx, lower_task, true).await;
-    for event in held_events {
-        signals::task_event_created(ctx, event).await;
-    }
-    if held {
-        return Ok(Assigned {
-            task: higher_task,
-            reference,
-            created: true,
-        });
-    }
-
-    if let Some(handover) = handover {
-        handed_over(ctx, lower_task, lower.agent_id, handover).await;
-    }
+    commit(tx, caller).await?;
+    let stages = stages.written();
+    tell(ctx, handover, async {
+        if held_events.is_empty() {
+            let organization = principal.organization.unwrap_or_default();
+            signals::task_created(ctx, higher_saved, organization).await;
+            signals::task_created(ctx, lower_saved, organization).await;
+            return;
+        }
+        signals::task_saved(ctx, higher_task, true).await;
+        signals::task_saved(ctx, lower_task, true).await;
+        for event in held_events {
+            signals::task_event_created(ctx, event).await;
+        }
+    })
+    .await;
+    stages.told(higher_task);
 
     Ok(Assigned {
         task: higher_task,

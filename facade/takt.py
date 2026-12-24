@@ -1,6 +1,6 @@
 """What this server asks of takt (the agent protocol in Rust, ``takt/``).
 
-Every assign, control, agent operation, probe, registration and drawer the GraphQL mutations,
+Every assign, control, agent operation, registration and drawer the GraphQL mutations,
 schedules, triggers and the hub-service provisioning make goes to takt's internal API: takt
 owns the agent sockets and is the one writer of task state, agents and their declarations.
 Nothing is signed: takt serves the internal API on a listener only this server reaches
@@ -287,37 +287,3 @@ def collect(context: CallerContext, input: inputs.CollectInputModel) -> list[str
         takt_api.COLLECT,
         takt_api.CollectRequest(principal=Principal.of(context), drawers=input.drawers),
     ).drawers
-
-
-def probe(context: CallerContext, input: inputs.ProbeInputModel) -> takt_api.ProbeState:
-    """Create and dispatch a probe; its state."""
-    return call(
-        takt_api.PROBE,
-        takt_api.ProbeRequest(principal=Principal.of(context), input=input),
-    )
-
-
-def _probe_control(
-    route: Route[takt_api.ProbeControlRequest, takt_api.ProbeState],
-    context: CallerContext,
-    probe: str,
-) -> takt_api.ProbeState:
-    return call(
-        route,
-        takt_api.ProbeControlRequest(principal=Principal.of(context), probe=probe),
-    )
-
-
-def cancel_probe(context: CallerContext, probe: str) -> takt_api.ProbeState:
-    """Cancel a probe; its state."""
-    return _probe_control(takt_api.PROBE_CANCEL, context, probe)
-
-
-def pause_probe(context: CallerContext, probe: str) -> takt_api.ProbeState:
-    """Pause a probe; its state."""
-    return _probe_control(takt_api.PROBE_PAUSE, context, probe)
-
-
-def resume_probe(context: CallerContext, probe: str) -> takt_api.ProbeState:
-    """Resume a probe; its state."""
-    return _probe_control(takt_api.PROBE_RESUME, context, probe)

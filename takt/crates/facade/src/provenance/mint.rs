@@ -21,148 +21,148 @@ use sqlx::PgConnection;
 
 use crate::caller_context::CallerContext;
 use crate::provenance::{canonical, keys, principal};
-use crate::settings::Settings;
+use crate::settings::{ProvenanceSettings, Settings};
 
-/// Guard against a corrupt parent cycle when walking to the root (`_MAX_LINEAGE_DEPTH`).
-const MAX_LINEAGE_DEPTH: usize = 256;
+/// `WITH ... root AS (...)`: the root of the tree of task `$1` and who called it, as a [`Root`]
+/// reads them. The depth guards against a corrupt parent cycle (`_MAX_LINEAGE_DEPTH`).
+pub const WITH_ROOT: &str = "WITH RECURSIVE up AS (
+        SELECT id, parent_id, caller_id, 0 AS depth FROM facade_task WHERE id = $1
+        UNION ALL
+        SELECT t.id, t.parent_id, t.caller_id, up.depth + 1
+          FROM up JOIN facade_task t ON t.id = up.parent_id WHERE up.depth < 256
+     ), root AS (
+        SELECT up.id AS root_task, u.sub AS root_sub,
+               (SELECT jsonb_agg(m.roles ORDER BY m.id) FROM authentikate_membership m
+                 WHERE m.user_id = c.user_id AND m.organization_id = c.organization_id) AS root_roles
+          FROM up LEFT JOIN facade_caller c ON c.id = up.caller_id
+          LEFT JOIN authentikate_user u ON u.id = c.user_id
+         ORDER BY up.depth DESC LIMIT 1
+     )";
 
-/// What the mint reads of a task: a persisted one, or a probe (always a root).
+/// The root of a task's tree and who called it: the human everything under it is done for.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Root {
+    #[sqlx(rename = "root_task")]
+    pub task: i64,
+    /// The user who called it; None when the root's caller is gone.
+    #[sqlx(rename = "root_sub")]
+    pub sub: Option<String>,
+    /// The roles of that user's memberships, one list per membership.
+    #[sqlx(rename = "root_roles")]
+    pub roles: Option<Value>,
+}
+
+impl Root {
+    /// The root of `task`'s tree.
+    pub async fn of(conn: &mut PgConnection, task: i64) -> Result<Self, sqlx::Error> {
+        sqlx::query_as(&format!("{WITH_ROOT} SELECT * FROM root"))
+            .bind(task)
+            .fetch_one(conn)
+            .await
+    }
+
+    /// The root `task` that `ctx` is creating right now.
+    pub fn created_by(ctx: &CallerContext, task: i64) -> Self {
+        Self {
+            task,
+            sub: Some(ctx.user_sub.clone()),
+            roles: Some(json!([ctx.roles])),
+        }
+    }
+
+    fn is_human(&self, settings: &ProvenanceSettings) -> bool {
+        let roles = principal::roles_of(self.roles.as_ref());
+        self.sub.is_some() && principal::is_human_by_roles(settings, &roles)
+    }
+}
+
+/// What the mint reads of a task: its row need not be written yet.
 #[derive(Debug, Clone)]
 pub struct MintTask<'a> {
-    /// The task's id: its primary key, or a probe id (`p-…`).
-    pub id: String,
+    pub id: i64,
     pub parent_id: Option<i64>,
-    pub implementation_id: i64,
-    pub agent_id: i64,
     pub args: &'a Map<String, Value>,
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum MintError {
-    /// A non-human root under a strict policy, or no key to sign with (`ValueError`,
-    /// `ImproperlyConfigured`): the assign is refused.
-    #[error("{0}")]
-    Refused(String),
-    #[error("database: {0}")]
-    Database(#[from] sqlx::Error),
+/// What the mint reads of the implementation that runs a task, and of its agent.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Executor {
+    pub needs_token: bool,
+    #[sqlx(rename = "provenance_audience")]
+    pub audience: Option<Value>,
+    pub agent_sub: String,
+    pub agent_client_id: String,
+    pub action_id: i64,
+    pub action_hash: String,
+    pub action_name: String,
 }
 
-/// The root of `parent`'s tree, walking `parent_id` (`_resolve_root`).
-async fn resolve_root(conn: &mut PgConnection, parent: i64) -> Result<i64, sqlx::Error> {
-    let mut current = parent;
-    for _ in 0..MAX_LINEAGE_DEPTH {
-        let next: Option<i64> =
-            sqlx::query_scalar("SELECT parent_id FROM facade_task WHERE id = $1")
-                .bind(current)
-                .fetch_one(&mut *conn)
-                .await?;
-        match next {
-            Some(next) => current = next,
-            None => break,
-        }
+impl Executor {
+    pub async fn load(
+        conn: &mut PgConnection,
+        implementation: i64,
+        agent: i64,
+    ) -> Result<Self, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT i.needs_token, i.provenance_audience, u.sub AS agent_sub,
+                    c.client_id AS agent_client_id, ac.id AS action_id, ac.hash AS action_hash,
+                    ac.name AS action_name
+               FROM facade_implementation i
+               JOIN facade_action ac ON ac.id = i.action_id
+               JOIN facade_agent a ON a.id = $2
+               JOIN authentikate_user u ON u.id = a.user_id
+               JOIN authentikate_client c ON c.id = a.client_id
+              WHERE i.id = $1",
+        )
+        .bind(implementation)
+        .bind(agent)
+        .fetch_one(conn)
+        .await
     }
-    Ok(current)
 }
 
-/// The root of `parent`'s tree and who called it: the caller's id and user sub, None when the
-/// root's caller is gone.
-async fn root_caller(
-    conn: &mut PgConnection,
-    parent: i64,
-) -> Result<(i64, Option<(i64, String)>), sqlx::Error> {
-    let root = resolve_root(conn, parent).await?;
-    let caller = sqlx::query_as(
-        "SELECT c.id, u.sub FROM facade_task t
-           JOIN facade_caller c ON c.id = t.caller_id
-           JOIN authentikate_user u ON u.id = c.user_id
-          WHERE t.id = $1",
-    )
-    .bind(root)
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok((root, caller))
-}
+/// Provenance refused: a non-human root under a strict policy, or no key to sign with
+/// (`ValueError`, `ImproperlyConfigured`). The assign is refused.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct MintError(pub String);
 
 /// Who assigned a task: the user at the root of its tree, the same for every task it delegated
-/// to however deep (the token's `rcb`, the Assign's `assigner`). For a root it is its caller.
-pub async fn assigner(
-    conn: &mut PgConnection,
-    parent_id: Option<i64>,
-    caller_sub: &str,
-) -> Result<Option<String>, sqlx::Error> {
-    match parent_id {
-        None => Ok(Some(caller_sub.to_owned())),
-        Some(parent) => Ok(root_caller(conn, parent).await?.1.map(|(_, sub)| sub)),
+/// to however deep (the token's `rcb`, the Assign's `assigner`). For a root (`None`) it is its
+/// caller.
+pub fn assigner(root: Option<&Root>, caller_sub: &str) -> Option<String> {
+    match root {
+        None => Some(caller_sub.to_owned()),
+        Some(root) => root.sub.clone(),
     }
 }
 
 /// Mint the token for `task`, or `None` to skip: the implementation opts out (`needs_token`),
-/// or the root cannot be confirmed human under a lenient policy (`mint_token_for_task`).
-pub async fn mint_token_for_task(
-    conn: &mut PgConnection,
+/// or the root cannot be confirmed human under a lenient policy.
+///
+/// `root` is the root of its tree, `None` when it is one itself. The actor's client (`act.cid`)
+/// is `presenter` when given: a person's agent acts through whatever app they use, not the
+/// agent's own client.
+pub fn mint_token(
     settings: &Settings,
     task: &MintTask<'_>,
-    ctx: &CallerContext,
-) -> Result<Option<String>, MintError> {
-    mint_token_as(conn, settings, task, ctx, None).await
-}
-
-/// [`mint_token_for_task`], the actor's client (`act.cid`) being `presenter` when given: a
-/// person's agent acts through whatever app they use, not the agent's own client.
-pub async fn mint_token_as(
-    conn: &mut PgConnection,
-    settings: &Settings,
-    task: &MintTask<'_>,
+    executor: &Executor,
+    root: Option<&Root>,
     ctx: &CallerContext,
     presenter: Option<&str>,
 ) -> Result<Option<String>, MintError> {
-    let (needs_token, audience, action_id, action_hash, action_name): (
-        bool,
-        Option<Value>,
-        i64,
-        String,
-        String,
-    ) = sqlx::query_as(
-        "SELECT i.needs_token, i.provenance_audience, a.id, a.hash, a.name
-           FROM facade_implementation i
-           JOIN facade_action a ON a.id = i.action_id
-          WHERE i.id = $1",
-    )
-    .bind(task.implementation_id)
-    .fetch_one(&mut *conn)
-    .await?;
-    if !needs_token {
+    if !executor.needs_token {
         return Ok(None);
     }
-    let (agent_sub, agent_client_id): (String, String) = sqlx::query_as(
-        "SELECT u.sub, c.client_id FROM facade_agent a
-           JOIN authentikate_user u ON u.id = a.user_id
-           JOIN authentikate_client c ON c.id = a.client_id
-          WHERE a.id = $1",
-    )
-    .bind(task.agent_id)
-    .fetch_one(&mut *conn)
-    .await?;
-
     let provenance = &settings.provenance;
     let sub = ctx.user_sub.clone();
-    let (root, root_caused_by, root_human) = match task.parent_id {
+    let (root, root_caused_by, root_human) = match root {
         None => (
-            task.id.clone(),
+            task.id,
             Some(sub.clone()),
             principal::is_human_by_roles(provenance, &ctx.roles),
         ),
-        Some(parent) => {
-            let (root, caller) = root_caller(conn, parent).await?;
-            match caller {
-                None => (root.to_string(), None, false),
-                Some((caller, caller_sub)) => (
-                    root.to_string(),
-                    Some(caller_sub),
-                    principal::is_human_caller(&mut *conn, provenance, caller).await?,
-                ),
-            }
-        }
+        Some(root) => (root.task, root.sub.clone(), root.is_human(provenance)),
     };
 
     if !root_human {
@@ -172,40 +172,40 @@ pub async fn mint_token_as(
             root_caused_by.as_deref().unwrap_or("None")
         );
         if provenance.strict {
-            return Err(MintError::Refused(message));
+            return Err(MintError(message));
         }
         tracing::warn!("{message}");
         return Ok(None);
     }
 
     let Some(key) = settings.instance_key.as_deref() else {
-        return Err(MintError::Refused(
+        return Err(MintError(
             "No provenance private key configured (instance.private_key): a static Ed25519 key is required so tokens verify across process restarts and replicas.".into(),
         ));
     };
     let now = chrono::Utc::now().timestamp();
-    let audience = match audience {
-        Some(Value::Array(services)) => Value::Array(services),
+    let audience = match &executor.audience {
+        Some(services @ Value::Array(_)) => services.clone(),
         _ => json!([]),
     };
     let claims = json!({
         "iss": provenance.issuer,
         "aud": audience,
         "sub": sub,
-        "act": {"sub": agent_sub, "cid": presenter.unwrap_or(&agent_client_id)},
+        "act": {"sub": executor.agent_sub, "cid": presenter.unwrap_or(&executor.agent_client_id)},
         "iat": now,
         "exp": now + provenance.token_ttl.as_secs() as i64,
         "jti": uuid::Uuid::new_v4().to_string(),
-        "tsk": task.id,
+        "tsk": task.id.to_string(),
         "ptk": task.parent_id.map(|p| p.to_string()),
-        "rtk": root,
+        "rtk": root.to_string(),
         "rcb": root_caused_by,
         "org": ctx.organization_identifier,
         "ahs": canonical::args_hash(task.args),
         "aha": canonical::algorithm(),
-        "aid": action_id.to_string(),
-        "ach": action_hash,
-        "anm": action_name,
+        "aid": executor.action_id.to_string(),
+        "ach": executor.action_hash,
+        "anm": executor.action_name,
     });
     let header = json!({"alg": keys::ALGORITHM, "kid": key.kid(), "typ": "JWT"});
     Ok(Some(key.sign_jwt(&header, &claims)))

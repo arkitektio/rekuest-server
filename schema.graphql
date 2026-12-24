@@ -48,11 +48,6 @@ type Action {
   """
   idempotent: Boolean!
 
-  """
-  Whether the action may be invoked as a probe (zero persistence, no history/replay/recovery). Declared by the action author.
-  """
-  allowProbe: Boolean!
-
   """Optional description of the action."""
   description: String
 
@@ -1678,6 +1673,11 @@ input AssignInput {
   capture: Boolean!
 
   """
+  Whether the task, and what it calls, is dropped a while after it ends (the server's ephemeral retention) and never offered for replay. For previews. If it returned a stored structure its row stays, without its history.
+  """
+  ephemeral: Boolean = null
+
+  """
   The dependencies of the task. This maps dependency keys to implementation IDs.
   """
   dependencies: [ResolvedDependencyInput!] = null
@@ -2615,14 +2615,6 @@ type Caller {
 input CancelInput {
   """The task ID to cancel"""
   task: ID!
-}
-
-"""
-The input for cancelling a probe. Idempotent: cancelling a finished probe is a no-op.
-"""
-input CancelProbeInput {
-  """The probe ID to cancel"""
-  probe: ID!
 }
 
 """An argument a catalog operation accepts."""
@@ -3655,11 +3647,6 @@ input DefinitionInput {
   Whether the action is idempotent: safe to run multiple times with the same args without changing the outcome — on ambiguous executor loss it may be freely re-dispatched.
   """
   idempotent: Boolean! = false
-
-  """
-  Whether the action may be invoked as a probe: zero persistence, redis-held state, no history/replay/recovery. Only actions declaring this are callable via the call mutation.
-  """
-  allowProbe: Boolean! = false
 
   """
   Names of the UI catalogs that extend the base catalog (`base@1`, always applied) for this definition's validator calls. Unknown names yield an unknown_catalog warning; conflicting operation definitions across catalogs are a registration error.
@@ -5644,26 +5631,6 @@ type Mutation {
   """Assign a task to an agent."""
   assign(input: AssignInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
-  """
-  Fire a probe at an agent — zero persistence, redis-held state under a TTL, never appears in task history. For high-frequency interactive work (previews, live parameter tweaks).
-  """
-  probe(input: ProbeInput!): Probe! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
-
-  """
-  Cancel a probe. Idempotent: cancelling a finished probe is a no-op returning its terminal state.
-  """
-  cancelProbe(input: CancelProbeInput!): Probe! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
-
-  """
-  Pause a probe. Idempotent on finished probes; the agent's Paused report settles the state.
-  """
-  pauseProbe(input: PauseProbeInput!): Probe! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
-
-  """
-  Resume a paused probe. Idempotent on finished probes; the agent's Resumed report settles the state.
-  """
-  resumeProbe(input: ResumeProbeInput!): Probe! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
-
   """Cancel an active task."""
   cancel(input: CancelInput!): Task! @auth(required_scopes: ["rekuest_root_call"], any_role_of: ["rekuest_editor"])
 
@@ -6189,14 +6156,6 @@ input PauseInput {
   task: ID!
 }
 
-"""
-The input for pausing a probe. Idempotent: pausing a finished probe is a no-op.
-"""
-input PauseProbeInput {
-  """The probe ID to pause"""
-  probe: ID!
-}
-
 """The input for pinning an model."""
 input PinInput {
   """The unique identifier of the item to pin."""
@@ -6476,93 +6435,6 @@ type PortUsage {
   Container nesting between the root port and the using port, e.g. ['dict', 'list'].
   """
   modifiers: [String!]!
-}
-
-"""
-A probe — a zero-persistence invocation. Redis-held under a TTL; never appears in task history.
-"""
-type Probe {
-  id: ID!
-
-  """The agent executing this probe."""
-  agent: ID!
-
-  """The called action."""
-  action: ID!
-
-  """The resolved implementation."""
-  implementation: ID!
-
-  """The implementation interface the agent runs."""
-  interface: String!
-
-  """The caller-side reference, if any."""
-  reference: String
-
-  """Kind of the latest event."""
-  kind: TaskEventKind!
-
-  """Per-probe monotonic sequence of the latest event."""
-  seq: Int!
-
-  """Whether the probe reached a terminal state."""
-  isDone: Boolean!
-
-  """The latest YIELD payload, if any."""
-  returns: AnyDefault
-
-  """The terminal error, if the probe failed."""
-  error: String
-
-  """When the probe was created."""
-  createdAt: DateTime
-}
-
-"""
-A single event of a probe, relayed payload-carrying (no lookups). `seq` orders the stream.
-"""
-type ProbeEvent {
-  probe: ID!
-  kind: TaskEventKind!
-  seq: Int!
-  message: String
-  progress: Int
-  returns: AnyDefault
-  createdAt: DateTime!
-}
-
-"""The input for a probe — a zero-persistence invocation."""
-input ProbeInput {
-  """The action ID to probe"""
-  action: ID = null
-
-  """The implementation ID to probe directly"""
-  implementation: ID = null
-
-  """The hash of the action to probe"""
-  actionHash: ActionHash = null
-
-  """The args of the probe. A dictionary of ports and values"""
-  args: Args!
-
-  """An optional caller-side reference echoed to the agent"""
-  reference: String = null
-}
-
-"""
-Live probe counts from redis — probes have no rows, so stats come from the TTL keyspace.
-"""
-type ProbeStats {
-  """
-  Live (non-expired) probes across the whole instance — a bare count, not scoped.
-  """
-  totalLive: Int!
-
-  """The requesting caller's in-flight probes."""
-  myInflight: Int!
-
-  """The per-caller in-flight cap (PROBE_MAX_INFLIGHT_PER_CALLER)."""
-  maxInflight: Int!
 }
 
 """A set of related actions forming a protocol."""
@@ -6846,16 +6718,6 @@ type Query {
 
   """Fetch the root tasks this client created (caller-scoped)."""
   myTasks: [Task!]! @auth(required_scopes: ["rekuest_read"])
-
-  """
-  Fetch a live (or lingering) probe by ID. Expired probes are gone — probes are never persisted.
-  """
-  probe(id: ID!): Probe! @auth(required_scopes: ["rekuest_read"])
-
-  """
-  Live probe counts: instance-wide total plus your in-flight count and cap.
-  """
-  probeStats: ProbeStats! @auth(required_scopes: ["rekuest_read"])
 
   """
   The latest completed run of a PURE action with these exact args, or null — the replay primitive. Reuse decisions belong to the orchestrator.
@@ -7422,14 +7284,6 @@ input ResumeInput {
 
   """Resume only until the next breakpoint instead of running on freely."""
   step: Boolean! = false
-}
-
-"""
-The input for resuming a paused probe. Idempotent: resuming a finished probe is a no-op.
-"""
-input ResumeProbeInput {
-  """The probe ID to resume"""
-  probe: ID!
 }
 
 type ReturnPort {
@@ -9188,11 +9042,6 @@ type Subscription {
   One task's events, whoever started it: those already recorded (all, or those newer than `after`), oldest first, then each new one as it is recorded, logs included. Replaces polling a task's event history.
   """
   taskEvents(task: ID!, after: ID = null, afterSeq: Int = null): TaskEventChange! @auth(required_scopes: ["rekuest_read"]) @deprecated(reason: "Follow the caller session's `task:<task>` topic on takt (`/session`) instead.")
-
-  """
-  Stream the events of one probe (caller-scoped, payload-carrying). Emits a state snapshot first when events already happened.
-  """
-  probeEvents(probe: ID!): ProbeEvent! @auth(required_scopes: ["rekuest_read"]) @deprecated(reason: "Follow the caller session's `probe:<probe>` topic on takt (`/session`) instead.")
 }
 
 """

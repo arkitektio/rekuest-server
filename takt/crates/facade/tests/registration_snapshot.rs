@@ -102,7 +102,7 @@ SELECT jsonb_build_object(
       'effects', i.effects, 'execution', i.execution, 'code_hash', i.code_hash,
       'action', (SELECT jsonb_build_object(
           'key', a.key, 'version', a.version, 'hash', a.hash, 'name', a.name, 'description', a.description,
-          'scope', a.scope, 'pure', a.pure, 'idempotent', a.idempotent, 'allow_probe', a.allow_probe,
+          'scope', a.scope, 'pure', a.pure, 'idempotent', a.idempotent,
           'stateful', a.stateful, 'kind', a.kind,
           'args', a.args, 'returns', a.returns, 'arg_count', a.arg_count, 'return_count', a.return_count,
           'same_org', a.organization_id = (SELECT organization_id FROM ag),

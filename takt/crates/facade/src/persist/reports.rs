@@ -16,21 +16,6 @@ use crate::persist::transitions::{self, Claim, NewEvent, TaskRow, TASK_ROW};
 use crate::persist::{run_after, After, InTxResult, PersistResult};
 use crate::signals;
 
-/// Whether an Assign for this task is still worth delivering (`is_task_open`): only a task that
-/// verifiably is finalized closes the fence; an id we cannot resolve is delivered.
-pub async fn is_task_open(ctx: &Context, task: &str) -> bool {
-    let Ok(task) = task.parse::<i64>() else {
-        return true;
-    };
-    !matches!(
-        sqlx::query_scalar::<_, bool>("SELECT is_done FROM facade_task WHERE id = $1")
-            .bind(task)
-            .fetch_optional(&ctx.db)
-            .await,
-        Ok(Some(true))
-    )
-}
-
 /// The task, if it is this agent's; the first report stamps `picked_up_at` (`_agent_task`).
 /// `None` for an unknown task or another agent's: the frame is dropped, the transport stays.
 pub async fn agent_task(ctx: &Context, agent: i64, task: &str) -> PersistResult<Option<TaskRow>> {

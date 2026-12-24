@@ -45,12 +45,6 @@ pub struct Settings {
     /// Where the Python server answers, script name included (`rekuest.server_url`): takt asks
     /// it for the upkeep job. `None` turns upkeep off (tests).
     pub server_url: Option<String>,
-    /// `PROBE_TTL_SECONDS`: a live probe's redis state expires this long after its last write.
-    pub probe_ttl: Duration,
-    /// `PROBE_LINGER_SECONDS`: how long a finished probe's state stays for late subscribers.
-    pub probe_linger: Duration,
-    /// `PROBE_MAX_INFLIGHT_PER_CALLER`.
-    pub probe_max_inflight: i64,
     /// `HOOK_SIGNATURE_MODE`: `compat` accepts and sends the legacy body-only signature beside
     /// V1, `strict` only V1.
     pub hook_signature_strict: bool,
@@ -59,8 +53,8 @@ pub struct Settings {
     /// `TASK_RETENTION_SECONDS`: terminal root task trees older than this are deleted; zero
     /// keeps them forever.
     pub task_retention: Duration,
-    /// `EPHEMERAL_TASK_RETENTION_SECONDS`: the same for ephemeral trees (a schedule's
-    /// housekeeping runs), which have a short horizon of their own.
+    /// `EPHEMERAL_TASK_RETENTION_SECONDS`: the same for ephemeral tasks (calls made with
+    /// `ephemeral`, a schedule's housekeeping runs), which have a short horizon of their own.
     pub ephemeral_task_retention: Duration,
     /// `SIGNAL_RETENTION_SECONDS`: processed signals older than this are deleted; zero keeps them.
     pub signal_retention: Duration,
@@ -175,9 +169,6 @@ impl Default for Settings {
             rekuest_identifier: "rekuest".into(),
             hub: None,
             server_url: None,
-            probe_ttl: Duration::from_secs(3600),
-            probe_linger: Duration::from_secs(300),
-            probe_max_inflight: 32,
             hook_signature_strict: false,
             hook_max_skew: 300,
             task_retention: Duration::ZERO,

@@ -42,7 +42,6 @@ pub struct ActionRow {
     pub returns: Value,
     pub pure: bool,
     pub idempotent: bool,
-    pub allow_probe: bool,
     pub kind: String,
     pub name: String,
     pub description: String,
@@ -52,7 +51,7 @@ pub struct ActionRow {
 }
 
 const ACTION_COLUMNS: &str =
-    "id, key, version, hash, app_id, args, returns, pure, idempotent, allow_probe, kind, name, description, stateful, arg_count, return_count";
+    "id, key, version, hash, app_id, args, returns, pure, idempotent, kind, name, description, stateful, arg_count, return_count";
 
 /// An implementation row, as far as registration reads it (enough to write it back whole).
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -202,8 +201,8 @@ async fn upsert_action(
     let inserted: Option<ActionRow> = sqlx::query_as(&format!(
         "INSERT INTO facade_action
              (key, version, app_id, organization_id, hash, description, args, scope, stateful, pure,
-              idempotent, allow_probe, kind, returns, name, embedding)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::vector)
+              idempotent, kind, returns, name, embedding)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::vector)
          ON CONFLICT (organization_id, app_id, key, version) DO NOTHING
          RETURNING {ACTION_COLUMNS}"
     ))
@@ -218,7 +217,6 @@ async fn upsert_action(
     .bind(definition.stateful)
     .bind(definition.pure)
     .bind(idempotent)
-    .bind(definition.allow_probe)
     .bind(definition.kind.value())
     .bind(&returns)
     .bind(&definition.name)
@@ -938,20 +936,17 @@ pub async fn create_implementation(
     // Qualifiers are not part of the hash: synced on every registration.
     if action.pure != definition.pure
         || action.idempotent != idempotent
-        || action.allow_probe != definition.allow_probe
         || action.kind != definition.kind.value()
     {
-        sqlx::query("UPDATE facade_action SET pure = $2, idempotent = $3, allow_probe = $4, kind = $5 WHERE id = $1")
+        sqlx::query("UPDATE facade_action SET pure = $2, idempotent = $3, kind = $4 WHERE id = $1")
             .bind(action.id)
             .bind(definition.pure)
             .bind(idempotent)
-            .bind(definition.allow_probe)
             .bind(definition.kind.value())
             .execute(&mut *conn)
             .await?;
         action.pure = definition.pure;
         action.idempotent = idempotent;
-        action.allow_probe = definition.allow_probe;
         action.kind = definition.kind.value().to_owned();
     }
 

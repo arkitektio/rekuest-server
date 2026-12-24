@@ -10,8 +10,8 @@ use crate::channel_events::TaskEventPayload;
 use crate::channels;
 use crate::messages::{ExecutionEvent, LogLevel, ToAgent};
 
-/// What [`build_execution_event`] reads (`EventLike`): a persisted event, the payload of one
-/// off the channel layer, or a probe's event (whose id is its per-probe seq).
+/// What [`build_execution_event`] reads (`EventLike`): a persisted event, or the payload of one
+/// off the channel layer.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EventLike {
     pub id: u64,
@@ -35,26 +35,6 @@ impl EventLike {
         Some(Self {
             id,
             task: string_of(payload.get("task")?)?,
-            kind: payload.get("kind")?.as_str()?.to_owned(),
-            message: payload
-                .get("message")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            progress: payload.get("progress").and_then(Value::as_i64),
-            returns: payload.get("returns").filter(|r| !r.is_null()).cloned(),
-            level: payload
-                .get("level")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            value: payload.get("value").filter(|v| !v.is_null()).cloned(),
-        })
-    }
-
-    /// `_ProbeEventLike`: a `ProbeEventBroadcast`; `id` is the per-probe seq, `task` the probe.
-    pub fn from_probe_payload(payload: &Value) -> Option<Self> {
-        Some(Self {
-            id: payload.get("seq")?.as_u64()?,
-            task: payload.get("probe")?.as_str()?.to_owned(),
             kind: payload.get("kind")?.as_str()?.to_owned(),
             message: payload
                 .get("message")
@@ -210,18 +190,14 @@ pub fn build_execution_event(event: &EventLike) -> Option<ToAgent> {
     })
 }
 
-/// The mirror of a message off the caller group (`channel_TaskEventCreatedEvent`,
-/// `channel_probe_event_broadcast`). Only a task event's `event` branch is forwarded: a `create`
-/// is covered by the `ASSIGN_RESPONSE`, and forwarding it too would race it.
+/// The mirror of a message off the caller group (`channel_TaskEventCreatedEvent`). Only its
+/// `event` branch is forwarded: a `create` is covered by the `ASSIGN_RESPONSE`, and forwarding
+/// it too would race it.
 pub fn mirror_of_channel_message(message: &Value) -> Option<ToAgent> {
-    let event = if let Some(payload) = kante::channel::payload_of(message, channels::TASK_EVENT) {
-        EventLike::from_payload(payload.get("event").filter(|e| !e.is_null())?)
-    } else if let Some(payload) = kante::channel::payload_of(message, channels::PROBE_EVENT) {
-        EventLike::from_probe_payload(payload)
-    } else {
-        None
-    }?;
-    build_execution_event(&event)
+    let payload = kante::channel::payload_of(message, channels::TASK_EVENT)?;
+    build_execution_event(&EventLike::from_payload(
+        payload.get("event").filter(|e| !e.is_null())?,
+    )?)
 }
 
 /// A non-null member of the event's `value`.
@@ -289,13 +265,6 @@ mod tests {
     }
 
     #[test]
-    fn a_probe_payload_uses_its_seq_and_probe_id() {
-        let payload = json!({"probe": "p-1", "kind": "COMPLETED", "seq": 3, "message": null});
-        let event = EventLike::from_probe_payload(&payload).unwrap();
-        assert_eq!((event.id, event.task.as_str()), (3, "p-1"));
-    }
-
-    #[test]
     fn only_the_event_branch_of_a_channel_message_is_mirrored() {
         let event = json!({"type": "channel.TaskEventCreatedEvent", "message": {"create": null, "event": {
             "id": "9", "task": "4", "kind": "STARTED", "message": null, "progress": null,
@@ -307,13 +276,6 @@ mod tests {
         );
         let create = json!({"type": "channel.TaskEventCreatedEvent", "message": {"event": null, "create": {"id": "4"}}});
         assert!(mirror_of_channel_message(&create).is_none());
-        let probe = json!({"type": "channel.probe_event_broadcast", "message": {
-            "probe": "p-1", "kind": "PROGRESS", "seq": 2, "progress": 50, "message": null,
-        }});
-        assert_eq!(
-            serde_json::to_value(mirror_of_channel_message(&probe).unwrap()).unwrap(),
-            json!({"type": "PROGRESS_EVENT", "task": "p-1", "event": "2", "progress": 50})
-        );
         let other = json!({"type": "channel.child_task_feed", "message": {}});
         assert!(mirror_of_channel_message(&other).is_none());
     }

@@ -172,7 +172,7 @@ Secret fields are flagged with 🔒. "Required" means there is no default.
 |---|---|---|---|---|
 | `host` | `REDIS__HOST` | str | **required** | Redis host. |
 | `port` | `REDIS__PORT` | int | `6379` | Redis port. |
-| `key_prefix` | `REDIS__KEY_PREFIX` | str | `rekuest` | Namespace for every redis key the server and takt write (agent queues, probe state, tick tokens, webhook replay guard). Two deployments sharing one redis MUST differ here, or agent 42 of one receives the other's Assigns. |
+| `key_prefix` | `REDIS__KEY_PREFIX` | str | `rekuest` | Namespace for every redis key the server and takt write (agent queues, tick tokens, webhook replay guard). Two deployments sharing one redis MUST differ here, or agent 42 of one receives the other's Assigns. |
 | `channel_prefix` | `REDIS__CHANNEL_PREFIX` | str | `rekuest` | Key prefix for the `channels_redis` channel layer, which the server and takt both speak. Must differ from every other service on the same redis, or group messages bleed between services. |
 | `channel_capacity` | `REDIS__CHANNEL_CAPACITY` | int | `5000` | `channels_redis` capacity. This bounds the **one** receive queue a whole replica shares — not one per socket — and messages beyond it are dropped silently, so it is set far above the library default of 100. |
 
@@ -208,11 +208,11 @@ authentikate:
   static_tokens: {}
 ```
 
-### `rekuest` — takt, deadlines, retention and probe limits
+### `rekuest` — takt, deadlines and retention
 
 Where the server finds takt, and every window enforced over agent work: how long a lost
 agent's tasks are held before they end, how long a task may go unreported, how long finished
-work is kept, and the probe limits. Everything is optional.
+work is kept. Everything is optional.
 
 The "Read by" column says which program acts on the key. Deadlines, retention, the trigger loop
 guard and the hook signatures are takt's: changing them means restarting takt, not the
@@ -220,7 +220,7 @@ server.
 
 | Key | Env var | Type | Default | Read by | Description |
 |---|---|---|---|---|---|
-| `takt_url` | `REKUEST__TAKT_URL` | str | `http://takt:8081/<script name>` | server | takt's internal listener (`TAKT_INTERNAL_BIND`) with the script name: not the address agents connect to. The server POSTs to `<takt_url>/internal/<op>` (`facade/takt.py`) and asks `<takt_url>/ht` for its own health check. While takt is unreachable every assign, control, registration, delete, probe and "run now" is refused; a created or changed schedule is still written, and takt's reaper plans it once it is back. `agentd_url`, its former name, is still read. |
+| `takt_url` | `REKUEST__TAKT_URL` | str | `http://takt:8081/<script name>` | server | takt's internal listener (`TAKT_INTERNAL_BIND`) with the script name: not the address agents connect to. The server POSTs to `<takt_url>/internal/<op>` (`facade/takt.py`) and asks `<takt_url>/ht` for its own health check. While takt is unreachable every assign, control, registration, delete and "run now" is refused; a created or changed schedule is still written, and takt's reaper plans it once it is back. `agentd_url`, its former name, is still read. |
 | `takt_socket` | `REKUEST__TAKT_SOCKET` | str | unset | server | takt's internal listener as a unix socket the server and takt both mount (takt: `TAKT_INTERNAL_BIND=unix:<path>`). When set, the internal API is reached through it and only the path of `takt_url` is used. |
 | `server_url` | `REKUEST__SERVER_URL` | str | `http://rekuest:80/<script name>` | takt | The server's base URL with the script name. takt POSTs the upkeep jobs to `<server_url>/_rekuest/upkeep/<job>` (`takt/crates/facade/src/upkeep.rs`). Empty turns upkeep off: no service is catalogued, no hook agent is provisioned and new actions get no embedding. |
 | `identifier` | `REKUEST__IDENTIFIER` | str | `live.arkitekt.rekuest` | both | This rekuest's fakts identifier: what its key is listed under in the hub trust bundle, and the issuer and audience of the service tokens the server signs its internal requests with. |
@@ -236,16 +236,13 @@ server.
 | `trigger_max_depth` | `REKUEST__TRIGGER_MAX_DEPTH` | int | `3` | takt | How many trigger firings may chain (a triggered run creates an object whose signal fires another trigger …) before a signal stops firing. The loop guard. |
 | `dependency_max_depth` | `REKUEST__DEPENDENCY_MAX_DEPTH` | int | `8` | takt | How many levels of dependencies an assign resolves below the assigned implementation. An implementation's dependencies may have dependencies of their own; the whole tree is resolved at the root assign, and a tree deeper than this is refused. |
 | `signal_retention` | `REKUEST__SIGNAL_RETENTION` | int | `604800` | takt | Seconds to keep processed signals; `0` keeps them forever. Runs keep their tasks; their `signal` link turns null. |
-| `ephemeral_task_retention` | `REKUEST__EPHEMERAL_TASK_RETENTION` | int | `86400` | takt | Seconds to keep terminal *ephemeral* root task trees (the runs of schedules with `ephemeralRuns`, e.g. services' housekeeping sweeps). Applies even while `task_retention` is `0`; `0` disables. |
+| `ephemeral_task_retention` | `REKUEST__EPHEMERAL_TASK_RETENTION` | int | `86400` | takt | Seconds to keep terminal *ephemeral* tasks (calls made with `ephemeral`, the runs of schedules with `ephemeralRuns`, and what they call). One that returned a stored structure keeps its row, without its history; one called by an ordinary run waits for that run. Applies even while `task_retention` is `0`; `0` disables. |
 | `task_retention` | `REKUEST__TASK_RETENTION` | int | `0` | takt | Seconds to keep terminal root task trees before the retention sweep deletes them; `0` disables. Deleting past runs also removes them from replay discovery (`reusableTaskFor`), so it is an explicit opt-in. Suggested production value: `2592000` (30 days). |
-| `probe_ttl` | `REKUEST__PROBE_TTL` | int | `3600` | takt | Lifetime (seconds) of a probe's redis state while it is live. |
-| `probe_linger` | `REKUEST__PROBE_LINGER` | int | `300` | takt | How long (seconds) a finished probe's state lingers so a late subscriber can still read its outcome. |
 | `session_grace` | `REKUEST__SESSION_GRACE` | int | `60` | takt | How long (seconds) a caller session whose socket is gone may be resumed (`/session`). |
 | `session_beat` | `REKUEST__SESSION_BEAT` | int | `5` | takt | Seconds between a connected session's `last_seen` writes; the dead man switch reads them. |
 | `session_watch_check` | `REKUEST__SESSION_WATCH_CHECK` | int | `30` | takt | Seconds between a session's checks for task events and state patches the live feed lost. |
 | `session_replay_max` | `REKUEST__SESSION_REPLAY_MAX` | int | `500` | takt | The most items one resume replays for a topic; past it the topic is resent whole. |
 | `session_deadman_min` | `REKUEST__SESSION_DEADMAN_MIN` | int | `15` | takt | The shortest dead man switch accepted, in seconds. |
-| `probe_max_inflight` | `REKUEST__PROBE_MAX_INFLIGHT` | int | `32` | both | Maximum concurrent probes per caller. takt refuses a probe beyond it rather than queueing it (probes are hover-grade work); the server reports the cap in `probeStats`. |
 
 None of the deadlines is a timer. Each starts at a database column and is enforced by takt's
 sweeps (`takt/crates/facade/src/reaper.rs`), which run inside every takt replica. A tick

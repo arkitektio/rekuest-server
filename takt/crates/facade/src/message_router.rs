@@ -34,10 +34,9 @@
 //! its position is counted, and the task it is about ends `CRITICAL`, saying why
 //! ([`end_unstorable`]). The connection, and every other task on it, goes on.
 //!
-//! The agent's requests (`ASSIGN_REQUEST`, `STATE_REVISION_REQUEST`, `PROBE_REQUEST` and the
+//! The agent's requests (`ASSIGN_REQUEST`, `STATE_REVISION_REQUEST` and the
 //! `CANCEL`/`INTERRUPT`/`PAUSE`/`RESUME` requests) are answered, never fatal: a refusal of any
-//! kind is the reply's `error`. Frames whose task is a probe (`p-…`) go to the redis-held probe
-//! handlers (`_route_probe_message`), never to the database.
+//! kind is the reply's `error`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -51,13 +50,12 @@ use crate::context::Context;
 use crate::drawers;
 use crate::guards;
 use crate::locks;
-use crate::messages::{is_probe_task, AgentFrame, FromAgent, ToAgent};
+use crate::messages::{AgentFrame, FromAgent, ToAgent};
 use crate::persist::positions::{self, is_numbered, Position};
 use crate::persist::{
     caller_ops, is_constraint, is_unstorable, reports, run_after, state, transitions, After,
     InTxError, PersistError,
 };
-use crate::probes;
 use crate::registration;
 
 /// How many frames may hold a watermark's transaction open around a projection that commits on
@@ -230,7 +228,7 @@ async fn end_unstorable(
 ) -> Result<(), RouteError> {
     let kind = frame_kind(frame);
     tracing::error!(agent, pos = frame.pos, "{kind} cannot be stored: {why}");
-    let Some(named) = named_task(&frame.message).filter(|task| !is_probe_task(task)) else {
+    let Some(named) = named_task(&frame.message) else {
         return Ok(()); // no task's: a state's, or a request nobody can be answered
     };
     let row = match reports::agent_task(ctx, agent, named).await {
@@ -453,9 +451,6 @@ async fn project(
     session_id: Option<&str>,
 ) -> Result<Option<ToAgent>, RouteError> {
     let kind = frame_kind(frame);
-    if named_task(&frame.message).is_some_and(is_probe_task) {
-        return route_probe(ctx, agent, frame, &kind).await;
-    }
     let handled = match &frame.message {
         FromAgent::Shelve { .. } | FromAgent::Unshelve { .. } => {
             return shelving(ctx, agent, frame, session_id).await
@@ -505,38 +500,6 @@ async fn project(
                     }
                 }
             }));
-        }
-        FromAgent::ProbeRequest {
-            reference,
-            args,
-            action,
-            action_hash,
-            implementation,
-        } => {
-            let input = probes::backend::ProbeInput {
-                action: action.clone(),
-                action_hash: action_hash.clone(),
-                implementation: implementation.clone(),
-                args: args.clone(),
-                reference: reference.clone(),
-            };
-            return Ok(Some(
-                match probes::backend::probe_for_agent(ctx, agent, &input).await {
-                    Ok(state) => ToAgent::ProbeResponse {
-                        request: frame.id.clone(),
-                        probe: state.get("id").cloned(),
-                        error: None,
-                    },
-                    Err(e) => {
-                        log_request_refusal("ProbeRequest", &e);
-                        ToAgent::ProbeResponse {
-                            request: frame.id.clone(),
-                            probe: None,
-                            error: Some(e.to_string()),
-                        }
-                    }
-                },
-            ));
         }
         FromAgent::CancelRequest {
             task,
@@ -630,10 +593,7 @@ fn log_request_refusal(what: &str, e: &BackendError) {
 /// An agent assigning dependent work: a bad request answers with `error`, never tearing the
 /// transport down.
 async fn assign_request(ctx: &Context, agent: i64, frame: &AgentFrame) -> ToAgent {
-    let FromAgent::AssignRequest {
-        reference, parent, ..
-    } = &frame.message
-    else {
+    let FromAgent::AssignRequest { reference, .. } = &frame.message else {
         unreachable!("routed as an ASSIGN_REQUEST");
     };
     let refused = |error: String| ToAgent::AssignResponse {
@@ -643,18 +603,6 @@ async fn assign_request(ctx: &Context, agent: i64, frame: &AgentFrame) -> ToAgen
         created: false,
         error: Some(error),
     };
-    if parent.as_deref().is_some_and(is_probe_task) {
-        return refused("A probe cannot parent dependent work — assign a task instead.".into());
-    }
-    // A request is kept until acknowledged, so it can arrive after its reason is gone: sent
-    // again by the process that replaced the one whose task asked. Nobody waits for that child.
-    if let Some(parent) = parent.as_deref() {
-        if !reports::is_task_open(ctx, parent).await {
-            return refused(format!(
-                "The parent task {parent} has ended: it can no longer assign dependent work."
-            ));
-        }
-    }
     let assigned = match caller_ops::assign_input(&frame.message).expect("an ASSIGN_REQUEST") {
         Ok(input) => caller_ops::on_caller_assign(ctx, agent, &input).await,
         Err(e) => Err(e),
@@ -694,109 +642,6 @@ fn control_response(frame: &AgentFrame, task: &str, result: Result<i64, BackendE
             }
         }
     }
-}
-
-/// A frame of a probe (`_route_probe_message`): lifecycle and terminals are acked (the store
-/// dedups the resends), the stream events are fire-and-forget. What a probe cannot do is refused
-/// without tearing down the transport: control from an agent answers `accepted=false`, a lock
-/// is ignored.
-async fn route_probe(
-    ctx: &Context,
-    agent: i64,
-    frame: &AgentFrame,
-    kind: &str,
-) -> Result<Option<ToAgent>, RouteError> {
-    use probes::persist::{nonterminal, terminal, ProbeEvent};
-    let none = ProbeEvent::default;
-    match &frame.message {
-        FromAgent::Started { task } => nonterminal(ctx, task, "STARTED", none()).await?,
-        FromAgent::Paused { task, .. } => nonterminal(ctx, task, "PAUSED", none()).await?,
-        FromAgent::Resumed { task } => nonterminal(ctx, task, "RESUMED", none()).await?,
-        FromAgent::Cancelled { task } => terminal(ctx, task, "CANCELLED", None).await?,
-        FromAgent::Interrupted { task } => terminal(ctx, task, "INTERRUPTED", None).await?,
-        FromAgent::Completed { task } => terminal(ctx, task, "COMPLETED", None).await?,
-        FromAgent::Failed { task, error, .. } => terminal(ctx, task, "FAILED", Some(error)).await?,
-        FromAgent::Critical { task, error } => terminal(ctx, task, "CRITICAL", Some(error)).await?,
-        FromAgent::Yield { task, returns } => {
-            let event = ProbeEvent {
-                returns: Some(serde_json::Value::Object(returns.clone())),
-                ..none()
-            };
-            nonterminal(ctx, task, "YIELD", event).await?;
-            return Ok(None);
-        }
-        FromAgent::Log {
-            task,
-            message,
-            level,
-        } => {
-            let event = ProbeEvent {
-                message: Some(message.clone()),
-                level: serde_json::to_value(level)
-                    .ok()
-                    .and_then(|l| l.as_str().map(str::to_owned)),
-                ..none()
-            };
-            nonterminal(ctx, task, "LOG", event).await?;
-            return Ok(None);
-        }
-        FromAgent::Progress {
-            task,
-            progress,
-            message,
-        } => {
-            let event = ProbeEvent {
-                progress: progress.map(i64::from),
-                message: message.clone(),
-                ..none()
-            };
-            nonterminal(ctx, task, "PROGRESS", event).await?;
-            return Ok(None);
-        }
-        FromAgent::CancelRequest { task, .. }
-        | FromAgent::InterruptRequest { task }
-        | FromAgent::PauseRequest { task }
-        | FromAgent::ResumeRequest { task, .. } => return Ok(Some(ToAgent::ControlResponse {
-            request: frame.id.clone(),
-            task: Some(task.clone()),
-            accepted: false,
-            error: Some(
-                "Probes are controlled by their caller via GraphQL, not from an agent connection."
-                    .into(),
-            ),
-        })),
-        FromAgent::Lock { key, task } => {
-            tracing::warn!(
-                agent,
-                "Lock {key} requested by probe {task} — ignored (probes cannot hold locks)"
-            );
-            return Ok(None);
-        }
-        FromAgent::RequestLocks { task, .. } => {
-            return Ok(Some(ToAgent::LocksResponse {
-                request: frame.id.clone(),
-                task: task.clone(),
-                error: Some("A probe cannot hold locks: assign a task instead.".into()),
-            }))
-        }
-        FromAgent::Effect { .. } => return Ok(None),
-        // Nothing is kept for a probe, so these have nothing to change. They are not refused:
-        // a refusal closes the socket, and an agent whose probed action holds a lock or
-        // shelves a value sends them.
-        FromAgent::Unlock { .. }
-        | FromAgent::RequestUnlock { .. }
-        | FromAgent::Waiting { .. }
-        | FromAgent::Placement { .. }
-        | FromAgent::Shelve { .. }
-        | FromAgent::Held { .. }
-        | FromAgent::Inform { .. } => return Ok(None),
-        _ => {
-            return Err(RouteError::Refused(format!(
-                "{kind}: not a message a probe sends"
-            )))
-        }
-    }
-    Ok(None)
 }
 
 /// Shelving: the agent minted the reference and never waits for an answer, so a refusal is

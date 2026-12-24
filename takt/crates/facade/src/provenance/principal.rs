@@ -32,27 +32,19 @@ pub async fn roles_for_caller(
     .bind(caller)
     .fetch_all(executor)
     .await?;
-    Ok(rows
-        .into_iter()
-        .flatten()
-        .filter_map(|roles| serde_json::from_value::<Vec<String>>(roles).ok())
-        .flatten()
-        .collect())
+    Ok(roles_of(Some(&rows.into_iter().flatten().collect())))
 }
 
-/// Classify a persisted `Caller` as a human principal (`is_human_caller`).
-pub async fn is_human_caller(
-    executor: impl PgExecutor<'_>,
-    settings: &ProvenanceSettings,
-    caller: i64,
-) -> Result<bool, sqlx::Error> {
-    if settings.human_roles.is_empty() {
-        return Ok(true);
-    }
-    Ok(is_human_by_roles(
-        settings,
-        &roles_for_caller(executor, caller).await?,
-    ))
+/// The roles in the `roles` of several memberships, as one list; what is no list of strings
+/// gives none.
+pub fn roles_of(memberships: Option<&serde_json::Value>) -> Vec<String> {
+    memberships
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|roles| serde_json::from_value::<Vec<String>>(roles.clone()).ok())
+        .flatten()
+        .collect()
 }
 
 #[cfg(test)]

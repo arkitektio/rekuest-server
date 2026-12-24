@@ -40,7 +40,6 @@ serialized snapshot:
 | `action_channel` | `ActionEvent` | action create/update |
 | `state_update_channel` | `StateUpdateEvent` | `state` (state id) |
 | `patch_channel` | `PatchEvent` | `create` (patch id), `state`, `agent`, `global_rev` |
-| `probe_event_channel` | `ProbeEventBroadcast` | a probe's events (redis-only state, no DB row) |
 
 Note the first three: `child_task_channel` and `agent_task_channel` share the `ChildTaskEvent`
 payload but are built with **explicit distinct names**, because kante derives a channel's message
@@ -71,7 +70,6 @@ a caller only subscribes to topics keyed by *its own* identity, an org only to i
 | `state_{state_id}` | A state record was updated. |
 | `patches_state_{state_id}` | JSON patches to a state. |
 | `patches_agent_{agent_id}` | JSON patches across an agent (any of its states). |
-| `probe_events_{probe_id}` | One probe's event stream. |
 
 The topic prefix is namespaced per service by `redis.channel_prefix` (default `rekuest`). It must
 differ from every other service sharing the redis: a prefix plus a group name is the whole address,
@@ -125,8 +123,8 @@ async def mytasks(self, info: Info) -> AsyncGenerator[TaskChangeEvent, None]:
 ```
 
 The major streams: `mytasks` (caller-keyed roots), `tasks` (org-keyed roots), `childTasks`
-(parent- or root-keyed), `agentTasks` (agent-keyed), `agents` (org-keyed), `implementations`,
-`probeEvents`, and the state streams below.
+(parent- or root-keyed), `agentTasks` (agent-keyed), `agents` (org-keyed), `implementations`
+and the state streams below.
 
 ## The snapshot-then-stream pattern
 

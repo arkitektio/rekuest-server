@@ -21,7 +21,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 
-use crate::messages::{is_probe_task, AgentFrame};
+use crate::messages::AgentFrame;
 
 /// What to do with a numbered frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,19 +35,9 @@ pub enum Position {
     /// (`JOURNAL_NACK`); only its own `JOURNAL_SKIP` passes a position over.
     Gap { expected: i64 },
 }
-/// Whether a frame carries a session position (and is not a probe's).
-///
-/// A state update a probe caused is numbered like any other: the revisions of a state must
-/// have no holes, and neither may the positions, or every frame behind it would arrive ahead
-/// of a position that is never counted.
+/// Whether a frame carries a session position.
 pub fn is_numbered(frame: &AgentFrame) -> bool {
-    use crate::messages::FromAgent;
-    frame.pos.is_some()
-        && frame.journal_session.is_some()
-        && (matches!(
-            frame.message,
-            FromAgent::StateUpdate { .. } | FromAgent::StatePatch { .. }
-        ) || !frame.message.task().is_some_and(is_probe_task))
+    frame.pos.is_some() && frame.journal_session.is_some()
 }
 
 /// The frame's `agent_ts` (epoch seconds) as a timestamp, if it carries one.

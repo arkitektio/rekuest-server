@@ -75,23 +75,24 @@ pub async fn rule_changed(ctx: &Context, rule: Rule, organization: i64) {
     .await;
 }
 
+/// A task as its change feeds read it.
 #[derive(sqlx::FromRow)]
-struct TaskRow {
-    id: i64,
-    reference: String,
-    is_done: bool,
-    latest_event_kind: String,
-    latest_instruct_kind: String,
-    action_id: i64,
-    implementation_id: Option<i64>,
-    agent_id: i64,
-    root_id: Option<i64>,
-    parent_id: Option<i64>,
-    caller_id: Option<i64>,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    finished_at: Option<DateTime<Utc>>,
-    revision: i64,
+pub(crate) struct TaskRow {
+    pub id: i64,
+    pub reference: String,
+    pub is_done: bool,
+    pub latest_event_kind: String,
+    pub latest_instruct_kind: String,
+    pub action_id: i64,
+    pub implementation_id: Option<i64>,
+    pub agent_id: i64,
+    pub root_id: Option<i64>,
+    pub parent_id: Option<i64>,
+    pub caller_id: Option<i64>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub finished_at: Option<DateTime<Utc>>,
+    pub revision: i64,
 }
 
 impl TaskRow {
@@ -162,43 +163,28 @@ async fn task_saved_inner(ctx: &Context, task_id: i64, created: bool) -> Result<
     .bind(task_id)
     .fetch_one(&ctx.db)
     .await?;
+    let organization = match task.caller_id.filter(|_| created && task.root_id.is_none()) {
+        Some(caller) => Some(caller_organization(ctx, caller).await?),
+        None => None,
+    };
+    fan_out(ctx, &task, created, organization).await;
+    Ok(())
+}
+
+/// [`task_saved`] for a task just created, from the row as it was written: nothing is read back.
+pub(crate) async fn task_created(ctx: &Context, task: TaskRow, organization: i64) {
+    fan_out(ctx, &task, true, Some(organization)).await;
+}
+
+/// Tell the feeds of a saved task, all at once: each group is told one thing here, so there is
+/// no order among them to keep. `organization` is its caller's (read of a new root only).
+async fn fan_out(ctx: &Context, task: &TaskRow, created: bool, organization: Option<i64>) {
     let payload = task.payload();
-
-    if created && task.root_id.is_none() {
-        if let Some(caller) = task.caller_id {
-            let organization = caller_organization(ctx, caller).await?;
-            publish(
-                ctx,
-                channels::TASK_EVENT,
-                &TaskEventCreatedEvent {
-                    event: None,
-                    create: Some(payload.clone()),
-                },
-                vec![
-                    format!("root_tasks_caller_{caller}"),
-                    format!("root_tasks_org_{organization}"),
-                ],
-            )
-            .await;
-        }
-    }
-
-    // The latest task of an implementation changes when one starts, and its end is said here
-    // as well as by its terminal event: two messages, so one lost leaves no task running forever.
-    if let Some(implementation) = task.implementation_id.filter(|_| created || task.is_done) {
-        publish(
-            ctx,
-            channels::TASK_EVENT,
-            &TaskEventCreatedEvent {
-                event: None,
-                create: Some(payload.clone()),
-            },
-            vec![implementation_task_events(implementation)],
-        )
-        .await;
-    }
-
-    let event = if created {
+    let create = TaskEventCreatedEvent {
+        event: None,
+        create: Some(payload.clone()),
+    };
+    let change = if created {
         ChildTaskEvent {
             create: Some(payload),
             update: None,
@@ -209,22 +195,39 @@ async fn task_saved_inner(ctx: &Context, task_id: i64, created: bool) -> Result<
             update: Some(payload),
         }
     };
-    publish(
-        ctx,
-        channels::AGENT_TASK,
-        &event,
-        vec![format!("agent_tasks_{}", task.agent_id)],
-    )
-    .await;
 
+    let roots = match (task.caller_id, organization) {
+        (Some(caller), Some(organization)) if created && task.root_id.is_none() => vec![
+            format!("root_tasks_caller_{caller}"),
+            format!("root_tasks_org_{organization}"),
+        ],
+        _ => vec![],
+    };
+    // The latest task of an implementation changes when one starts, and its end is said here
+    // as well as by its terminal event: two messages, so one lost leaves no task running forever.
+    let implementation = task
+        .implementation_id
+        .filter(|_| created || task.is_done)
+        .map(implementation_task_events);
+    let mut above = vec![];
     if let Some(parent) = task.parent_id {
-        let mut groups = vec![format!("child_tasks_{parent}")];
+        above.push(format!("child_tasks_{parent}"));
         if let Some(root) = task.root_id.filter(|root| *root != parent) {
-            groups.push(format!("child_tasks_{root}"));
+            above.push(format!("child_tasks_{root}"));
         }
-        publish(ctx, channels::CHILD_TASK, &event, groups).await;
     }
-    Ok(())
+    let agent = vec![format!("agent_tasks_{}", task.agent_id)];
+    tokio::join!(
+        publish(ctx, channels::TASK_EVENT, &create, roots),
+        publish(
+            ctx,
+            channels::TASK_EVENT,
+            &create,
+            implementation.into_iter().collect()
+        ),
+        publish(ctx, channels::AGENT_TASK, &change, agent),
+        publish(ctx, channels::CHILD_TASK, &change, above),
+    );
 }
 
 #[derive(sqlx::FromRow)]

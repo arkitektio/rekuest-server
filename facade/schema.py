@@ -274,14 +274,6 @@ class Query:
         resolver=queries.my_tasks,
         description="Fetch the root tasks this client created (caller-scoped).",
     )
-    probe = field(
-        resolver=queries.probe,
-        description="Fetch a live (or lingering) probe by ID. Expired probes are gone — probes are never persisted.",
-    )
-    probe_stats = field(
-        resolver=queries.probe_stats,
-        description="Live probe counts: instance-wide total plus your in-flight count and cap.",
-    )
     reusable_task_for = field(
         resolver=queries.reusable_task_for,
         description="The latest completed run of a PURE action with these exact args, or null — the replay primitive. Reuse decisions belong to the orchestrator.",
@@ -750,26 +742,6 @@ class Mutation:
         scope="rekuest_root_call",
         resolver=mutations.assign,
         description="Assign a task to an agent.",
-    )
-    probe = mutation(
-        scope="rekuest_root_call",
-        resolver=mutations.probe,
-        description="Fire a probe at an agent — zero persistence, redis-held state under a TTL, never appears in task history. For high-frequency interactive work (previews, live parameter tweaks).",
-    )
-    cancel_probe = mutation(
-        scope="rekuest_root_call",
-        resolver=mutations.cancel_probe,
-        description="Cancel a probe. Idempotent: cancelling a finished probe is a no-op returning its terminal state.",
-    )
-    pause_probe = mutation(
-        scope="rekuest_root_call",
-        resolver=mutations.pause_probe,
-        description="Pause a probe. Idempotent on finished probes; the agent's Paused report settles the state.",
-    )
-    resume_probe = mutation(
-        scope="rekuest_root_call",
-        resolver=mutations.resume_probe,
-        description="Resume a paused probe. Idempotent on finished probes; the agent's Resumed report settles the state.",
     )
     cancel = mutation(
         scope="rekuest_root_call",
@@ -1326,11 +1298,6 @@ class Subscription:
         resolver=subscriptions.task_events,
         session_topic="task:<task>",
         description="One task's events, whoever started it: those already recorded (all, or those newer than `after`), oldest first, then each new one as it is recorded, logs included. Replaces polling a task's event history.",
-    )
-    probe_events = subscription(
-        resolver=subscriptions.probe_events,
-        session_topic="probe:<probe>",
-        description="Stream the events of one probe (caller-scoped, payload-carrying). Emits a state snapshot first when events already happened.",
     )
 
 

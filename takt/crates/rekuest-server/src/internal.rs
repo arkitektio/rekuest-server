@@ -41,8 +41,6 @@
 //! | `human/token` | `{"principal", "task", "presenter"}` (a task in the person's inbox; `presenter` the `client_id` they present it with) | `{"token"}` (null when none is minted) |
 //! | `agent/cancel-tasks`, `agent/interrupt-tasks` | `{"principal", "agent"}` (every unfinished task of the agent; its owner or an admin only) | `{"tasks": [id, …]}` |
 //! | `collect` | `{"principal", "drawers": [id, …]}` | `{"drawers"}` |
-//! | `probe` | `{"principal", "input": ProbeInput}` | the probe's state, with `id` |
-//! | `probe/cancel`, `probe/pause`, `probe/resume` | `{"principal", "probe"}` | the probe's state, with `id` |
 //! | `agent/ensure` | `{"principal", "name"?, "description"?, "kind"?, "hook_url"?, "hook_url_secret"?, "clear_drawers"?, "granted_scopes"?}` (a present null clears) | `{"agent"}` |
 //! | `agent/implement` | `{"principal", "input": ImplementAgentInput}` | `{"agent", "diagnostics"}` |
 //! | `human/implement-dependency` | `{"principal", "dependency"}` (the principal's agent takes on what the dependency asks for: "Do it myself") | `{"agent", "implementations", "diagnostics"}` |
@@ -63,9 +61,8 @@
 //! `agent` + `interface`, `dependency` + `method`, `args`, `reference`, `parent`, `parent_step`,
 //! `call_key`, `hooks`, `capture`, `step`, `resolution`, `dependencies`, `not_before`). A
 //! `dependencies` entry is `{"key", "mapped_agents": [{"key", "agent", "dependencies"?}],
-//! "auto_resolve"?}`: a mapped agent's own `dependencies` overwrite one level down;
-//! `ProbeInput` is `ProbeInputModel`'s (`action`, `action_hash`, `implementation`, `args`,
-//! `reference`). Ids in answers are strings. A control without a principal is an internal,
+//! "auto_resolve"?}`: a mapped agent's own `dependencies` overwrite one level down.
+//! Ids in answers are strings. A control without a principal is an internal,
 //! trusted one (`caller=None`); with one, the task must be in the principal's organization.
 //! Refused ops answer `400 {"error"}` (the Python `ValueError`) or `403 {"error"}` (its
 //! `PermissionError`), with the Python server's messages.
@@ -83,7 +80,6 @@ use axum::{
 };
 use facade::backend::{self, AssignInput, AssignOrigin, BackendError};
 use facade::caller_context::CallerContext;
-use facade::probes::backend::{self as probe_backend, ProbeControl, ProbeInput};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -121,10 +117,6 @@ pub fn routes() -> Router<Shared> {
             post(interrupt_agent_tasks),
         )
         .route("/internal/collect", post(collect))
-        .route("/internal/probe", post(probe))
-        .route("/internal/probe/cancel", post(probe_cancel))
-        .route("/internal/probe/pause", post(probe_pause))
-        .route("/internal/probe/resume", post(probe_resume))
         .route("/internal/higher-order/create", post(create_higher_order))
         .route("/internal/agent/ensure", post(ensure_agent))
         .route("/internal/agent/implement", post(implement_agent))
@@ -816,40 +808,6 @@ internal!(collect, CollectRequest, |state, request| {
     let drawers: Vec<String> = request.drawers.iter().map(Id::text).collect();
     let drawers = backend::collect(&state.facade, organization, &drawers).await?;
     Ok(Json(json!({"drawers": drawers})))
-});
-
-#[derive(Debug, Deserialize)]
-struct ProbeRequest {
-    principal: Principal,
-    input: ProbeInput,
-}
-
-internal!(probe, ProbeRequest, |state, request| {
-    let principal = request.principal.context(&state).await?;
-    let probe = probe_backend::probe(&state.facade, &principal, &request.input, "graphql").await?;
-    Ok(Json(json!(probe)))
-});
-
-#[derive(Debug, Deserialize)]
-struct ProbeControlRequest {
-    principal: Principal,
-    probe: String,
-}
-
-async fn probe_control(state: &Shared, request: &ProbeControlRequest, op: ProbeControl) -> Answer {
-    let principal = request.principal.context(state).await?;
-    let probe = probe_backend::control(&state.facade, &principal, &request.probe, op).await?;
-    Ok(Json(json!(probe)))
-}
-
-internal!(probe_cancel, ProbeControlRequest, |state, request| {
-    probe_control(&state, &request, ProbeControl::Cancel).await
-});
-internal!(probe_pause, ProbeControlRequest, |state, request| {
-    probe_control(&state, &request, ProbeControl::Pause).await
-});
-internal!(probe_resume, ProbeControlRequest, |state, request| {
-    probe_control(&state, &request, ProbeControl::Resume).await
 });
 
 #[derive(Debug, Deserialize)]

@@ -6,7 +6,6 @@ from .channel_events import (
     ChildTaskEvent,
     ImplementationEvent,
     PatchEvent,
-    ProbeEventBroadcast,
     RuleFeedEvent,
     SignalFeedEvent,
     StateUpdateEvent,
@@ -32,8 +31,6 @@ new_implementation_channel = build_channel(ImplementationEvent, "ImplementationE
 patch_channel = build_channel(PatchEvent, "PatchEvent")
 
 state_update_channel = build_channel(StateUpdateEvent, "StateUpdateEvent")
-
-probe_event_channel = build_channel(ProbeEventBroadcast, "probe_event_broadcast")
 
 # Automation. Signals are takt's rows (it publishes); rules are written by both sides.
 signal_channel = build_channel(SignalFeedEvent, "signal_feed")

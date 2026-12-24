@@ -314,13 +314,9 @@ def _build_task_event(
 
 
 def _build_implementation_for_agent(
-    agent_pk: int, prefix: str, needs_token: bool = True, allow_probe: bool = True
+    agent_pk: int, prefix: str, needs_token: bool = True
 ) -> Implementation:
-    """An Action + Implementation owned by ``agent`` (connectable assign target).
-
-    ``allow_probe`` defaults True so the call tests can target it; the flag only
-    gates the ``call`` mutation and is invisible to the task paths.
-    """
+    """An Action + Implementation owned by ``agent`` (connectable assign target)."""
     agent = Agent.objects.select_related("app", "release", "organization").get(
         pk=agent_pk
     )
@@ -332,7 +328,6 @@ def _build_implementation_for_agent(
         description=f"{prefix} description",
         hash=f"{prefix}-action-hash",
         organization=agent.organization,
-        allow_probe=allow_probe,
     )
     return Implementation.objects.create(
         interface=f"{prefix}-iface",

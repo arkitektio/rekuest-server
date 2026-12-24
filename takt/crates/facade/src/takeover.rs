@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
-use crate::backend::{action_row, coordinates, implementation_row, BackendError, BackendResult};
+use crate::backend::{coordinates, target, BackendError, BackendResult, Target};
 use crate::caller_context::CallerContext;
 use crate::context::Context;
 use crate::human::{implementations_for, manual_refusal};
@@ -142,8 +142,10 @@ pub async fn take_over(
     .await
     .map_err(|e| BackendError::Refused(format!("It could not be taken on: {e}")))?;
     let mine = implementation(&ctx.db, held.parent, &held.dependency, &held.method, person).await?;
-    let mine = implementation_row(&ctx.db, mine).await?;
-    let action = action_row(&ctx.db, mine.action_id).await?;
+    let Target {
+        action,
+        implementation: mine,
+    } = target(ctx, mine).await?;
 
     let note = |message: String, kind: &str| {
         (

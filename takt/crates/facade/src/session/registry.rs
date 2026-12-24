@@ -1,8 +1,8 @@
 //! Where a caller session is kept between sockets (docs/session-protocol.md §2, §5.4).
 //!
 //! Redis holds what a window may take back within `session_grace`: what it watched and how far
-//! it had each topic as of the newest `pos` it reported, the answers it may not have received,
-//! and the probes it owns. Any replica can resume it. Postgres holds the one thing that must
+//! it had each topic as of the newest `pos` it reported, and the answers it may not have received.
+//! Any replica can resume it. Postgres holds the one thing that must
 //! outlive redis: the session's row (`CallerSession`), whose `last_seen` the dead man switch
 //! reads, so a redis restart cancels nothing.
 
@@ -35,8 +35,6 @@ pub struct Saved {
     pub watches: BTreeMap<String, Option<Cursor>>,
     /// The answers pushed after `acked_pos`, with their `pos`.
     pub answers: Vec<(u64, Answer)>,
-    /// The probes it started: they end with it.
-    pub probes: Vec<String>,
 }
 
 fn key(ctx: &Context, session: &str) -> String {

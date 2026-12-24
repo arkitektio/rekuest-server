@@ -82,8 +82,19 @@ pub async fn hand_over(
         .bind(agent)
         .fetch_one(&mut *conn)
         .await?;
+    hand_over_to(conn, agent, &kind, assign).await
+}
+
+/// [`hand_over`] to an agent of `kind`, which an assign read with everything else about it a
+/// moment ago.
+pub async fn hand_over_to(
+    conn: &mut PgConnection,
+    agent: i64,
+    kind: &str,
+    assign: Assign,
+) -> Result<Handover, sqlx::Error> {
     let assign = Box::new(assign);
-    if !is_socket(&kind) {
+    if !is_socket(kind) {
         return Ok(Handover::ToSend(assign));
     }
     let command = agent_queue::NewCommand::of(frame_text(ToAgent::Assign(assign)));
@@ -92,7 +103,7 @@ pub async fn hand_over(
 }
 
 /// Send one message to `agent` over its transport (`deliver_to_agent`). Whether the transport
-/// accepted it; a command that could not be kept is an error. `priority` (a probe's frame, a
+/// accepted it; a command that could not be kept is an error. `priority` (a
 /// question, an order to a connection) jumps the backlog and is kept by nobody.
 pub async fn deliver_to_agent(
     ctx: &Context,
@@ -116,7 +127,7 @@ pub async fn deliver_to_agent(
         return Ok(true);
     }
     if kind == WEBHOOK {
-        // Behind what is on its way already, `priority` or not. Only a probe or a question
+        // Behind what is on its way already, `priority` or not. Only a question
         // waits to hear whether it arrived.
         let arrival = send_to_hook(ctx, agent, message).await?;
         return Ok(match arrival {
@@ -286,7 +297,6 @@ mod tests {
             parent: None,
             resolution: None,
             step: None,
-            probe: false,
             capture: Some(false),
             reference: None,
             args: Default::default(),

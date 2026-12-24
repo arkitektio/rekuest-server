@@ -189,30 +189,6 @@ class ChildTaskEvent(BaseModel):
     )
 
 
-class ProbeEventBroadcast(BaseModel):
-    """A payload-carrying event of a probe.
-
-    Probes have no DB rows, so unlike the Task feeds this carries the full event — the
-    subscription layer relays it as-is with zero lookups. ``seq`` is the per-probe redis
-    counter (monotonic across processes): the ordering and dedup key of the probe stream.
-    """
-
-    probe: str = Field(..., description="The probe id (p-…).")
-    kind: str = Field(..., description="The TaskEventKind value of this event.")
-    seq: int = Field(..., description="Per-probe monotonic sequence number.")
-    message: str | None = Field(
-        default=None, description="Optional human-readable message / error."
-    )
-    level: str | None = Field(default=None, description="Log level for LOG events.")
-    progress: int | None = Field(
-        default=None, description="Progress (0-100) for PROGRESS events."
-    )
-    returns: JSON = Field(default=None, description="Returns payload for YIELD events.")
-    created_at: datetime.datetime = Field(
-        ..., description="Server-side time the event was recorded."
-    )
-
-
 class AgentEvent(BaseModel):
     """A model representing an agent event."""
 

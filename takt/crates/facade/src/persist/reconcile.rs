@@ -23,7 +23,7 @@ use crate::persist::leases::{self, IN_FLIGHT};
 use crate::persist::transitions::{
     self, insert_event, update_task_kind, Claim, Guard, NewEvent, TaskRow, TASK_ROW,
 };
-use crate::provenance::{assigner, mint_token_as, MintTask};
+use crate::provenance::{assigner, mint_token, Executor, MintTask, Root};
 use crate::signals;
 use crate::transport::{hand_over, Handover};
 
@@ -61,7 +61,7 @@ fn ago(now: DateTime<Utc>, window: std::time::Duration) -> DateTime<Utc> {
     now - chrono::Duration::from_std(window).unwrap_or(chrono::Duration::MAX)
 }
 
-/// The provenance token of an Assign the server sends again (`mint_token_for_task` from the
+/// The provenance token of an Assign the server sends again (`mint_token` from the
 /// task's caller, as `_build_assign` does). `Err` is a refusal (a strict policy, no key): the
 /// Assign cannot be rebuilt. A task without a caller identity goes without a token; whether it
 /// can be sent at all is decided where its Assign is built.
@@ -116,28 +116,31 @@ pub async fn redispatch_token_as(
         .await
         .map_err(|e| e.to_string())?;
     let args = source.args.map(|Json(args)| args).unwrap_or_default();
+    let executor = Executor::load(&mut conn, implementation_id, agent_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let root = match source.parent_id {
+        Some(parent) => Some(
+            Root::of(&mut conn, parent)
+                .await
+                .map_err(|e| e.to_string())?,
+        ),
+        None => None,
+    };
     let minted = MintTask {
-        id: task.to_string(),
+        id: task,
         parent_id: source.parent_id,
-        implementation_id,
-        agent_id,
         args: &args,
     };
-    mint_token_as(&mut conn, &ctx.settings, &minted, &caller, presenter)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Fail the live probes of an agent that is gone (`probe_event_backend.fail_all_for_agent`).
-/// Returns the number failed.
-pub async fn fail_probes_for_agent(ctx: &Context, agent: i64) -> usize {
-    match crate::probes::persist::fail_all_for_agent(ctx, agent).await {
-        Ok(failed) => failed,
-        Err(e) => {
-            tracing::error!(agent, "failing the probes of a gone agent failed: {e}");
-            0
-        }
-    }
+    mint_token(
+        &ctx.settings,
+        &minted,
+        &executor,
+        root.as_ref(),
+        &caller,
+        presenter,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// What the Assign of a task sent again is built from.
@@ -195,7 +198,11 @@ pub async fn build_redispatch_assign(
     ) else {
         return Ok(None);
     };
-    let assigner = assigner(&mut *ctx.db.acquire().await?, source.parent_id, &user).await?;
+    let root = match source.parent_id {
+        Some(parent) => Some(Root::of(&mut *ctx.db.acquire().await?, parent).await?),
+        None => None,
+    };
+    let assigner = assigner(root.as_ref(), &user);
     let token = match redispatch_token(ctx, task).await {
         Ok(token) => token,
         Err(refusal) => {
@@ -216,7 +223,6 @@ pub async fn build_redispatch_assign(
         parent: source.parent_id.map(|id| id.to_string()),
         resolution: source.resolution_id.map(|id| id.to_string()),
         step: source.step.then_some(true),
-        probe: false,
         capture: Some(source.capture),
         reference: Some(source.reference),
         args: source.args.map(|args| args.0).unwrap_or_default(),
@@ -567,8 +573,8 @@ pub async fn reconcile_disconnected_agents(ctx: &Context) -> Result<usize, sqlx:
 }
 
 /// Heal websocket agents whose `connected` is stuck true past the stale window
-/// (`reconcile_stale_agents`): a killed worker never runs its disconnect. Revoke the lease, fail
-/// the agent's probes, and reconcile its orphaned work. Only the backend whose revoke wins goes
+/// (`reconcile_stale_agents`): a killed worker never runs its disconnect. Revoke the lease
+/// and reconcile its orphaned work. Only the backend whose revoke wins goes
 /// on, so N sweeping backends heal each agent once. Returns the number healed.
 pub async fn reconcile_stale_agents(ctx: &Context) -> Result<usize, sqlx::Error> {
     let cutoff = stale_cutoff(ctx, Utc::now());
@@ -584,7 +590,6 @@ pub async fn reconcile_stale_agents(ctx: &Context) -> Result<usize, sqlx::Error>
         if !leases::revoke_lease(ctx, agent).await? {
             continue; // another backend's sweep (or a reconnect) got there first
         }
-        fail_probes_for_agent(ctx, agent).await; // probes fail fast, no grace
         reconcile_orphaned_executor_work(ctx, agent).await?;
         healed += 1;
     }

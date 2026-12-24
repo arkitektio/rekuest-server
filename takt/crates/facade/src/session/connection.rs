@@ -24,7 +24,6 @@ use crate::caller_context::CallerContext;
 use crate::channels;
 use crate::consumers::agent_protocol::GROUP_REFRESH;
 use crate::context::Context;
-use crate::probes::backend::{self as probe_backend, ProbeControl};
 use crate::session::calls;
 use crate::session::frames::{close, reason, Answer, ClientFrame, Limits, ServerFrame};
 use crate::session::registry::{self, Saved};
@@ -200,7 +199,6 @@ pub async fn serve(ctx: Context, socket: WebSocket) {
         answers: VecDeque::new(),
         watches: HashMap::new(),
         generation: 0,
-        probes: Vec::new(),
         backed_up: HashSet::new(),
         taken_over: false,
     };
@@ -293,7 +291,6 @@ struct Session {
     answers: VecDeque<(u64, Answer)>,
     watches: HashMap<String, Watch>,
     generation: u64,
-    probes: Vec<String>,
     /// Topics whose items are held back while the window cannot keep up.
     backed_up: HashSet<String>,
     /// Another connection took this session over.
@@ -346,7 +343,6 @@ impl Session {
     async fn resume(&mut self, saved: Saved, last_pos: u64) -> Result<(), sqlx::Error> {
         self.next_pos = saved.next_pos.max(1);
         self.acked_pos = saved.acked_pos;
-        self.probes = saved.probes;
         self.claim().await;
         self.welcome(true);
         // What the window may not have received: answered again (it knows them by request).
@@ -403,10 +399,6 @@ impl Session {
             if saved.connection != connection || saved.left_at.is_none() {
                 return; // taken back
             }
-            for probe in &saved.probes {
-                let _ =
-                    probe_backend::control(&ctx, &who.principal, probe, ProbeControl::Cancel).await;
-            }
             registry::end_row(&ctx, &who.session).await;
             registry::forget(&ctx, &who.session).await;
         });
@@ -444,7 +436,6 @@ impl Session {
                 })
                 .collect(),
             answers: self.answers.iter().cloned().collect(),
-            probes: self.probes.clone(),
         };
         if claim {
             registry::save(&self.ctx, &self.who.session, &saved).await;
@@ -526,16 +517,7 @@ impl Session {
                     Inbound::Live { topic, generation, message } => {
                         self.on_live(&topic, generation, message).await;
                     }
-                    Inbound::Answered(answer) => {
-                        if let Answer::Accepted { result, .. } = &answer {
-                            if let Some(probe) = result.get("id").and_then(Value::as_str) {
-                                if probe.starts_with("p-") && !self.probes.iter().any(|p| p == probe) {
-                                    self.probes.push(probe.to_owned());
-                                }
-                            }
-                        }
-                        self.answer(answer);
-                    }
+                    Inbound::Answered(answer) => self.answer(answer),
                 },
                 _ = pinger.tick() => {
                     let _ = self.out.send(Out::Ping);
@@ -981,11 +963,6 @@ impl Session {
             }
             Topic::AgentTasks(_) => {
                 if let Some(payload) = kante::channel::payload_of(&message, channels::AGENT_TASK) {
-                    self.data(name, payload.clone(), Cursor::List);
-                }
-            }
-            Topic::Probe(_) => {
-                if let Some(payload) = kante::channel::payload_of(&message, channels::PROBE_EVENT) {
                     self.data(name, payload.clone(), Cursor::List);
                 }
             }

@@ -21,7 +21,7 @@ WebSocket, the HookAgent and signal intakes) is served by takt and documented in
   WebSocket subscriptions) and owns the database schema. takt serves the agent protocol at
   `/agi`. A gateway routes `<prefix>/agi*` to takt and everything else to the server.
 - **Mutations that touch a task or an agent are executed by takt.** `assign`, `cancel`,
-  `interrupt`, `pause`, `resume`, the probe mutations, `ensureAgent`, `implementAgent`,
+  `interrupt`, `pause`, `resume`, `ensureAgent`, `implementAgent`,
   `deleteAgent`, `deleteImplementation`, `createHigherOrderImplementation`, `bounce`, `kick`,
   `block`, `unblock`, `collect`, the drawer mutations and the schedule timing calls go through
   takt's internal API (`facade/takt.py`). A refusal comes back as an ordinary GraphQL error;
@@ -163,7 +163,6 @@ Other notable mutations (see `facade/schema.py` for the full list):
   `key` again updates what the earlier import created and removes what the document no longer
   lists; all or nothing.
 - **Feeds:** the `signals`, `schedules` and `triggers` subscriptions.
-- **Probes:** `probe`, `cancelProbe`, `pauseProbe`, `resumeProbe`.
 - **Drawers:** `shelveInMemoryDrawer`, `unshelveMemoryDrawer`, `collect`.
 - **Resolution:** `autoResolve`.
 - Plus the Blok / Shortcut / test-case / 3D families.
@@ -192,8 +191,7 @@ subscription WatchState($stateId: ID!) {
 ```
 
 All streams (SDL names): `mytasks`, `tasks`, `agents`, `childTasks`, `agentTasks`,
-`implementations` / `implementationChange`, `stateUpdateEvents`, `watchAgent`, `watchState`,
-`probeEvents`.
+`implementations` / `implementationChange`, `stateUpdateEvents`, `watchAgent`, `watchState`.
 
 ## Authentication
 

@@ -21,7 +21,6 @@ from facade.inputs import (
     CreateHigherOrderImplementationInputModel,
     DependencyTreeInputModel,
     ImplementAgentInputModel,
-    ProbeInputModel,
 )
 from facade.json_types import JSON, JSONObject
 from rekuest_core.inputs.models import ImplementationInputModel
@@ -397,41 +396,6 @@ class CleanupActionsAnswer(Answer):
     deleted: int
 
 
-# --- probes ----------------------------------------------------------------------------------
-
-
-class ProbeRequest(Request):
-    principal: Principal
-    input: ProbeInputModel
-
-
-class ProbeControlRequest(Request):
-    principal: Principal
-    probe: str
-
-
-class ProbeState(Answer):
-    """A probe's state: the redis hash takt keeps (``facade/probes/store.py``), with its id.
-
-    Everything in the hash is a string; ``done`` is the terminal kind once there is one.
-    """
-
-    id: str
-    agent: str = ""
-    caller: str = ""
-    org: str = ""
-    action: str = ""
-    impl: str = ""
-    iface: str = ""
-    ref: str = ""
-    kind: str = "QUEUED"
-    seq: int = 0
-    done: str = ""
-    last_returns: str = ""
-    err: str = ""
-    created: str = ""
-
-
 # --- bloks -----------------------------------------------------------------------------------
 
 
@@ -532,10 +496,6 @@ UNBLOCK = Route("unblock", AgentAnswer, AgentRequest)
 CANCEL_AGENT_TASKS = Route("agent/cancel-tasks", TasksAnswer, AgentRequest)
 INTERRUPT_AGENT_TASKS = Route("agent/interrupt-tasks", TasksAnswer, AgentRequest)
 COLLECT = Route("collect", CollectAnswer, CollectRequest)
-PROBE = Route("probe", ProbeState, ProbeRequest)
-PROBE_CANCEL = Route("probe/cancel", ProbeState, ProbeControlRequest)
-PROBE_PAUSE = Route("probe/pause", ProbeState, ProbeControlRequest)
-PROBE_RESUME = Route("probe/resume", ProbeState, ProbeControlRequest)
 ENSURE_AGENT = Route("agent/ensure", AgentAnswer, EnsureAgentRequest)
 IMPLEMENT_AGENT = Route("agent/implement", ImplementAnswer, ImplementAgentRequest)
 DELETE_AGENT = Route("agent/delete", AgentAnswer, AgentRequest)

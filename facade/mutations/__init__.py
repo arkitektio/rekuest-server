@@ -61,7 +61,6 @@ from .postman import (
     resume,
     unblock,
 )
-from .probe import cancel_probe, pause_probe, probe, resume_probe
 from .resolution import auto_resolve
 from .resource import (
     answer_booking,
@@ -170,10 +169,6 @@ __all__ = [
     "bind_shortcut",
     "unbind_shortcut",
     "assign",
-    "probe",
-    "cancel_probe",
-    "pause_probe",
-    "resume_probe",
     "pause",
     "resume",
     "decide",

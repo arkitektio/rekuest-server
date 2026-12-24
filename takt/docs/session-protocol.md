@@ -31,8 +31,7 @@ it). A front door only turns its input into caller requests and their answers ba
 | `/agent/http` | hook agents, hub services | the agent frames, HMAC-signed |
 
 **GraphQL becomes an adapter.** *(v1: the session's calls and the internal API's handlers call the
-same backend functions — `assign_with_status`, `request_control`, `decide_remembering`, `inquire`,
-the probe backend — so validation, ownership and provenance are already one implementation; the
+same backend functions — `assign_with_status`, `request_control`, `decide_remembering`, `inquire` — so validation, ownership and provenance are already one implementation; the
 shared request types below are still to do.)* `/internal/*` takes the **same request types** as the session
 frames and goes through the same routing function, the way `message_router::route` serves both
 the agent socket and the HTTP intake. A GraphQL `assign` is a one-shot session: one request in, one
@@ -43,7 +42,7 @@ so the Python resolver need not read it again.
 GraphQL **queries** (catalogue, lists, detail pages) stay in Python. GraphQL **subscriptions**
 for task assignment and watching, and for agents and their states, are **deprecated** (each names
 its session topic in its `@deprecated` reason) but still served: `mytasks`, `tasks`, `childTasks`,
-`agentTasks`, `taskEvents`, `latestTask`, `probeEvents`, `agents`, `watchState`, `watchAgent`,
+`agentTasks`, `taskEvents`, `latestTask`, `agents`, `watchState`, `watchAgent`,
 `stateUpdateEvents`. The orkestrator and the Python client (`SessionPostman`) use the session only.
 What is neither task nor agent critical stays a plain GraphQL subscription: `implementations`,
 `implementationChange`, `assets`, `schedules`, `triggers`, `signals`. Other services keep their
@@ -66,7 +65,7 @@ client                                        takt
   sessions of one caller `(client, user, organization)`.
 - **The session registry is redis, not Postgres:** session id, caller, client info (app, window
   label), connected / last seen, the interest set **with a cursor per topic**, the recent pushes'
-  `(pos, topic, cursor)` (§5.4), and what the session owns (its probes, its dead man tasks). It is
+  `(pos, topic, cursor)` (§5.4), and what the session owns (its dead man tasks). It is
   ephemeral by nature: no task's history depends on it, and losing it (a redis restart) only
   costs the open windows a fresh start. The one thing a task may depend on, its dead man switch,
   is kept on the task in Postgres, not here (§7).
@@ -99,7 +98,6 @@ agent protocol's envelope does. JSON by default; MessagePack when the client ask
 | `DECIDE` | `request`, `task`, `hold`, `values` | `ACCEPTED` / `REFUSED` |
 | `INQUIRE` | `request`, `task` | `ACCEPTED`; ended tasks' events re-sent |
 | `DEADMAN` | `request`, `task`, `seconds \| null` | `ACCEPTED` / `REFUSED`; arms or disarms the switch (§7) |
-| `PROBE` / probe control | as the GraphQL `probe` mutation | `PROBE_STARTED{probe}` / `REFUSED` |
 | `PING` | `pos` (the newest push received) | `PONG` |
 
 **Server → client** (every push carries `pos`, numbered per session)
@@ -130,7 +128,6 @@ session and topic, the window never sees it. Each topic has **one** cursor kind,
 | `agent:{id}/tasks` | the agent's task changes | none: snapshot on (re)watch | `facade_task` |
 | `state:{agent}/{interface}` | patches of one state | `(agent_session, global_rev)` | `facade_patch`, `facade_snapshot` |
 | `states:{agent}` | patches of all its states | `(agent_session, global_rev)` | as above |
-| `probe:{id}` | a probe's events | per-probe counter | redis, while the probe lives |
 | `latest:{agent}/{interface}` | the task the agent's action last ran as, and what changes it | none: snapshot on (re)watch | `facade_task`, `facade_taskevent` |
 
 Lists (`tasks:*`, `agents:org`, `agent:*/tasks`) carry no cursor on purpose: what a list needs
@@ -164,8 +161,7 @@ This is the part a client builds on. Stated per topic kind, then how each is kep
    to guess whether it missed something.
 
 **Not guaranteed:** intermediate `PROGRESS` values (progress is a level: replay and live both send
-the newest per run of progress, §6); a probe's events after the probe expired (probes are not
-history); the intermediate states of a list.
+the newest per run of progress, §6); the intermediate states of a list.
 
 ### 5.1 Prerequisite: a commit-ordered per-task sequence
 
@@ -318,8 +314,6 @@ state) keep reading the same cache.
     restart fires nothing), and time when no takt replica was up does not count (a deploy or an
     outage longer than `deadman` fires nothing). Replicas share the sweep, as they share the
     other sweeps, so one replica dying fires nothing either.
-- **Session-owned probes.** A session's probes end with the session (after `session_grace`), as if
-  each had a dead man switch of `session_grace`.
 - **Demand-driven streaming (later).** takt knows which states and tasks anyone watches. It can
   tell an agent that nobody watches a state, so high-rate state patches are only produced while
   someone looks, saving work in the agent, takt, redis and every client.
@@ -338,7 +332,7 @@ Sessions and the agents whose events they watch are generally on different takt 
 items cross replicas on the channel layer, as they always did: each watched topic gets a channel of
 its own (`kante::ChannelLayer::subscribe`) joined to the groups the GraphQL subscriptions listen on
 (`root_tasks_caller_*`, `task_events_*`, `child_tasks_*`, `agent_tasks_*`, `agents_for_*`,
-`patches_state_*`, `patches_agent_*`, `state_*`, `probe_events_*`), so a message's topic is the
+`patches_state_*`, `patches_agent_*`, `state_*`), so a message's topic is the
 channel it came in on, and nothing new is published. Groups are re-joined every hour, as the agent
 socket's caller group is, and left on `UNWATCH` and close. Whatever writes to those groups (takt, or
 the Python server) reaches sessions too. Postgres stays the source for every cursor, so the fan-out
@@ -367,7 +361,7 @@ subscriptions first and the session second. The read side (watches) ships only i
    from it.
 3. Calls over the session (§3, §8), `/internal/*` on the same request types (§1), provenance.md
    rewritten.
-4. The dead man switch and session-owned probes, `ASK`, then demand-driven streaming (§7).
+4. The dead man switch, `ASK`, then demand-driven streaming (§7).
 
 ## Open questions
 

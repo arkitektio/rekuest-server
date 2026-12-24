@@ -184,7 +184,7 @@ ECHO_DECLARATION: dict[str, Any] = {
         {
             "definition": {
                 "description": "Echo", "collections": [], "key": "echo", "version": "1", "name": "Echo",
-                "stateful": False, "pure": False, "idempotent": False, "allow_probe": False, "catalogs": [],
+                "stateful": False, "pure": False, "idempotent": False, "catalogs": [],
                 "args": [{"key": "x", "kind": "INT", "nullable": False, "validators": []}],
                 "returns": [{"key": "return0", "kind": "INT", "nullable": False}],
                 "kind": "FUNCTION", "is_test_for": [],

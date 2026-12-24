@@ -19,7 +19,7 @@
 //!
 //! **Redis carries what is worth nothing later**, per agent:
 //!
-//! - `{prefix}:agent:{id}:priority`: a probe's frames, a question (`INQUIRE`), an order to a
+//! - `{prefix}:agent:{id}:priority`: a question (`INQUIRE`), an order to a
 //!   connection (`BOUNCE`, `KICK`). No position, sent before any command, in the order they were
 //!   pushed, forgotten once sent (at most once).
 //! - `{prefix}:agent:{id}:wake`: one entry, written anew whenever a command was committed. A
@@ -163,8 +163,8 @@ pub async fn wake(ctx: &Context, agent: i64) {
     }
 }
 
-/// Queue a frame on the lane that jumps the backlog and keeps nothing: a probe's frame, a
-/// question, an order to a connection.
+/// Queue a frame on the lane that jumps the backlog and keeps nothing: a question, an
+/// order to a connection.
 pub async fn push_priority(
     redis: &mut ConnectionManager,
     settings: &Settings,

@@ -30,7 +30,7 @@ and are released under the same version.
 | program | where | what it does |
 |---|---|---|
 | **the rekuest server** (Python/Django) | the repository root | GraphQL (queries, mutations, subscriptions), the database migrations, and the upkeep job takt asks it for (service agents). |
-| **takt** (Rust) | [`takt/`](./takt/README.md) | The whole agent protocol: the agent websocket `/agent`, the HookAgent intake `/agent/http/{agent_id}`, the signal intake `/agent/signal/{service}` (each also under its former name, `/agi`), registration, assign and control, probes, and every sweep (stale agents, deadlines, workflow resume, schedules, triggers, retention). |
+| **takt** (Rust) | [`takt/`](./takt/README.md) | The whole agent protocol: the agent websocket `/agent`, the HookAgent intake `/agent/http/{agent_id}`, the signal intake `/agent/signal/{service}` (each also under its former name, `/agi`), registration, assign and control, and every sweep (stale agents, deadlines, workflow resume, schedules, triggers, retention). |
 
 The server has no websocket route for agents and no agent code: `rekuest/asgi.py` serves GraphQL
 only. Whatever a mutation needs done to a task or an agent, the server asks takt for, through
@@ -68,7 +68,7 @@ What a deployment has to get right:
 - **The pair finds each other by name.** The server reaches takt at `rekuest.takt_url`
   (its internal listener: default `http://takt:8081/<script name>`, or the socket named by `rekuest.takt_socket`), takt reaches the server at `rekuest.server_url`
   (default `http://rekuest:80/<script name>`). Set them where the services are named
-  otherwise; while takt is unreachable every assign, control, registration, delete and probe
+  otherwise; while takt is unreachable every assign, control, registration and delete
   is refused and the server's `ht` is unhealthy.
 - **The gateway** routes `/<script name>/agent*` and `/<script name>/agi*` to takt and
   everything else to the server, except `/<script name>/_rekuest*`, which it must not route.

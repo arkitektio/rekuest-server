@@ -58,10 +58,6 @@ HOOK_AGENTS = list(conf.rekuest.hook_agents)
 # refuse a trigger whose debounce window would outlive the signals it looks back over.
 SIGNAL_RETENTION_SECONDS = conf.rekuest.signal_retention
 
-# Probes are takt's (redis-held, expiring on their own); this server reads them and reports
-# the per-caller in-flight cap in ``probeStats``.
-PROBE_MAX_INFLIGHT_PER_CALLER = conf.rekuest.probe_max_inflight
-
 # Application definition
 USE_X_FORWARDED_HOST = conf.django.use_x_forwarded_host
 

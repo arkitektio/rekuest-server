@@ -259,6 +259,10 @@ class AssignInputModel(BaseModel):
     capture: bool | None = Field(
         default=None, description="Whether to capture the task."
     )
+    ephemeral: bool | None = Field(
+        default=None,
+        description="Whether the task, and what it calls, is dropped a while after it ends (the server's ephemeral retention) and never offered for replay. For previews. If it returned a stored structure its row stays, without its history.",
+    )
     dependencies: list[ResolvedDependencyInputModel] | None = Field(
         default=None,
         description="The dependencies of the task. This maps dependency keys to implementation IDs.",
@@ -329,6 +333,7 @@ class AssignInput:
     resolution: strawberry.ID | None = None
     hooks: list[HookInput] | None = strawberry.field(default_factory=list)
     capture: bool = False
+    ephemeral: bool | None = None
     args: scalars.Args
     reference: str | None = None
     step: bool | None = False

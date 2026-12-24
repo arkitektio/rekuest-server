@@ -64,6 +64,7 @@ tasks (fields mirror the server's `AssignInputModel`):
 | `action` / `action_hash` / `implementation` / `agent`+`interface` | **Targeting** — pick one: assign by action (the backend routes to a providing agent), by action hash, by a direct implementation id, or directly to an agent+interface. |
 | `parent` | The parent task id — **required**. Omitting it is a parentless (root) assign and is refused: roots come only from a person's caller session (`/session`, or the GraphQL `assign` mutation). |
 | `dependency` / `method` / `resolution` | Resolve a dependency when running inside a resolved task. |
+| `ephemeral` | Drop the child, and what it calls, after `ephemeral_task_retention`; see [task-lifecycle.md](task-lifecycle.md#ephemeral-tasks). |
 | `step` / `capture` / `hooks` | Stop at first breakpoint / debug-capture mode / lifecycle hooks. |
 
 **A stateful action names its agent.** An action whose definition is `stateful` reads or changes
@@ -170,7 +171,7 @@ workflow that finds its child again gets the child's events behind the `AssignRe
 A caller that waits and hears nothing may ask (`INQUIRE_REQUEST`, see
 [agent-protocol.md](agent-protocol.md)); if the task has ended, its events are sent again.
 
-Mirrors for anyone else (a probe's events, a caller that is not a socket agent running the parent)
+Mirrors for anyone else (a caller that is not a socket agent running the parent)
 are fanned out over the `task_caller_{caller_id}` channel-layer group (see
 [realtime.md](../../docs/design/realtime.md)), best effort; the persisted `TaskEvent` log is the
 durable source there.
@@ -282,12 +283,3 @@ a resend with the same `id` is a no-op. Matching it to triggers and firing them 
 - [task-lifecycle.md](task-lifecycle.md) — the Task event state machine.
 - [realtime.md](../../docs/design/realtime.md) — the `task_caller_{id}` fan-out the mirrors ride on.
 - [identity.md](../../docs/design/identity.md) — the Caller identity and ownership.
-
-## Probes over the socket
-
-`PROBE_REQUEST` fires an ephemeral probe under the requesting agent's own identity
-(the socket twin of the GraphQL `probe` mutation); the backend answers with
-`PROBE_RESPONSE` (`probe` id or `error`). The probe's events then stream back as the
-usual `…Event` mirrors whose `task` is the `p-…` probe id and whose `event` comes
-from the per-probe counter. Probe frames (Assign/Cancel/Pause/Resume) ride a priority
-lane: they jump the agent's commands, carry no position, and go in the order they were given.

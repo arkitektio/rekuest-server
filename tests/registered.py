@@ -238,7 +238,6 @@ def create_implementation(
             stateful=definition.stateful,
             pure=definition.pure,
             idempotent=definition.idempotent or definition.pure,
-            allow_probe=definition.allow_probe,
         ),
     )
     rebuild_relational_ports(action, definition)

@@ -39,7 +39,6 @@ pub mod messages;
 pub mod mutations;
 pub mod persist;
 pub mod place_requires;
-pub mod probes;
 pub mod progress_gate;
 pub mod protocol;
 pub mod provenance;

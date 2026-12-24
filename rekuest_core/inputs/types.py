@@ -607,10 +607,6 @@ class DefinitionInput:
         default=False,
         description="Whether the action is idempotent: safe to run multiple times with the same args without changing the outcome — on ambiguous executor loss it may be freely re-dispatched.",
     )
-    allow_probe: bool = strawberry.field(
-        default=False,
-        description="Whether the action may be invoked as a probe: zero persistence, redis-held state, no history/replay/recovery. Only actions declaring this are callable via the call mutation.",
-    )
     catalogs: list[str] | None = strawberry.field(
         default_factory=list,
         description="Names of the UI catalogs that extend the base catalog (`base@1`, always applied) for this definition's validator calls. Unknown names yield an unknown_catalog warning; conflicting operation definitions across catalogs are a registration error.",

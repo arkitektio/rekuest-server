@@ -121,7 +121,7 @@ task run, tracking it from assignment to completion. The fields that matter most
 | `acted_on` (array) | Structures this task modified (provenance). |
 | `latest_event_kind` / `latest_instruct_kind` | Denormalized "current state" for fast reads. |
 | `is_done`, `finished_at` | Terminal markers. |
-| `ephemeral` | A run that is housekeeping, not history (the runs of a schedule with `ephemeralRuns`): excluded from replay offers and deleted after `rekuest.ephemeral_task_retention`. Zero-persistence work is a *Probe*, held in redis by takt, not a Task. |
+| `ephemeral` | A run that is not history: a preview (a call made with `ephemeral`), housekeeping (the runs of a schedule with `ephemeralRuns`), and what those call. Never offered for replay, and dropped after `rekuest.ephemeral_task_retention`; one that returned a stored structure keeps its row, without its history. |
 | `schedule` / `signal` / `trigger` | What caused the run, when it was not a direct assign. |
 | `not_before`, `dispatched_at`, `picked_up_at`, `interrupt_at` | The columns takt's sweeps read their deadlines from. |
 

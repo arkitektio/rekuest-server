@@ -62,7 +62,7 @@ class Task(models.Model):
     )
     ephemeral = models.BooleanField(
         default=False,
-        help_text="Is this Task ephemeral (e.g. should it be deleted after its done or should it be kept for future reference)",
+        help_text="Dropped a while after it ends (the ephemeral retention) and never offered for replay: a call made with ``ephemeral``, a schedule's ``ephemeral_runs``, and what those call.",
         db_default=False,
     )
     reference = models.CharField(
@@ -509,6 +509,12 @@ class Task(models.Model):
                 fields=["finished_at"],
                 condition=models.Q(is_done=True, root__isnull=True),
                 name="task_retention_idx",
+            ),
+            # The same for ephemeral tasks, called ones too.
+            models.Index(
+                fields=["finished_at"],
+                condition=models.Q(ephemeral=True, is_done=True),
+                name="task_ephemeral_idx",
             ),
         ]
 

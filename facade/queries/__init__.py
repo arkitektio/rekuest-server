@@ -11,7 +11,6 @@ from .implementation import (
     my_implementation_at,
     resolved_implementations,
 )
-from .probe import probe, probe_stats
 from .state import (
     checkout,
     checkout_agent,
@@ -34,8 +33,6 @@ __all__ = [
     "reusable_task_for",
     "my_tasks",
     "my_allowances",
-    "probe",
-    "probe_stats",
     "action",
     "similar_actions",
     "event",

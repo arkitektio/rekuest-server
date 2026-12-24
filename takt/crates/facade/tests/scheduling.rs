@@ -900,11 +900,14 @@ async fn finished_tree(
         .fetch_one(&ctx.db)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO facade_taskevent (task_id, kind) VALUES ($1, 'COMPLETED')")
-        .bind(root)
-        .execute(&ctx.db)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO facade_taskevent (task_id, kind)
+         SELECT id, 'COMPLETED' FROM facade_task WHERE id = $1 OR root_id = $1",
+    )
+    .bind(root)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
     root
 }
 
@@ -1053,6 +1056,77 @@ async fn only_ephemeral_runs_go_while_task_retention_is_off() {
     assert_eq!(tree_size(&ctx, ancient).await, 2);
     assert_eq!(tree_size(&ctx, old_housekeeping).await, 0);
     assert_eq!(tree_size(&ctx, fresh_housekeeping).await, 2);
+}
+
+/// An ephemeral task that returned a stored structure keeps its row (and its callers'), without
+/// the history; one called by an ordinary run waits for the run and goes alone.
+#[tokio::test]
+async fn an_ephemeral_task_that_returned_data_keeps_its_row() {
+    let _serial = SERIAL.lock().await;
+    let Some(ctx) = context(Settings {
+        signal_retention: Duration::ZERO,
+        ..Settings::default()
+    })
+    .await
+    else {
+        return;
+    };
+    let org = unique("retention-data");
+    let target = target(&ctx, &org).await;
+    let day = Duration::from_secs(86400);
+    sqlx::query(
+        r#"UPDATE facade_action SET returns = '[{"kind": "LIST", "children": [{"kind": "STRUCTURE"}]}]' WHERE id = $1"#,
+    )
+    .bind(target.action)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    let with_data = finished_tree(&ctx, &org, &target, 2 * day, true).await;
+    let without = finished_tree(&ctx, &org, &target, 2 * day, true).await;
+    let ordinary = finished_tree(&ctx, &org, &target, 2 * day, false).await;
+    let running = finished_tree(&ctx, &org, &target, 2 * day, false).await;
+    sqlx::query("UPDATE facade_task SET is_done = false WHERE id = $1")
+        .bind(running)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE facade_task SET ephemeral = true WHERE root_id = ANY($1)")
+        .bind([ordinary, running])
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    // The child returned the data; its caller only finished.
+    sqlx::query(
+        "INSERT INTO facade_taskevent (task_id, kind) SELECT id, 'YIELD' FROM facade_task WHERE root_id = $1",
+    )
+    .bind(with_data)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+
+    for _ in 0..200 {
+        if retention::sweep(&ctx).await.unwrap() == 0 {
+            break;
+        }
+    }
+
+    assert_eq!(tree_size(&ctx, with_data).await, 2);
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM facade_taskevent e JOIN facade_task t ON t.id = e.task_id
+          WHERE t.id = $1 OR t.root_id = $1",
+    )
+    .bind(with_data)
+    .fetch_one(&ctx.db)
+    .await
+    .unwrap();
+    assert_eq!(events, 0);
+    assert_eq!(tree_size(&ctx, without).await, 0);
+    assert_eq!(
+        tree_size(&ctx, ordinary).await,
+        1,
+        "only the child was ephemeral"
+    );
+    assert_eq!(tree_size(&ctx, running).await, 2, "the run is not over");
 }
 
 // -- the firing log, replay and the rules' policies ---------------------------------------------

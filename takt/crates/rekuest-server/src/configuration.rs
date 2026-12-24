@@ -117,7 +117,7 @@ pub struct RedisBlock {
     pub host: String,
     #[serde(default = "default_redis_port")]
     pub port: u16,
-    /// Namespace of every key the protocol writes (agent queues, probes, the tick token).
+    /// Namespace of every key the protocol writes (agent queues, the tick token).
     #[serde(default = "default_prefix")]
     pub key_prefix: String,
     /// The channels_redis layer's prefix, shared with the Python server's fan-out.
@@ -164,12 +164,6 @@ pub struct RekuestBlock {
     /// What this rekuest signs as, and what service tokens to it must be for.
     #[serde(default = "rekuest_identifier")]
     pub identifier: String,
-    #[serde(default = "d3600")]
-    pub probe_ttl: u64,
-    #[serde(default = "d300")]
-    pub probe_linger: u64,
-    #[serde(default = "d32")]
-    pub probe_max_inflight: i64,
     /// Seconds to keep terminal root task trees; 0 keeps them forever.
     #[serde(default)]
     pub task_retention: u64,
@@ -258,9 +252,6 @@ fn d300() -> u64 {
 }
 fn d3600() -> u64 {
     3600
-}
-fn d32() -> i64 {
-    32
 }
 fn d86400() -> u64 {
     86400
@@ -480,6 +471,5 @@ rekuest:
         assert_eq!(config.rekuest.grace_default, 30);
         assert_eq!(config.provenance.issuer, "rekuest");
         assert_eq!(config.rekuest.identifier, "rekuest");
-        assert_eq!(config.rekuest.probe_max_inflight, 32);
     }
 }

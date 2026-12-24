@@ -28,7 +28,7 @@ class RedisSettings(shared.RedisSettings):
     )
     key_prefix: str = Field(
         default="rekuest",
-        description="Namespace for every redis key this service writes (agent queues, probe state, sweep and upkeep tokens, replay guards). Give each deployment sharing one redis a distinct value.",
+        description="Namespace for every redis key this service writes (agent queues, sweep and upkeep tokens, replay guards). Give each deployment sharing one redis a distinct value.",
     )
     channel_capacity: int = Field(
         default=5000,
@@ -197,12 +197,12 @@ class RekuestBlock(BaseModel):
     )
     ephemeral_task_retention: int = Field(
         default=86400,
-        description="Seconds to keep terminal EPHEMERAL root task trees (housekeeping runs of schedules with ephemeralRuns); applies even while task_retention is 0. 0 disables.",
+        description="Seconds to keep terminal ephemeral tasks (calls made with ephemeral, housekeeping runs of schedules with ephemeralRuns, and what they call); one that returned a stored structure keeps its row, without its history. Applies even while task_retention is 0. 0 disables.",
     )
     takt_url: str | None = Field(
         default=None,
         validation_alias=AliasChoices("takt_url", "agentd_url"),
-        description="takt's internal listener (`TAKT_INTERNAL_BIND`), with its script name: not the address agents connect to. Defaults to http://takt:8081/<django.force_script_name>. Assigns, controls, registrations, deletes, probes and running a schedule now go through its internal API; while it is unreachable each of those raises TaktUnavailable. `agentd_url` is its former name and still read.",
+        description="takt's internal listener (`TAKT_INTERNAL_BIND`), with its script name: not the address agents connect to. Defaults to http://takt:8081/<django.force_script_name>. Assigns, controls, registrations, deletes and running a schedule now go through its internal API; while it is unreachable each of those raises TaktUnavailable. `agentd_url` is its former name and still read.",
     )
     server_url: str | None = Field(
         default=None,
@@ -235,17 +235,6 @@ class RekuestBlock(BaseModel):
     signal_retention: int = Field(
         default=604800,
         description="Seconds to keep processed signals (the runs they caused keep their link as null afterwards); 0 keeps them forever.",
-    )
-    probe_ttl: int = Field(
-        default=3600,
-        description="Lifetime (seconds) of a probe's redis state while live.",
-    )
-    probe_linger: int = Field(
-        default=300,
-        description="How long (seconds) a terminal call's state lingers for late subscribers.",
-    )
-    probe_max_inflight: int = Field(
-        default=32, description="Maximum concurrent probes per caller."
     )
     session_grace: int = Field(
         default=60,

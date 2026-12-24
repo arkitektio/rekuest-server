@@ -12,10 +12,6 @@
     {"type": "DECIDE", "request": "r-6", "task": "1234", "approved": true, "answer": "Go ahead", "values": {"count": 3}, "remember": "RUN"},
     {"type": "INQUIRE", "request": "r-7", "task": "1234"},
     {"type": "DEADMAN", "request": "r-8", "task": "1234", "seconds": null},
-    {"type": "PROBE", "request": "r-9", "input": {"action": "12", "args": {}, "reference": "p-ref"}},
-    {"type": "PROBE_CANCEL", "request": "r-10", "probe": "p-abc"},
-    {"type": "PROBE_PAUSE", "request": "r-11", "probe": "p-abc"},
-    {"type": "PROBE_RESUME", "request": "r-12", "probe": "p-abc"},
     {"type": "PING", "pos": 42}
   ],
   "server": [

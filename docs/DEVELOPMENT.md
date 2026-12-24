@@ -84,7 +84,7 @@ rekuest-server-next/
 │   ├── types/              # GraphQL types (package)
 │   ├── inputs/             # GraphQL input types (package)
 │   ├── filters/            # Query filters + org/auth scoping
-│   ├── takt.py           # Client of takt's internal API (assign, control, agents, probes)
+│   ├── takt.py           # Client of takt's internal API (assign, control, agents)
 │   ├── backend.py          # The control backend the mutations call; delegates to takt.py
 │   ├── schedules.py        # Schedule calls to takt (validate, plan, run now)
 │   ├── triggers.py         # What a trigger is checked against when it is written; dry run, replay
@@ -126,7 +126,7 @@ rekuest-server-next/
 ### Where the agent path lives
 
 The server has no agent code. `rekuest/asgi.py` serves GraphQL only; there is no `/agi` route.
-The agent websocket, the HookAgent and signal intakes, registration, assign and control, probes
+The agent websocket, the HookAgent and signal intakes, registration, assign and control
 and every sweep (deadlines, workflow resume, schedules, triggers, retention) are takt's, under
 `takt/crates/facade/src/`.
 

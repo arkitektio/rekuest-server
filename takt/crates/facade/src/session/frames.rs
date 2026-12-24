@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::backend::AssignInput;
-use crate::probes::backend::ProbeInput;
 
 /// What a window sends.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -85,22 +84,6 @@ pub enum ClientFrame {
         task: String,
         seconds: Option<u32>,
     },
-    Probe {
-        request: String,
-        input: Box<ProbeInput>,
-    },
-    ProbeCancel {
-        request: String,
-        probe: String,
-    },
-    ProbePause {
-        request: String,
-        probe: String,
-    },
-    ProbeResume {
-        request: String,
-        probe: String,
-    },
     /// Liveness, and how far the window got (the newest `pos` it received).
     Ping {
         #[serde(default)]
@@ -119,11 +102,7 @@ impl ClientFrame {
             | ClientFrame::Resume { request, .. }
             | ClientFrame::Decide { request, .. }
             | ClientFrame::Inquire { request, .. }
-            | ClientFrame::Deadman { request, .. }
-            | ClientFrame::Probe { request, .. }
-            | ClientFrame::ProbeCancel { request, .. }
-            | ClientFrame::ProbePause { request, .. }
-            | ClientFrame::ProbeResume { request, .. } => Some(request),
+            | ClientFrame::Deadman { request, .. } => Some(request),
             _ => None,
         }
     }
@@ -154,7 +133,7 @@ pub enum Answer {
         created: bool,
         record: Value,
     },
-    /// The call was taken; `result` is what it returns, if anything (an inquiry, a probe).
+    /// The call was taken; `result` is what it returns, if anything (an inquiry).
     Accepted {
         request: String,
         #[serde(default, skip_serializing_if = "Value::is_null")]

@@ -86,9 +86,6 @@ class Action:
     idempotent: bool = strawberry_django.field(
         description="Whether the action is idempotent: safe to re-run with the same args — re-dispatchable on ambiguous executor loss."
     )
-    allow_probe: bool = strawberry_django.field(
-        description="Whether the action may be invoked as a probe (zero persistence, no history/replay/recovery). Declared by the action author."
-    )
     description: str | None = strawberry_django.field(
         description="Optional description of the action."
     )

@@ -12,7 +12,6 @@ use serde_json::{json, Value};
 use crate::channel_events::{TaskChangePayload, TaskEventPayload};
 use crate::channels;
 use crate::context::Context;
-use crate::probes;
 
 /// Who a session is: its caller, organization, the principal its calls are made as, and its id.
 #[derive(Debug, Clone)]
@@ -42,8 +41,6 @@ pub enum Topic {
     State { agent: i64, interface: String },
     /// All of an agent's states (`watchAgent`).
     States(i64),
-    /// One probe's events (`probeEvents`).
-    Probe(String),
     /// The task an agent's action last ran as, kept current (`latestTask`).
     Latest { agent: i64, interface: String },
 }
@@ -59,7 +56,6 @@ impl Topic {
             Some(("task", rest)) => id(rest).map(Topic::Task),
             Some(("children", rest)) => id(rest).map(Topic::Children),
             Some(("states", rest)) => id(rest).map(Topic::States),
-            Some(("probe", rest)) if !rest.is_empty() => Some(Topic::Probe(rest.to_owned())),
             Some(("agent", rest)) => rest
                 .strip_suffix("/tasks")
                 .and_then(id)
@@ -94,7 +90,6 @@ impl Topic {
             Topic::AgentTasks(id) => format!("agent:{id}/tasks"),
             Topic::State { agent, interface } => format!("state:{agent}/{interface}"),
             Topic::States(id) => format!("states:{id}"),
-            Topic::Probe(id) => format!("probe:{id}"),
             Topic::Latest { agent, interface } => format!("latest:{agent}/{interface}"),
         }
     }
@@ -110,7 +105,6 @@ impl Topic {
             Topic::AgentsOrg => &[channels::AGENT_UPDATED],
             Topic::State { .. } => &[channels::PATCH, channels::STATE_UPDATE],
             Topic::States(_) => &[channels::PATCH],
-            Topic::Probe(_) => &[channels::PROBE_EVENT],
         }
     }
 }
@@ -209,19 +203,6 @@ pub async fn bind(ctx: &Context, who: &Who, topic: Topic) -> Result<Bound, Watch
                 .map(|id| vec![crate::signals::implementation_task_events(id)])
                 .unwrap_or_default();
             (None, groups)
-        }
-        Topic::Probe(probe) => {
-            let Some(found) = probes::store::get(ctx, probe).await? else {
-                return Err(WatchError::Refused(format!(
-                    "Unknown or expired probe {probe}"
-                )));
-            };
-            if found.get("caller") != Some(&who.caller.to_string()) {
-                return Err(WatchError::Refused(
-                    "Not authorized to watch this probe (not its caller).".into(),
-                ));
-            }
-            (None, vec![probes::persist::probe_events_topic(probe)])
         }
     };
     Ok(Bound {
@@ -536,10 +517,6 @@ pub async fn list_snapshot(ctx: &Context, who: &Who, bound: &Bound) -> Result<Va
         }
         Topic::AgentsOrg => agent_rows(ctx, who.organization, limit).await?,
         Topic::Latest { .. } => return Ok(latest_snapshot(ctx, bound.implementation).await?),
-        Topic::Probe(probe) => {
-            let state = probes::store::get(ctx, probe).await?;
-            return Ok(json!({ "probe": state }));
-        }
         _ => vec![],
     };
     Ok(json!({ "rows": rows }))
@@ -837,7 +814,6 @@ mod tests {
             "agent:3/tasks",
             "state:3/camera/position",
             "states:3",
-            "probe:p-abc",
             "latest:3/segment_cells",
         ] {
             assert_eq!(Topic::parse(name).map(|t| t.name()).as_deref(), Some(name));

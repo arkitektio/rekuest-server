@@ -20,7 +20,7 @@ pub struct CallerContext {
 }
 
 #[derive(sqlx::FromRow)]
-struct IdentityRow {
+pub(crate) struct IdentityRow {
     user_id: i64,
     sub: String,
     client_id: i64,
@@ -29,7 +29,7 @@ struct IdentityRow {
 }
 
 impl CallerContext {
-    fn from_row(row: IdentityRow, roles: Vec<String>) -> Self {
+    pub(crate) fn from_row(row: IdentityRow, roles: Vec<String>) -> Self {
         Self {
             user: row.user_id,
             user_sub: row.sub,

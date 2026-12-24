@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use sqlx::PgConnection;
 
 use crate::context::Context;
-use crate::messages::{is_probe_task, Affine, AgentFrame, FromAgent, PoseState};
+use crate::messages::{Affine, AgentFrame, FromAgent, PoseState};
 use crate::persist::positions::{position_stamp, session_row, Stamp};
 use crate::persist::{run_after, After, InTxError, InTxResult, PersistResult};
 
@@ -51,11 +51,9 @@ async fn on_agent_state_update(
     }
     let state = state_id(&mut *conn, agent, state_name).await?;
     let session = session_row(&mut *conn, agent, session_id).await?;
-    // `Patch.task` is a real foreign key: a probe's update is kept without the probe's link,
-    // and so is one naming a task that is not this agent's.
-    let mut task = task_id
-        .filter(|t| !is_probe_task(t))
-        .and_then(|t| t.parse::<i64>().ok());
+    // `Patch.task` is a real foreign key: an update naming a task that is not this
+    // agent's is kept without the link.
+    let mut task = task_id.and_then(|t| t.parse::<i64>().ok());
     if let Some(id) = task {
         let owned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM facade_task WHERE id = $1 AND agent_id = $2)",

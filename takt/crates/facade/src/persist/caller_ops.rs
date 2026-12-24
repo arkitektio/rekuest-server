@@ -5,13 +5,14 @@
 //! mutation (the human-root invariant of `facade::provenance`).
 
 use chrono::Utc;
+use serde_json::Value;
 use sqlx::PgPool;
 
 use crate::backend::{
     self, parse_id, AssignInput, AssignOrigin, Assigned, BackendError, BackendResult, Control,
     HookInput,
 };
-use crate::caller_context::CallerContext;
+use crate::caller_context::{CallerContext, IdentityRow};
 use crate::context::Context;
 use crate::messages::FromAgent;
 use crate::provenance::principal;
@@ -28,12 +29,6 @@ pub async fn get_or_create_caller_id(db: &PgPool, agent: i64) -> Result<i64, sql
     .bind(agent)
     .fetch_one(db)
     .await
-}
-
-/// The agent's identity as the backend reads it, with its caller's persisted roles.
-pub async fn caller_context(db: &PgPool, agent: i64, caller: i64) -> BackendResult<CallerContext> {
-    let roles = principal::roles_for_caller(db, caller).await?;
-    Ok(CallerContext::from_agent(db, agent, roles).await?)
 }
 
 /// An `ASSIGN_REQUEST` as the assign it asks for (`AssignInputModel(...)`); `None` for any
@@ -61,6 +56,7 @@ pub fn assign_input(message: &FromAgent<impl Sized>) -> Option<BackendResult<Ass
         on_lost,
         max_resumes,
         traceparent,
+        ephemeral,
     } = message
     else {
         return None;
@@ -108,6 +104,7 @@ pub fn assign_input(message: &FromAgent<impl Sized>) -> Option<BackendResult<Ass
         resources: None,
         schedule_policy: None,
         triggers: None,
+        ephemeral: *ephemeral,
         unheld: false,
     }))
 }
@@ -119,14 +116,12 @@ pub async fn on_caller_assign(
     agent: i64,
     input: &AssignInput,
 ) -> BackendResult<Assigned> {
-    let caller = get_or_create_caller_id(&ctx.db, agent).await?;
     if input.parent.is_none() {
         return Err(BackendError::Forbidden(
             "An agent may only assign dependent work: 'parent' is required. Root tasks originate from the GraphQL assign mutation, where the initiator is an accountable human.".into(),
         ));
     }
-    allowed_to_call(&ctx.db, agent, input).await?;
-    let principal = caller_context(&ctx.db, agent, caller).await?;
+    let principal = allowed_to_call(&ctx.db, agent, input).await?;
     // A dependent task's fate follows its parent: nothing about this connection is recorded.
     backend::assign_with_status(ctx, &principal, input, AssignOrigin::default()).await
 }
@@ -136,58 +131,98 @@ pub const DEPENDENCY_CALL_SCOPE: &str = "rekuest_dependency_call";
 /// The scope a task's agent needs to call an action found at run time (`dynamic_calls`).
 pub const DYNAMIC_CALL_SCOPE: &str = "rekuest_dynamic_call";
 
-/// An agent's child call: only from one of its own tasks. (`dynamic_calls` is a WORKFLOW's only,
-/// refused at registration otherwise; that a PLAIN one calls no dependency is the client's
-/// rule.) Through a declared
-/// dependency (`dependency`), with the agent's token granting `rekuest_dependency_call`;
-/// naming its target directly, or carrying hooks that start more work, it calls what it found
+/// Who calls and from what, as [`allowed_to_call`] reads them: one query.
+#[derive(sqlx::FromRow)]
+struct Calling {
+    #[sqlx(flatten)]
+    identity: IdentityRow,
+    roles: Option<Value>,
+    calls_dependencies: bool,
+    calls_dynamically: bool,
+    /// The task it calls from; None when there is none.
+    parent: Option<i64>,
+    owner: Option<i64>,
+    is_done: Option<bool>,
+    dynamic: bool,
+}
+
+/// An agent's child call: only from one of its own tasks, while it runs (a request is kept until
+/// acknowledged, so it can arrive after its reason is gone: nobody waits for that child).
+/// (`dynamic_calls` is a WORKFLOW's only, refused at registration otherwise; that a PLAIN one
+/// calls no dependency is the client's rule.) Through a declared dependency (`dependency`), with
+/// the agent's token granting `rekuest_dependency_call`; naming its target directly, or carrying hooks that start more work, it calls what it found
 /// at run time, which its implementation must declare (`dynamic_calls`) and the token grant
-/// (`rekuest_dynamic_call`).
-async fn allowed_to_call(db: &PgPool, agent: i64, input: &AssignInput) -> BackendResult<()> {
+/// (`rekuest_dynamic_call`). The agent's identity, with its persisted roles.
+async fn allowed_to_call(
+    db: &PgPool,
+    agent: i64,
+    input: &AssignInput,
+) -> BackendResult<CallerContext> {
     let parent = parse_id(input.parent.as_deref().unwrap_or_default())?;
-    let row: Option<(Option<i64>, bool)> = sqlx::query_as(
-        "SELECT t.agent_id, coalesce(i.dynamic_calls, false)
-           FROM facade_task t LEFT JOIN facade_implementation i ON i.id = t.implementation_id
-          WHERE t.id = $1",
+    let calling: Calling = sqlx::query_as(
+        "SELECT a.user_id, u.sub, a.client_id, a.organization_id, o.identifier,
+                (SELECT jsonb_agg(m.roles ORDER BY m.id) FROM authentikate_membership m
+                  WHERE m.user_id = a.user_id AND m.organization_id = a.organization_id) AS roles,
+                coalesce(a.granted_scopes ?| ARRAY[$3, $5], false) AS calls_dependencies,
+                coalesce(a.granted_scopes ?| ARRAY[$4, $5], false) AS calls_dynamically,
+                t.id AS parent, t.agent_id AS owner, t.is_done,
+                coalesce(i.dynamic_calls, false) AS dynamic
+           FROM facade_agent a
+           JOIN authentikate_user u ON u.id = a.user_id
+           LEFT JOIN authentikate_organization o ON o.id = a.organization_id
+           LEFT JOIN facade_task t ON t.id = $2
+           LEFT JOIN facade_implementation i ON i.id = t.implementation_id
+          WHERE a.id = $1",
     )
+    .bind(agent)
     .bind(parent)
-    .fetch_optional(db)
+    .bind(DEPENDENCY_CALL_SCOPE)
+    .bind(DYNAMIC_CALL_SCOPE)
+    .bind(crate::registration::ALL_SCOPE)
+    .fetch_one(db)
     .await?;
-    let Some((owner, dynamic)) = row else {
+    if calling.is_done == Some(true) {
+        return Err(BackendError::Refused(format!(
+            "The parent task {parent} has ended: it can no longer assign dependent work."
+        )));
+    }
+    if calling.parent.is_none() {
         return Err(BackendError::Forbidden(format!(
             "No task {parent} to call from."
         )));
-    };
-    if owner != Some(agent) {
+    }
+    if calling.owner != Some(agent) {
         return Err(BackendError::Forbidden(format!(
             "Task {parent} is not one of this agent's: an agent calls only from the tasks it runs."
         )));
     }
+    let roles = principal::roles_of(calling.roles.as_ref());
+    let principal = CallerContext::from_row(calling.identity, roles);
     let starts_more = input.hooks.as_ref().is_some_and(|hooks| !hooks.is_empty());
     if input.dependency.is_some() && !starts_more {
-        if !crate::registration::agent_granted(db, agent, DEPENDENCY_CALL_SCOPE).await? {
+        if !calling.calls_dependencies {
             return Err(BackendError::Forbidden(format!(
                 "This agent's token does not grant calling its declared dependencies: log the app in with the {DEPENDENCY_CALL_SCOPE} scope."
             )));
         }
-        return Ok(());
+        return Ok(principal);
     }
     let what = if input.dependency.is_some() {
         "called with hooks that start more work"
     } else {
         "called an action it found at run time"
     };
-    if !dynamic {
+    if !calling.dynamic {
         return Err(BackendError::Forbidden(format!(
             "Task {parent} {what}, which its action does not declare (dynamic_calls): call through a declared dependency, or set dynamic_calls."
         )));
     }
-    if !crate::registration::agent_granted(db, agent, DYNAMIC_CALL_SCOPE).await? {
+    if !calling.calls_dynamically {
         return Err(BackendError::Forbidden(format!(
             "This agent's token does not grant calling actions found at run time: log the app in with the {DYNAMIC_CALL_SCOPE} scope."
         )));
     }
-    Ok(())
+    Ok(principal)
 }
 
 /// Ownership-check, then run a control op (`_caller_control_sync`): a caller controls only the

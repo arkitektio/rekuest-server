@@ -2,7 +2,7 @@
 //!
 //! Each call goes through the same backend functions as the internal API the GraphQL
 //! mutations forward to (`assign_with_status`, `request_control`, `decide_remembering`,
-//! `inquire`, the probe backend): one implementation of validation, ownership and provenance.
+//! `inquire`): one implementation of validation, ownership and provenance.
 //! The session's caller is the human its token names, so it may start roots.
 //!
 //! Every call carries a `request` id. Its answer is kept for `request_memory` under the caller
@@ -16,7 +16,6 @@ use serde_json::{json, Value};
 
 use crate::backend::{self, AssignOrigin, BackendError, Control};
 use crate::context::Context;
-use crate::probes::backend::{self as probe_backend, ProbeControl};
 use crate::redis_keys;
 use crate::session::frames::{Answer, ClientFrame};
 use crate::session::topics::{self, Who};
@@ -200,25 +199,6 @@ async fn call(ctx: &Context, who: &Who, frame: ClientFrame) -> Result<Answer, Ba
                 request,
                 json!({"task": task, "deadman_seconds": seconds}),
             ))
-        }
-        ClientFrame::Probe { request, input } => {
-            let probe = probe_backend::probe(ctx, &who.principal, &input, "graphql").await?;
-            Ok(accepted(request, json!(probe)))
-        }
-        ClientFrame::ProbeCancel { request, probe } => {
-            let probe =
-                probe_backend::control(ctx, &who.principal, &probe, ProbeControl::Cancel).await?;
-            Ok(accepted(request, json!(probe)))
-        }
-        ClientFrame::ProbePause { request, probe } => {
-            let probe =
-                probe_backend::control(ctx, &who.principal, &probe, ProbeControl::Pause).await?;
-            Ok(accepted(request, json!(probe)))
-        }
-        ClientFrame::ProbeResume { request, probe } => {
-            let probe =
-                probe_backend::control(ctx, &who.principal, &probe, ProbeControl::Resume).await?;
-            Ok(accepted(request, json!(probe)))
         }
         _ => Err(BackendError::Refused("Not a call.".into())),
     }

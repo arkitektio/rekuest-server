@@ -15,7 +15,7 @@ The whole agent protocol:
   signal intake `/agent/signal/{service}` (each also under its former name, `/agi`);
 - registration: an agent's `REGISTER` carries its declaration, and takt reconciles its
   implementations, states, locks and bloks;
-- assign, cancel, interrupt, pause, resume, and probes;
+- assign, cancel, interrupt, pause and resume;
 - deleting agents and implementations, with their cascade;
 - every sweep: stale and disconnected agents, schedules, triggers, due tasks, redelivery of
   unpicked tasks, control escalation, expiry, workflow resume, and retention.
@@ -51,7 +51,7 @@ hub services ─POST /agent/signal┤
 ```
 
 Postgres holds the schema the rekuest server migrates; takt never migrates. Redis holds the
-agent queues, probe state and the `channels_redis` groups both programs publish on.
+agent queues and the `channels_redis` groups both programs publish on.
 
 A gateway routes `<script name>/agent*`, `<script name>/agi*` and `<script name>/session` to takt and everything else to the server. Hub services
 POST their HookAgent reports and signals to takt, so their `rekuest_url` points here.
@@ -79,7 +79,7 @@ takt reads the rekuest server's `config.yaml`
 - **`RUST_LOG`** sets the log filter (default `info`).
 
 The deadlines (`grace_default`, `pickup_deadline`, `disconnected_expiry`, `control_deadline`),
-the retention horizons, `trigger_max_depth`, the probe limits and the hook signature settings in
+the retention horizons, `trigger_max_depth` and the hook signature settings in
 the `rekuest` block are read here, not by the server.
 
 ## Routes
@@ -195,7 +195,7 @@ keep the names of their Python counterparts (`authentikate`, `kante`).
 | Package (library) | Scope |
 |---|---|
 | `rekuest-server` (`rekuest_server`) | `configuration`, `settings`, `urls`, `internal`; the `takt` binary |
-| `rekuest-server-facade` (`facade`) | the agent protocol: `consumers` (the socket and the agent queue), `persist`, `backend`, `registration`, `message_router`, `http_intake`, `signal_intake`, `reaper`, `schedules`, `triggers`, `retention`, `removal`, `provenance`, `probes`, … |
+| `rekuest-server-facade` (`facade`) | the agent protocol: `consumers` (the socket and the agent queue), `persist`, `backend`, `registration`, `message_router`, `http_intake`, `signal_intake`, `reaper`, `schedules`, `triggers`, `retention`, `removal`, `provenance`, … |
 | `rekuest-server-core` (`rekuest_core`) | the declaration models and their validation, matching the server's `rekuest_core/` |
 | `authentikate` | token verification (rsa, rsa_file, jwks_dict, jwks_uri; revocation lists), static tokens, and expansion to user/org/client/membership rows |
 | `kante` | the channel layer, wire-compatible with `channels_redis`: groups, sends, receives; the change fan-out (`facade::signals`) runs on it |

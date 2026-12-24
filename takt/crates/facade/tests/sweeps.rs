@@ -94,10 +94,10 @@ async fn agent(ctx: &Context) -> (i64, i64) {
     .await
     .unwrap();
     let action: i64 = sqlx::query_scalar(
-        "INSERT INTO facade_action (defined_at, key, version, pure, idempotent, allow_probe, stateful,
+        "INSERT INTO facade_action (defined_at, key, version, pure, idempotent, stateful,
                                     kind, name, description, scope, hash, args, returns,
                                     arg_count, return_count, app_id, organization_id)
-         SELECT now(), $2, '1', false, false, false, false, 'FUNCTION', 'act', '', 'GLOBAL', $2,
+         SELECT now(), $2, '1', false, false, false, 'FUNCTION', 'act', '', 'GLOBAL', $2,
                 '[]', '[]', 0, 0, a.app_id, a.organization_id FROM facade_agent a WHERE a.id = $1
          RETURNING id",
     )
@@ -1251,6 +1251,12 @@ async fn an_end_whose_second_half_is_missing_is_finished() {
     };
     let (agent, action) = agent(&ctx).await;
     let lower = implementation(&ctx, agent, action, "PLAIN").await;
+    // An agent has one implementation per interface.
+    sqlx::query("UPDATE facade_implementation SET interface = 'wrapped' WHERE id = $1")
+        .bind(lower)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
     let (_, other) = self::agent(&ctx).await;
     let higher = implementation(&ctx, agent, other, "PLAIN").await;
     sqlx::query("UPDATE facade_implementation SET higher_order_for_id = $2 WHERE id = $1")
