@@ -71,6 +71,8 @@ The args are validated against the action's ports before anything is created.
 An action named without an agent goes to one whose `Fits` hold, and of those to the **least
 busy** (`LOAD` in `backend.rs`): the one with the fewest open tasks, where a held or scheduled
 task and one that waits for its own children do not count. Equally busy ones are picked at random.
+The call's `balance` changes that: `ROUND_ROBIN` picks the agent that was given the action longest
+ago, `RANDOM` any. It holds for this one call, by a dependency too; it is not stored.
 
 ## Step 3 — resolve dependencies
 
@@ -102,7 +104,7 @@ here, one level below it, and so on down: **the whole tree is resolved at the ro
 The result is a nested dict `{dep_key: [{agent, actions: {key: {implementation, dependencies}}}]}`
 stored on `Task.dependencies`, where each `dependencies` is the bound implementation's own
 level. A child assigned through `dependency` + `method` takes its target from its parent's
-dict (the least busy, if several agents are bound) and is given that target's `dependencies` as its own: every task carries exactly its
+dict (by its `balance`, if several agents are bound) and is given that target's `dependencies` as its own: every task carries exactly its
 subtree, frozen when the root was assigned.
 
 `POST /internal/resolve` (GraphQL `dependencyTree`) runs the same resolution without

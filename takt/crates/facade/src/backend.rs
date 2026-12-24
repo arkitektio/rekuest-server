@@ -275,6 +275,10 @@ pub struct AssignInput {
     /// all. Unset, the server's own limit applies.
     #[serde(default)]
     pub max_resumes: Option<i32>,
+    /// Which agent runs it when several could (see [`turn`]). Only for this call: what it calls
+    /// says so itself.
+    #[serde(default)]
+    pub balance: Option<String>,
     /// Why the agent asking for this child wants it run: shown to whoever decides a held child.
     #[serde(default)]
     pub prompt: Option<AssignPrompt>,
@@ -389,12 +393,31 @@ const PICKABLE: &str = "(NOT a.blocked AND (a.kind = 'WEBHOOK'
 
 /// How busy `facade_agent a` is: the open tasks it has now. Not one that waits for a decision
 /// or its time, nor one that waits for what it called: a workflow does little itself.
-/// Whoever picks an agent orders by this, then at random, so idle agents share what comes at once.
 const LOAD: &str = "(SELECT count(*) FROM facade_task busy
       WHERE busy.agent_id = a.id AND busy.is_done = false AND busy.latest_event_kind <> 'HELD'
         AND (busy.not_before IS NULL OR busy.not_before <= now())
         AND NOT EXISTS (SELECT 1 FROM facade_task called
                          WHERE called.parent_id = busy.id AND called.is_done = false))";
+
+/// When implementation `i` was last given a task: whose turn is longest ago goes next.
+const LAST_GIVEN: &str = "(SELECT max(given.created_at) FROM facade_task given
+      WHERE given.implementation_id = i.id) ASC NULLS FIRST";
+
+/// What `balance` orders the implementations `i` on agents `a` by, to pick the first. Equals are
+/// ordered at random, so idle agents share what comes at once.
+fn turn(balance: Option<&str>) -> BackendResult<String> {
+    let by = match balance.filter(|b| !b.is_empty()) {
+        None | Some("LEAST_BUSY") => LOAD,
+        Some("ROUND_ROBIN") => LAST_GIVEN,
+        Some("RANDOM") => return Ok("random()".into()),
+        Some(other) => {
+            return Err(BackendError::Refused(format!(
+                "balance is LEAST_BUSY, ROUND_ROBIN or RANDOM, not {other:?}."
+            )))
+        }
+    };
+    Ok(format!("{by}, random()"))
+}
 
 /// Whether an agent can receive work (`agent_is_available`).
 pub async fn agent_is_available(ctx: &Context, agent: i64) -> BackendResult<bool> {
@@ -611,7 +634,7 @@ pub(crate) async fn implementation_row(ctx: &Context, id: i64) -> BackendResult<
 }
 
 /// The implementation of `action` that should take `args`: of those whose agent is available and
-/// whose `Fits` hold, the one on the least busy agent ([`LOAD`]); then one that cannot be tested
+/// whose `Fits` hold, the first by `turn` ([`turn`]); then one that cannot be tested
 /// yet because no service has described the object, which refuses it itself if it must. Refused
 /// when everyone who could be asked says no.
 ///
@@ -621,6 +644,7 @@ async fn available_target(
     action: NamedAction<'_>,
     organization: i64,
     args: &Map<String, Value>,
+    turn: &str,
 ) -> BackendResult<Target> {
     #[derive(sqlx::FromRow)]
     struct Best {
@@ -649,7 +673,7 @@ async fn available_target(
               ORDER BY verdict DESC LIMIT 1
            ) fit ON true
           WHERE {} AND {PICKABLE} AND ($4::bigint IS NULL OR i.agent_id = $4)
-          ORDER BY fits, {LOAD}, random() LIMIT 1",
+          ORDER BY fits, {turn} LIMIT 1",
         target_columns(),
         action.condition(5, 2),
     );
@@ -795,6 +819,7 @@ async fn resolve_direct_target(
     ctx: &Context,
     input: &AssignInput,
     organization: i64,
+    turn: &str,
 ) -> BackendResult<Target> {
     fn named(given: &Option<String>) -> Option<&str> {
         given.as_deref().filter(|g| !g.is_empty())
@@ -828,7 +853,7 @@ async fn resolve_direct_target(
     };
     match named(&input.agent) {
         Some(agent) => target_on(ctx, action, organization, parse_id(agent)?, later).await,
-        None => available_target(ctx, action, organization, &input.args).await,
+        None => available_target(ctx, action, organization, &input.args, turn).await,
     }
 }
 
@@ -878,7 +903,7 @@ async fn parent_row(db: &PgPool, parent: i64) -> Result<Option<ParentRow>, sqlx:
 
 /// The target and its dependencies from the parent's frozen dependency snapshot
 /// (`resolve_dependency_target`): a dependency keeps hitting the agents bound when the parent
-/// was assigned, each call the least busy of those that can receive work right now. Only `holder` can be given what is
+/// was assigned, each call the first by `turn` of those that can receive work right now. Only `holder` can be given what is
 /// in its memory.
 async fn resolve_dependency_target(
     ctx: &Context,
@@ -886,6 +911,7 @@ async fn resolve_dependency_target(
     dependency: &str,
     method: Option<&str>,
     holder: Option<i64>,
+    turn: &str,
 ) -> BackendResult<(Target, Value)> {
     let Some(method) = method.filter(|m| !m.is_empty()) else {
         return Err(BackendError::Refused(
@@ -953,7 +979,7 @@ async fn resolve_dependency_target(
         let picked: Option<i64> = sqlx::query_scalar(&format!(
             "SELECT i.id FROM facade_implementation i JOIN facade_agent a ON a.id = i.agent_id
               WHERE i.id = ANY($2) AND {AVAILABLE} AND NOT a.blocked
-              ORDER BY {LOAD}, random() LIMIT 1"
+              ORDER BY {turn} LIMIT 1"
         ))
         .bind(live_cutoff(ctx))
         .bind(&offered)
@@ -2596,6 +2622,7 @@ async fn assign_traced(
     if input.parent.is_some() && under.is_none() {
         return Err(does_not_exist("Task"));
     }
+    let turn = turn(input.balance.as_deref())?;
     let (target, mut dependency_dict) = match input.dependency.as_deref().filter(|d| !d.is_empty())
     {
         Some(dependency) => {
@@ -2606,11 +2633,15 @@ async fn assign_traced(
                 dependency,
                 input.method.as_deref(),
                 holder,
+                &turn,
             )
             .await?;
             (target, Some(nested))
         }
-        None => (resolve_direct_target(ctx, input, organization).await?, None),
+        None => (
+            resolve_direct_target(ctx, input, organization, &turn).await?,
+            None,
+        ),
     };
     let Target {
         action,

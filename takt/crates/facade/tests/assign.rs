@@ -1463,6 +1463,49 @@ async fn a_dependency_passes_over_who_cannot_and_calls_the_least_busy() {
     .unwrap();
     assert_eq!(calls, [2, 2]);
 
+    // `two` is done with its calls: the next ones are all its, unless they go round.
+    sqlx::query("UPDATE facade_task SET is_done = true WHERE parent_id = $1 AND agent_id = $2")
+        .bind(root)
+        .bind(two)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    for (x, balance, expected) in [
+        (10, "ROUND_ROBIN", vec![one, two]),
+        (20, "LEAST_BUSY", vec![two, two]),
+    ] {
+        let mut went = vec![];
+        for x in [x, x + 1] {
+            let call = AssignInput {
+                dependency: Some("peer".into()),
+                method: Some("echo".into()),
+                parent: Some(root.to_string()),
+                balance: Some(balance.into()),
+                args: json!({"x": x}).as_object().unwrap().clone(),
+                ..AssignInput::default()
+            };
+            let task =
+                backend::assign_with_status(&ctx, &principal, &call, AssignOrigin::default())
+                    .await
+                    .unwrap()
+                    .task;
+            let agent: i64 = sqlx::query_scalar("SELECT agent_id FROM facade_task WHERE id = $1")
+                .bind(task)
+                .fetch_one(&ctx.db)
+                .await
+                .unwrap();
+            went.push(agent);
+        }
+        went.sort();
+        assert_eq!(went, expected, "{balance}");
+    }
+    let unknown = AssignInput {
+        balance: Some("FASTEST".into()),
+        ..echo(workflow, 3, None)
+    };
+    let refused = refusal(&ctx, &principal, &unknown).await;
+    assert!(refused.starts_with("balance is LEAST_BUSY"), "{refused}");
+
     sqlx::query("UPDATE facade_agent SET connected = false WHERE id = ANY($1)")
         .bind(vec![one, two, old])
         .execute(&ctx.db)

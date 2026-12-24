@@ -55,6 +55,7 @@ pub fn assign_input(message: &FromAgent<impl Sized>) -> Option<BackendResult<Ass
         state_requires,
         on_lost,
         max_resumes,
+        balance,
         traceparent,
         ephemeral,
     } = message
@@ -94,6 +95,7 @@ pub fn assign_input(message: &FromAgent<impl Sized>) -> Option<BackendResult<Ass
         policy: None,
         on_lost: on_lost.clone(),
         max_resumes: max_resumes.map(|limit| limit as i32),
+        balance: balance.clone(),
         prompt: prompt.clone(),
         state_requires: (!state_requires.is_empty()).then(|| state_requires.clone()),
         // An agent's child runs in its root's space.
