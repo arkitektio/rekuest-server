@@ -2203,52 +2203,41 @@ pub const ON_LOST_RESUME: &str = "RESUME";
 pub const ON_LOST_RESTART: &str = "RESTART";
 
 /// What an assign asks for should its task's agent be lost while it runs (`on_lost`), checked
-/// against what the implementation declared it can honour.
+/// against how the implementation runs.
 ///
 /// Nothing asked is the implementation's default: a workflow goes on from what it recorded
 /// (nothing is done twice: what it did is read back, not repeated), anything else ends LOST.
 /// A caller that wants no part of that says `FAIL`. Running again from the start is never a
-/// default: it is asked for (`RESTART`), and only an action declared idempotent or pure takes it.
+/// default: whoever calls asks for it (`RESTART`), and theirs is the judgement that a repeat is
+/// fine. What the action or its implementation says of that (`effects`) is advice to them.
 pub(crate) async fn lost_policy(
     ctx: &Context,
     asked: Option<&str>,
-    action: i64,
     implementation: i64,
 ) -> BackendResult<Option<&'static str>> {
+    let workflow = async || -> BackendResult<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT execution = 'WORKFLOW' FROM facade_implementation WHERE id = $1",
+        )
+        .bind(implementation)
+        .fetch_one(&ctx.db)
+        .await?)
+    };
     match asked {
         None => Ok(None),
         Some(ON_LOST_FAIL) => Ok(Some(ON_LOST_FAIL)),
-        Some(ON_LOST_RESUME) => {
-            let workflow: bool = sqlx::query_scalar(
-                "SELECT execution = 'WORKFLOW' FROM facade_implementation WHERE id = $1",
-            )
-            .bind(implementation)
-            .fetch_one(&ctx.db)
-            .await?;
-            if !workflow {
-                return Err(BackendError::Refused(
-                    "on_lost RESUME needs a workflow: only what recorded its steps can go on \
-                     from them. An idempotent action can be asked to RESTART."
-                        .into(),
-                ));
-            }
-            Ok(Some(ON_LOST_RESUME))
-        }
-        Some(ON_LOST_RESTART) => {
-            let repeatable: bool =
-                sqlx::query_scalar("SELECT idempotent OR pure FROM facade_action WHERE id = $1")
-                    .bind(action)
-                    .fetch_one(&ctx.db)
-                    .await?;
-            if !repeatable {
-                return Err(BackendError::Refused(
-                    "on_lost RESTART needs an action declared idempotent (or pure): nothing else \
-                     says running it twice does no harm."
-                        .into(),
-                ));
-            }
-            Ok(Some(ON_LOST_RESTART))
-        }
+        Some(ON_LOST_RESUME) if workflow().await? => Ok(Some(ON_LOST_RESUME)),
+        Some(ON_LOST_RESUME) => Err(BackendError::Refused(
+            "on_lost RESUME needs a workflow: only what recorded its steps can go on from them. \
+             Any other action can be asked to RESTART."
+                .into(),
+        )),
+        Some(ON_LOST_RESTART) if workflow().await? => Err(BackendError::Refused(
+            "on_lost RESTART is not for a workflow: what it did is recorded, and it goes on from \
+             there (RESUME)."
+                .into(),
+        )),
+        Some(ON_LOST_RESTART) => Ok(Some(ON_LOST_RESTART)),
         Some(other) => Err(BackendError::Refused(format!(
             "on_lost is FAIL, RESUME or RESTART, not {other:?}."
         ))),
@@ -2727,7 +2716,7 @@ async fn assign_traced(
             delayed = true;
         }
     }
-    let on_lost = lost_policy(ctx, input.on_lost.as_deref(), action.id, implementation.id).await?;
+    let on_lost = lost_policy(ctx, input.on_lost.as_deref(), implementation.id).await?;
     if input.max_resumes.is_some_and(|limit| limit < 0) {
         return Err(BackendError::Refused(
             "max_resumes cannot be negative.".into(),

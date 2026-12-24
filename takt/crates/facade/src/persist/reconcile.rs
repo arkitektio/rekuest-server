@@ -350,8 +350,8 @@ pub async fn fail_and_cascade_inflight(ctx: &Context, tasks: &[i64]) -> Result<(
         // (`backend::lost_policy`, which checked the ask against the implementation).
         let again = match on_lost.as_deref() {
             Some(crate::backend::ON_LOST_FAIL) => None,
-            Some(crate::backend::ON_LOST_RESTART) => Some(Again::Restart),
-            Some(crate::backend::ON_LOST_RESUME) => workflow.then_some(Again::Resume),
+            // (A workflow by now, if it was not when it was asked: it is sent its journal.)
+            Some(crate::backend::ON_LOST_RESTART) if !workflow => Some(Again::Restart),
             _ => workflow.then_some(Again::Resume),
         };
         if let Some(again) = again {
@@ -381,7 +381,7 @@ type Orphan = (String, Option<DateTime<Utc>>, bool, Option<String>);
 enum Again {
     /// A workflow, with its journal: it goes on from what it recorded.
     Resume,
-    /// From the start, as its caller asked for an action declared safe to run twice.
+    /// From the start, as its caller asked.
     Restart,
 }
 
@@ -434,9 +434,7 @@ async fn send_again(ctx: &Context, task: i64, again: Again) -> Result<bool, sqlx
     let Some(event) = claimed else {
         return Ok(true);
     };
-    if matches!(again, Again::Resume) {
-        crate::locks::resumed(&mut tx, task).await?;
-    }
+    crate::locks::resumed(&mut tx, task).await?;
     // The assign it was first given may still wait unacknowledged: only the new one counts.
     crate::consumers::agent_queue::withdraw_assigns(&mut *tx, agent, task).await?;
     let handover = hand_over(&mut tx, agent, assign).await?;

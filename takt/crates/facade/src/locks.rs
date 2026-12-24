@@ -946,8 +946,8 @@ async fn insert(
     .await
 }
 
-/// A workflow was sent again to be resumed: the process that asked is gone, its locks are not.
-/// The resumed run asks for each again, and has it ([`adopt`]).
+/// A task was sent again after its agent died: the process that asked is gone, its locks are not.
+/// The new run asks for each again, and has it ([`adopt`]).
 pub async fn resumed(conn: &mut PgConnection, task: i64) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE facade_lockrequest SET answer = false WHERE task_id = $1")
         .bind(task)

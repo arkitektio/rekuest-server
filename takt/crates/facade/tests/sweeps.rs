@@ -968,6 +968,37 @@ async fn a_workflow_is_resumed_onto_changed_code_but_not_too_often() {
     assert!(queued(&ctx, agent).await.is_empty());
 }
 
+/// Its caller's word is enough: the action declares nothing about being run twice.
+#[tokio::test]
+async fn a_plain_task_its_caller_lets_restart_is_run_again_from_the_start() {
+    let _serial = serial().await;
+    let Some(ctx) = context(Settings {
+        grace: Duration::from_secs(30),
+        ..settings()
+    })
+    .await
+    else {
+        return;
+    };
+    let (agent, action) = agent(&ctx).await;
+    let implementation = implementation(&ctx, agent, action, "PLAIN").await;
+    let task = assignable(&ctx, agent, action, implementation).await;
+    sqlx::query("UPDATE facade_task SET on_lost = 'RESTART' WHERE id = $1")
+        .bind(task)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    start(&ctx, task).await;
+
+    take_over(&ctx, agent).await;
+
+    assert_eq!(state(&ctx, task).await, ("QUEUED".into(), false));
+    let frames = queued(&ctx, agent).await;
+    assert_eq!(frames.len(), 1);
+    assert_eq!(frames[0]["task"], task.to_string());
+    assert!(frames[0]["resume"].is_null());
+}
+
 // -- control escalation (test_auto_interrupt.py) -----------------------------------------------
 
 /// A running task with an unconfirmed `instruct` whose deadline passed `seconds_ago`.

@@ -190,7 +190,7 @@ class SchedulePolicy(str, Enum):
 
 
 @strawberry.enum(
-    description="What an assign asks for should its task's agent be lost while it runs. FAIL: it ends LOST. RESUME: a workflow is sent again with what it recorded and goes on (refused for anything else). RESTART: it is run again from the start (refused unless the action is declared idempotent or pure). Not set, a workflow resumes and anything else ends LOST."
+    description="What an assign asks for should its task's agent be lost while it runs. FAIL: it ends LOST. RESUME: a workflow is sent again with what it recorded and goes on (refused for anything else). RESTART: it is run again from the start (refused for a workflow). Whether a repeat is fine is the caller's judgement. Not set, a workflow resumes and anything else ends LOST."
 )
 class OnLost(str, Enum):
     FAIL = "FAIL"

@@ -14,8 +14,8 @@ use sqlx::Acquire;
 
 use crate::backend::{
     self, action_row, agent_can_take, build_dependency_dict, check_plans_for_others, coordinates,
-    implementation_on, implementation_row, lost_policy, parse_id, scheduled_for, ActionRow,
-    BackendError, BackendResult, ImplementationRow,
+    implementation_on, implementation_row, lost_policy, parse_id, scheduled_for, BackendError,
+    BackendResult, ImplementationRow,
 };
 use crate::caller_context::CallerContext;
 use crate::context::Context;
@@ -220,17 +220,7 @@ pub async fn reassign(
     if later {
         check_plans_for_others(&ctx.db, principal, new.agent_id).await?;
     }
-    bind_to(
-        ctx,
-        &mut tx,
-        task,
-        &row,
-        &action,
-        &new,
-        principal,
-        organization,
-    )
-    .await?;
+    bind_to(ctx, &mut tx, task, &row, &new, principal, organization).await?;
     let event = note(
         &mut tx,
         task,
@@ -252,20 +242,18 @@ pub async fn reassign(
 }
 
 /// Bind the locked task to `new`: the agent-specific checks of an assign, then the row.
-#[allow(clippy::too_many_arguments)]
 async fn bind_to(
     ctx: &Context,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     task: i64,
     row: &Waiting,
-    action: &ActionRow,
     new: &ImplementationRow,
     principal: &CallerContext,
     organization: i64,
 ) -> BackendResult<()> {
     let requirements = row.state_requires.clone().map(|r| r.0).unwrap_or_default();
     crate::state_requires::check(&ctx.db, new.agent_id, &requirements).await?;
-    lost_policy(ctx, row.on_lost.as_deref(), action.id, new.id).await?;
+    lost_policy(ctx, row.on_lost.as_deref(), new.id).await?;
     let dependencies = build_dependency_dict(ctx, new.id, principal, &[]).await?;
     let args = match row.args.clone().map(|a| a.0) {
         Some(Value::Object(args)) => args,
@@ -364,7 +352,6 @@ pub async fn reassign_if_possible(
             &mut attempt,
             task,
             &row,
-            &action,
             &new,
             &principal,
             organization,

@@ -1701,7 +1701,7 @@ input AssignInput {
   stateRequires: [StateRequirementInput!] = null
 
   """
-  What to do with the task should its agent be lost while it runs: FAIL, RESUME (workflows) or RESTART (idempotent actions). Not set, a workflow resumes from what it recorded and anything else ends LOST.
+  What to do with the task should its agent be lost while it runs: FAIL, RESUME (workflows) or RESTART (anything else, from the start). Not set, a workflow resumes from what it recorded and anything else ends LOST.
   """
   onLost: OnLost = null
 
@@ -6030,7 +6030,7 @@ input OffsetPaginationInput {
 }
 
 """
-What an assign asks for should its task's agent be lost while it runs. FAIL: it ends LOST. RESUME: a workflow is sent again with what it recorded and goes on (refused for anything else). RESTART: it is run again from the start (refused unless the action is declared idempotent or pure). Not set, a workflow resumes and anything else ends LOST.
+What an assign asks for should its task's agent be lost while it runs. FAIL: it ends LOST. RESUME: a workflow is sent again with what it recorded and goes on (refused for anything else). RESTART: it is run again from the start (refused for a workflow). Whether a repeat is fine is the caller's judgement. Not set, a workflow resumes and anything else ends LOST.
 """
 enum OnLost {
   FAIL

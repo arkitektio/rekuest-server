@@ -285,7 +285,7 @@ class AssignInputModel(BaseModel):
     )
     on_lost: enums.OnLost | None = Field(
         default=None,
-        description="What to do with the task should its agent be lost while it runs: FAIL, RESUME (workflows) or RESTART (idempotent actions). Not set, a workflow resumes from what it recorded and anything else ends LOST.",
+        description="What to do with the task should its agent be lost while it runs: FAIL, RESUME (workflows) or RESTART (anything else, from the start). Not set, a workflow resumes from what it recorded and anything else ends LOST.",
     )
     max_resumes: int | None = Field(
         default=None,
