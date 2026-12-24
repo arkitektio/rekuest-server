@@ -3328,6 +3328,11 @@ input CreateScheduleInput {
   catchUp: Boolean! = false
 
   """
+  Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires.
+  """
+  dependencies: [ResolvedDependencyInput!] = null
+
+  """
   The policy of every run it creates: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended.
   """
   policy: TaskPolicy! = ASK
@@ -3498,6 +3503,11 @@ input CreateTriggerInput {
   Fire at most once per object within this many seconds: the first signal fires, later ones are rejected.
   """
   debounceSeconds: Int = null
+
+  """
+  Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires.
+  """
+  dependencies: [ResolvedDependencyInput!] = null
 
   """
   The policy of every run it fires: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended.
@@ -4031,12 +4041,6 @@ A stored vector, as `<model id>:<comma-separated floats>` -- e.g. `potion-base-8
 """
 scalar Embedding
 
-"""Empty a slot filled with a label."""
-input EmptySlotInput {
-  slot: ID!
-  task: ID = null
-}
-
 """
 A formula for how long an implementation runs, in seconds. The action query filters and sorts by it.
 """
@@ -4108,16 +4112,6 @@ input ExportWiregramInput {
   description: String = null
   schedules: [ID!] = null
   triggers: [ID!] = null
-}
-
-"""
-Fill a slot with something nobody tells apart ('tips'): a label, not a thing.
-"""
-input FillSlotInput {
-  slot: ID!
-  label: String!
-  note: String = null
-  task: ID = null
 }
 
 input FinishMediaUploadInput {
@@ -4729,7 +4723,7 @@ input ImplementationInput {
   fits: [FitsInput!] = null
 
   """
-  Where its dependencies must be before it runs: a thing in a slot, a slot filled. Unmet holds the task until a person sees to it.
+  Where its things must be before it runs: each in a slot. Unmet holds the task until a person sees to it.
   """
   placeRequires: [PlaceRequirementInput!] = null
 
@@ -5965,20 +5959,12 @@ type Mutation {
   deleteSlot(id: ID!): ID! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_coordinator"])
 
   """
-  Fill a slot with something nobody tells apart ('tips'): a label, not a thing. A second occupant is flagged, never refused.
-  """
-  fillSlot(input: FillSlotInput!): Occupancy! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
-
-  """
   Record what a mover was taught: it carries things from one slot to another. Its app calls it after teaching; teaching again replaces it.
   """
   teachRoute(input: TeachRouteInput!): TaughtRoute! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """Forget a taught route."""
   forgetRoute(id: ID!): ID! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
-
-  """Empty a slot of its labels."""
-  emptySlot(input: EmptySlotInput!): Slot! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """
   Accept or decline being booked, as the person booked. Advisory: the task runs at its time either way, unless the booking must be confirmed.
@@ -6009,19 +5995,6 @@ type Mutation {
   Forget where an agent was left in a space, so the blok that places it decides again.
   """
   resetPlacement(input: ResetPlacementInput!): ID @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
-}
-
-"""
-A slot filled with something nobody tells apart ('tips'): a label, not a thing.
-"""
-type Occupancy {
-  id: ID!
-  label: String!
-  note: String
-  filledAt: DateTime!
-
-  """When it was emptied; null while it fills the slot."""
-  emptiedAt: DateTime
 }
 
 input OffsetPaginationInput {
@@ -6177,25 +6150,20 @@ input PinMaterializedBlokRevisionInput {
 }
 
 """
-Where something must be before an implementation runs: a thing in a slot (AT), a slot filled (FILLED). Unmet holds the task.
+Where something must be before an implementation runs: a thing in a slot (AT). Unmet holds the task.
 """
 input PlaceRequirementInput {
-  """
-  AT: the thing `thing` is in the slot; FILLED: the slot is filled with `label`
-  """
+  """AT: the thing `thing` is in the slot"""
   kind: String!
 
-  """AT: the dependency key of the thing"""
-  thing: String = null
+  """The dependency key of the thing"""
+  thing: String!
 
   """Whose slot: a dependency key, or `self` (the agent that runs it)"""
   owner: String!
 
   """The slot's name"""
   slot: String!
-
-  """FILLED: what fills it"""
-  label: String = null
 }
 
 """
@@ -7581,6 +7549,11 @@ type Schedule {
   """The args every run is assigned with."""
   args: AnyDefault!
 
+  """
+  Who its runs use for the dependencies of its target: [{key, mapped_agents: [{key, agent, ...}], auto_resolve}].
+  """
+  dependencies: AnyDefault!
+
   """Run every N seconds (exclusive with cron)."""
   intervalSeconds: Int
 
@@ -8274,7 +8247,7 @@ input SliderAssignWidgetInput @unionElementOf(union: "AssignWidgetInput", discri
 }
 
 """
-One place to put one thing (RFC-2): an area of an agent or a thing, never a room. A slot holds one occupant, a thing or a label; more is flagged.
+One place to put one thing (RFC-2): an area of an agent or a thing, never a room. A slot holds one thing; more is flagged.
 """
 type Slot {
   id: ID!
@@ -8330,13 +8303,10 @@ type Slot {
   """The things placed in it now."""
   placements: [Placement!]!
 
-  """What fills it now, when a label does."""
-  fill: Occupancy
-
   """Set while a task brings something there: the lock it has on it."""
   lock: Lock
 
-  """Whether more than one occupant is in it."""
+  """Whether more than one thing is in it."""
   crowded: Boolean!
 }
 
@@ -10153,6 +10123,11 @@ type Trigger {
   """The other args of every run."""
   args: AnyDefault!
 
+  """
+  Who its runs use for the dependencies of its target: [{key, mapped_agents: [{key, agent, ...}], auto_resolve}].
+  """
+  dependencies: AnyDefault!
+
   """Creation timestamp."""
   createdAt: DateTime!
 
@@ -10384,6 +10359,11 @@ input UpdateScheduleInput {
   catchUp: Boolean = null
 
   """
+  Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires. Omitted: as it is.
+  """
+  dependencies: [ResolvedDependencyInput!] = null
+
+  """
   The policy of every run it creates: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended. A waiting run is re-planned with it.
   """
   policy: TaskPolicy = null
@@ -10420,6 +10400,11 @@ input UpdateTriggerInput {
   endsAt: DateTime
   maxRuns: Int
   debounceSeconds: Int
+
+  """
+  Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires. Omitted: as it is.
+  """
+  dependencies: [ResolvedDependencyInput!] = null
 
   """
   The policy of every run it fires: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended.

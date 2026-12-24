@@ -5,6 +5,7 @@ import datetime
 import strawberry
 
 from facade import enums, scalars
+from facade.inputs.dependency import ResolvedDependencyInput
 
 
 @strawberry.input(
@@ -36,6 +37,10 @@ class CreateScheduleInput:
         default=False,
         description="Run slots missed while takt was down or a run was open, late and in order, instead of skipping them.",
     )
+    dependencies: list[ResolvedDependencyInput] | None = strawberry.field(
+        default=None,
+        description="Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires.",
+    )
     policy: enums.TaskPolicy = strawberry.field(
         default=enums.TaskPolicy.ASK,
         description="The policy of every run it creates: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended.",
@@ -62,6 +67,10 @@ class UpdateScheduleInput:
     max_runs: int | None = strawberry.UNSET
     overlap: enums.ScheduleOverlap | None = None
     catch_up: bool | None = None
+    dependencies: list[ResolvedDependencyInput] | None = strawberry.field(
+        default=None,
+        description="Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires. Omitted: as it is.",
+    )
     policy: enums.TaskPolicy | None = strawberry.field(
         default=None,
         description="The policy of every run it creates: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended. A waiting run is re-planned with it.",

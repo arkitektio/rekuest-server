@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from django.conf import settings
 
-from facade import models
+from facade import inputs, models
+from facade.json_types import JSONObject
 
 
 def check_pin_names_an_implementation(
@@ -45,6 +46,76 @@ def check_pin(
         raise ValueError(
             f"A stateful action is assigned to a named agent: pin {action.name} to an agent and one of its interfaces"
         )
+
+
+def chosen(
+    given: list[inputs.ResolvedDependencyInput] | None,
+) -> list[inputs.ResolvedDependencyInputModel]:
+    """The dependencies a rule was given, as an assign's are read."""
+    return [entry.to_pydantic() for entry in given or []]
+
+
+def stored_choice(
+    rule: models.Schedule | models.Trigger,
+) -> list[inputs.ResolvedDependencyInputModel]:
+    """Who ``rule`` uses already."""
+    return [
+        inputs.ResolvedDependencyInputModel.model_validate(entry)
+        for entry in rule.dependencies
+    ]
+
+
+def check_dependencies(
+    action: models.Action,
+    agent: models.Agent | None,
+    interface: str | None,
+    chosen: list[inputs.ResolvedDependencyInputModel],
+) -> list[JSONObject]:
+    """Who a rule's runs use, as stored; refused while somebody has to choose.
+
+    A person is asked when they start a run, and nobody when a rule fires: what does not resolve
+    itself is chosen with the rule. The names chosen for are one implementation's, so such a rule
+    is pinned to it.
+    """
+    if chosen and agent is None:
+        raise ValueError(
+            "Choosing agents for its dependencies needs the rule pinned to an agent and one of its interfaces"
+        )
+    implementations = models.Implementation.objects.filter(action=action)
+    if agent is not None:
+        implementations = implementations.filter(agent=agent, interface=interface)
+    named = {entry.key for entry in chosen if entry.mapped_agents or entry.auto_resolve}
+    needed = [
+        {
+            key
+            for key in implementation.dependencies.filter(
+                auto_resolvable=False, optional=False
+            ).values_list("key", flat=True)
+            if key not in named
+        }
+        for implementation in implementations
+    ]
+    if needed and all(needed):
+        pin = " (and pin it to the agent that runs it)" if agent is None else ""
+        raise ValueError(
+            f"Nobody can be asked when it fires: choose who {', '.join(sorted(needed[0]))} is{pin}"
+        )
+    _check_agents(action.organization.pk, chosen)
+    return [entry.model_dump(mode="json", exclude_none=True) for entry in chosen]
+
+
+def _check_agents(
+    organization: int, chosen: list[inputs.ResolvedDependencyInputModel]
+) -> None:
+    for entry in chosen:
+        for mapped in entry.mapped_agents:
+            if not models.Agent.objects.filter(
+                pk=mapped.agent, organization=organization
+            ).exists():
+                raise ValueError(
+                    f"{entry.key}: there is no agent {mapped.agent} in your organization"
+                )
+            _check_agents(organization, mapped.dependencies or [])
 
 
 def check_provenance(

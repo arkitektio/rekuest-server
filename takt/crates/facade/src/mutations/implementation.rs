@@ -1,12 +1,12 @@
 //! Registering one implementation and its action (`facade/mutations/implementation.py`,
 //! `_create_implementation` and what it calls).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rekuest_core::enums::{Effects, Execution, PortKind};
 use rekuest_core::inputs::{
-    AgentDependencyInputModel, ArgPortInputModel, DefinitionInputModel, DescriptorConstraint,
-    ImplementationInputModel, ReturnPortInputModel,
+    ArgPortInputModel, DefinitionInputModel, DescriptorConstraint, ImplementationInputModel,
+    ReturnPortInputModel,
 };
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -698,7 +698,7 @@ fn checked_place(input: &ImplementationInputModel, place: &str) -> Result<(), St
 }
 
 /// Where its dependencies must be (RFC-2): see [`checked_place`]. `AT` names a thing it depends
-/// on, so only a workflow has one; a plain action may only ask its own slots filled.
+/// on, so only a workflow has one.
 fn checked_place_requires(input: &ImplementationInputModel) -> Result<Option<Value>, Refusal> {
     let Some(requirements) = input.place_requires.as_ref().filter(|r| !r.is_empty()) else {
         return Ok(None);
@@ -706,23 +706,17 @@ fn checked_place_requires(input: &ImplementationInputModel) -> Result<Option<Val
     let keys: Vec<&str> = input.dependencies.iter().map(|d| d.key.as_str()).collect();
     for requirement in requirements {
         let refuse = |why: String| Refusal::Invalid(format!("{}: {why}", input.interface));
-        match requirement.kind.as_str() {
-            "AT" => match requirement.thing.as_deref() {
-                Some(thing) if keys.contains(&thing) => {}
-                Some(thing) => {
-                    return Err(refuse(format!(
-                        "`At` marks {thing:?}, not a dependency of it"
-                    )))
-                }
-                None => return Err(refuse("`At` names the thing".into())),
-            },
-            "FILLED" if requirement.label.as_deref().is_some_and(|l| !l.is_empty()) => {}
-            "FILLED" => return Err(refuse("`filled` names what fills the slot".into())),
-            other => {
-                return Err(refuse(format!(
-                    "a place requirement is AT or FILLED, not {other:?}"
-                )))
-            }
+        if requirement.kind != "AT" {
+            return Err(refuse(format!(
+                "a place requirement is AT, not {:?}",
+                requirement.kind
+            )));
+        }
+        if !keys.contains(&requirement.thing.as_str()) {
+            return Err(refuse(format!(
+                "`At` marks {:?}, not a dependency of it",
+                requirement.thing
+            )));
         }
         checked_place(
             input,
@@ -802,6 +796,35 @@ fn checked_teaches(input: &ImplementationInputModel) -> Result<Option<Value>, Re
     Ok(Some(dump(teaches)))
 }
 
+/// The dependencies a person picks one agent for, whatever was declared: whose slots it asks for,
+/// its things, and what its places and routes name. A slot is one place, and a route was taught
+/// to one robot: another agent offering the same is no answer.
+fn picked_by_person(input: &ImplementationInputModel) -> HashSet<&str> {
+    let owner = |place: &'_ str| -> Option<String> {
+        crate::place_requires::split(place).map(|(owner, _)| owner.to_owned())
+    };
+    let mut named: HashSet<String> = HashSet::new();
+    for route in input.routes.iter().flatten() {
+        named.insert(route.mover.clone());
+        named.extend(owner(&route.source));
+        named.extend(owner(&route.target));
+    }
+    for requirement in input.place_requires.iter().flatten() {
+        named.insert(requirement.thing.clone());
+        named.insert(requirement.owner.clone());
+    }
+    input
+        .dependencies
+        .iter()
+        .filter(|d| {
+            d.thing.is_some()
+                || d.slots.as_ref().is_some_and(|slots| !slots.is_empty())
+                || named.contains(&d.key)
+        })
+        .map(|d| d.key.as_str())
+        .collect()
+}
+
 /// Upsert the implementation's declared dependencies by `(implementation, key)` (`_sync_dependencies`),
 /// and delete the keys it no longer declares: an assign resolves every row it finds.
 /// Every field the declaration carries is written, except `assign_policy`: nothing picks agents by
@@ -809,9 +832,24 @@ fn checked_teaches(input: &ImplementationInputModel) -> Result<Option<Value>, Re
 async fn sync_dependencies(
     conn: &mut PgConnection,
     implementation: i64,
-    dependencies: &[AgentDependencyInputModel],
+    input: &ImplementationInputModel,
 ) -> Result<(), sqlx::Error> {
+    let dependencies = &input.dependencies;
+    let picked = picked_by_person(input);
     for dependency in dependencies {
+        let one = picked.contains(dependency.key.as_str());
+        let auto_resolvable = dependency.auto_resolvable && !one;
+        let (min, max) = if one {
+            (
+                dependency.min_viable_instances.map(|min| min.min(1)),
+                Some(1),
+            )
+        } else {
+            (
+                dependency.min_viable_instances,
+                dependency.max_viable_instances,
+            )
+        };
         let action_demands = dump(&dependency.action_dependencies.clone().unwrap_or_default());
         let state_demands = dump(&dependency.state_dependencies.clone().unwrap_or_default());
         let thing: Option<serde_json::Value> = dependency
@@ -840,9 +878,9 @@ async fn sync_dependencies(
         .bind(&state_demands)
         .bind(&dependency.app)
         .bind(&dependency.version)
-        .bind(dependency.min_viable_instances)
-        .bind(dependency.max_viable_instances)
-        .bind(dependency.auto_resolvable)
+        .bind(min)
+        .bind(max)
+        .bind(auto_resolvable)
         .bind(dependency.optional)
         .bind(&dependency.description)
         .bind(dependency.manual.unwrap_or(true))
@@ -865,9 +903,9 @@ async fn sync_dependencies(
             .bind(&state_demands)
             .bind(&dependency.app)
             .bind(&dependency.version)
-            .bind(dependency.min_viable_instances)
-            .bind(dependency.max_viable_instances)
-            .bind(dependency.auto_resolvable)
+            .bind(min)
+            .bind(max)
+            .bind(auto_resolvable)
             .bind(dependency.optional)
             .bind(&dependency.description)
             .bind(dependency.manual.unwrap_or(true))
@@ -1139,7 +1177,7 @@ pub async fn create_implementation(
         created,
     });
 
-    sync_dependencies(conn, implementation, &input.dependencies).await?;
+    sync_dependencies(conn, implementation, input).await?;
     sync_fits(conn, implementation, input).await?;
     let place_requires = checked_place_requires(input)?;
     let routes = checked_routes(input)?;
@@ -1227,4 +1265,30 @@ pub async fn create_implementation(
         id: implementation,
         diagnostics,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Slots, things, and what a route or a place names: one agent, whatever was declared.
+    #[test]
+    fn a_person_picks_who_a_place_is_on() {
+        let input: ImplementationInputModel = serde_json::from_value(serde_json::json!({
+            "interface": "load",
+            "definition": {"key": "load", "name": "Load", "kind": "FUNCTION", "args": [], "returns": []},
+            "dependencies": [
+                {"key": "arm", "auto_resolvable": true, "action_dependencies": []},
+                {"key": "scope", "auto_resolvable": true, "action_dependencies": []},
+                {"key": "rack", "auto_resolvable": true, "action_dependencies": [],
+                 "slots": [{"name": "place"}]},
+                {"key": "stitcher", "auto_resolvable": true, "action_dependencies": []},
+            ],
+            "routes": [{"key": "over", "mover": "arm", "source": "self.in", "target": "scope.stage"}],
+        }))
+        .unwrap();
+        let mut picked: Vec<&str> = picked_by_person(&input).into_iter().collect();
+        picked.sort_unstable();
+        assert_eq!(picked, ["arm", "rack", "scope"]);
+    }
 }

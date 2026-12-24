@@ -47,6 +47,9 @@ class Schedule:
     args: rscalars.AnyDefault = strawberry_django.field(
         description="The args every run is assigned with."
     )
+    dependencies: rscalars.AnyDefault = strawberry_django.field(
+        description="Who its runs use for the dependencies of its target: [{key, mapped_agents: [{key, agent, ...}], auto_resolve}]."
+    )
     interval_seconds: int | None = strawberry_django.field(
         description="Run every N seconds (exclusive with cron)."
     )

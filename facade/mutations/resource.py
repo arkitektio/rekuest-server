@@ -272,31 +272,6 @@ def delete_slot(info: Info, id: strawberry.ID) -> strawberry.ID:
     return id
 
 
-def fill_slot(info: Info, input: inputs.FillSlotInput) -> types.Occupancy:
-    """Fill a slot with a label. One already in it is flagged (crowded), never refused."""
-    data = input.to_pydantic()
-    slot = _slot(info, data.slot)
-    task = scoped_get(models.Task, info, data.task) if data.task else None
-    fill = models.Occupancy.objects.create(
-        slot=slot,
-        label=data.label.strip(),
-        note=data.note,
-        task=task,
-        creator=info.context.request.user,
-    )
-    return cast("types.Occupancy", fill)
-
-
-def empty_slot(info: Info, input: inputs.EmptySlotInput) -> types.Slot:
-    """Empty a slot of its labels. Things placed in it stay: they move with `place`."""
-    data = input.to_pydantic()
-    slot = _slot(info, data.slot)
-    models.Occupancy.objects.filter(slot=slot, emptied_at__isnull=True).update(
-        emptied_at=datetime.datetime.now(datetime.UTC)
-    )
-    return cast("types.Slot", slot)
-
-
 def teach_route(info: Info, input: inputs.TeachRouteInput) -> types.TaughtRoute:
     """Record what a mover was taught; teaching it again replaces it and makes it fresh."""
     data = input.to_pydantic()

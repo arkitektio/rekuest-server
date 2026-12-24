@@ -113,7 +113,7 @@ from .task import (
 )
 from .task_trigger import TaskTrigger
 from .testcase import TestCase, TestResult
-from .threed import Body, Occupancy, Placement, Slot, Space, TaughtRoute
+from .threed import Body, Placement, Slot, Space, TaughtRoute
 from .toolbox import Collection, Protocol, Shortcut, ShortcutBinding, Toolbox
 from .trigger import Firing, Signal, SignalDeclaration, Trigger
 from .wiregram import Wiregram
@@ -212,7 +212,6 @@ __all__ = [
     "Thing",
     "ThingSource",
     "Slot",
-    "Occupancy",
     "TaughtRoute",
     "Space",
     "ActionBlok",

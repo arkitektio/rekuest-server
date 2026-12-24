@@ -28,7 +28,9 @@ use chrono::{DateTime, Duration, Utc};
 use serde_json::{Map, Value};
 use sqlx::types::Json;
 
-use crate::backend::{self, AssignInput, AssignOrigin, BackendError, BackendResult, Control};
+use crate::backend::{
+    self, AssignInput, AssignOrigin, BackendError, BackendResult, Control, ResolvedDependencyInput,
+};
 use crate::caller_context::CallerContext;
 use crate::context::Context;
 use crate::signals;
@@ -52,6 +54,8 @@ struct Schedule {
     agent_id: Option<i64>,
     interface: Option<String>,
     args: Json<Value>,
+    /// Who a person chose for the dependencies of its target.
+    dependencies: Json<Vec<ResolvedDependencyInput>>,
     interval_seconds: Option<i32>,
     cron: Option<String>,
     timezone: String,
@@ -71,7 +75,7 @@ struct Schedule {
     organization_id: i64,
 }
 
-const COLUMNS: &str = "s.id, s.action_id, s.agent_id, s.interface, s.args, s.interval_seconds, s.cron, s.timezone,
+const COLUMNS: &str = "s.id, s.action_id, s.agent_id, s.interface, s.args, s.dependencies, s.interval_seconds, s.cron, s.timezone,
                        s.created_at, s.refill_after, s.consecutive_failures, s.ends_at, s.max_runs, s.run_count,
                        s.overlap, s.catch_up, s.last_slot_at, s.policy, c.user_id, c.client_id, c.organization_id";
 
@@ -145,6 +149,7 @@ impl Schedule {
             reference: Some(reference),
             not_before,
             policy: Some(self.policy.clone()),
+            dependencies: (!self.dependencies.0.is_empty()).then(|| self.dependencies.0.clone()),
             ..AssignInput::default()
         };
         match self.agent_id {

@@ -5,6 +5,7 @@ import datetime
 import strawberry
 
 from facade import enums, scalars
+from facade.inputs.dependency import ResolvedDependencyInput
 from rekuest_core import scalars as rscalars
 
 
@@ -33,6 +34,10 @@ class CreateTriggerInput:
         default=None,
         description="Fire at most once per object within this many seconds: the first signal fires, later ones are rejected.",
     )
+    dependencies: list[ResolvedDependencyInput] | None = strawberry.field(
+        default=None,
+        description="Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires.",
+    )
     policy: enums.TaskPolicy = strawberry.field(
         default=enums.TaskPolicy.ASK,
         description="The policy of every run it fires: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended.",
@@ -58,6 +63,10 @@ class UpdateTriggerInput:
     ends_at: datetime.datetime | None = strawberry.UNSET
     max_runs: int | None = strawberry.UNSET
     debounce_seconds: int | None = strawberry.UNSET
+    dependencies: list[ResolvedDependencyInput] | None = strawberry.field(
+        default=None,
+        description="Who its runs use for the dependencies of its target, as an assign names them. What does not resolve itself has to be chosen here, as nobody is asked when it fires. Omitted: as it is.",
+    )
     policy: enums.TaskPolicy | None = strawberry.field(
         default=None,
         description="The policy of every run it fires: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended.",

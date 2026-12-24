@@ -115,6 +115,7 @@ class _ScheduleFields:
             agent=target.agent,
             interface=target.interface,
             args=args,
+            dependencies=[],
             interval_seconds=rule.interval_seconds,
             cron=rule.cron,
             tz=rule.timezone,
@@ -143,6 +144,7 @@ class _ScheduleFields:
             schedule.agent,
             schedule.interface,
             schedule.args,
+            schedule.dependencies,
             schedule.interval_seconds,
             schedule.cron,
             schedule.timezone,
@@ -156,6 +158,7 @@ class _ScheduleFields:
             self.target.agent,
             self.target.interface,
             self.args,
+            [],
             self.interval_seconds,
             self.cron,
             self.timezone,
@@ -172,6 +175,7 @@ class _ScheduleFields:
         schedule.action = self.target.action
         schedule.agent = self.target.agent
         schedule.interface = self.target.interface
+        schedule.dependencies = []
         schedule.args = self.args
         schedule.interval_seconds = self.interval_seconds
         schedule.cron = self.cron
@@ -203,6 +207,7 @@ class _ScheduleFields:
                 "agent",
                 "interface",
                 "args",
+                "dependencies",
                 "interval_seconds",
                 "cron",
                 "timezone",
@@ -237,7 +242,7 @@ class _TriggerFields:
     def of(cls, rule: WireTriggerModel, target: _Target) -> _TriggerFields:
         """The row a document's trigger asks for, checked as a single ``createTrigger`` is."""
         args = rule.args or {}
-        conditions, compiled = triggers.validate(
+        conditions, compiled, _ = triggers.validate(
             action=target.action,
             agent=target.agent,
             interface=target.interface,
@@ -245,6 +250,7 @@ class _TriggerFields:
             identifier=rule.identifier,
             port=rule.port,
             args=args,
+            dependencies=[],
             conditions=rule.conditions,
         )
         rules.check_policies(
@@ -272,6 +278,7 @@ class _TriggerFields:
         trigger.action = self.target.action
         trigger.agent = self.target.agent
         trigger.interface = self.target.interface
+        trigger.dependencies = []
         trigger.args = self.args
         trigger.kind = self.kind
         trigger.identifier = self.identifier
@@ -303,6 +310,7 @@ class _TriggerFields:
                 "agent",
                 "interface",
                 "args",
+                "dependencies",
                 "kind",
                 "identifier",
                 "port",
@@ -446,6 +454,10 @@ def _pinned_agent(rule: models.Schedule | models.Trigger, what: str) -> models.A
     if rule.agent is None:
         raise ValueError(
             f"{what} {rule.name!r} is not pinned to an agent; a wiregram names its target as an agent and an interface"
+        )
+    if rule.dependencies:
+        raise ValueError(
+            f"{what} {rule.name!r} names the agents its runs use, which a wiregram cannot carry to another organization"
         )
     return rule.agent
 

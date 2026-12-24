@@ -274,6 +274,7 @@ class TestHookActionPorts:
             agent=None,
             interface=None,
             args={},
+            dependencies=[],
             interval_seconds=60,
             cron=None,
             tz="UTC",

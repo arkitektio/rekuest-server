@@ -73,6 +73,12 @@ class Schedule(models.Model):
         help_text="The args every run is assigned with",
         db_default={},
     )
+    dependencies = models.JSONField(
+        default=list,
+        blank=True,
+        db_default=[],
+        help_text="Who a person chose for the dependencies of its target, as an assign carries them: [{key, mapped_agents: [{key, agent, ...}], auto_resolve}]",
+    )
     interval_seconds = models.PositiveIntegerField(
         null=True,
         blank=True,

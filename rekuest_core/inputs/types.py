@@ -272,14 +272,13 @@ class AgentSlotInput:
 
 @pydantic.input(
     models.PlaceRequirementInputModel,
-    description="Where something must be before an implementation runs: a thing in a slot (AT), a slot filled (FILLED). Unmet holds the task.",
+    description="Where something must be before an implementation runs: a thing in a slot (AT). Unmet holds the task.",
 )
 class PlaceRequirementInput:
     kind: str
-    thing: str | None = None
+    thing: str
     owner: str
     slot: str
-    label: str | None = None
 
 
 @pydantic.input(

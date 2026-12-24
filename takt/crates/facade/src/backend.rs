@@ -1219,7 +1219,7 @@ async fn resolve_dependency_agents(
         // An optional dependency may be left unbound: the call runs without it.
         None if dependency.optional => Ok(vec![]),
         None => Err(BackendError::Refused(format!(
-            "Dependency {} was not provided with an overwrite, and is not auto resolvable. Please provide a dependency overwrite for this dependency to ensure it can be resolved properly.",
+            "Dependency {} does not resolve itself: choose the agent for it.",
             dependency.key
         ))),
     }
@@ -1366,6 +1366,13 @@ impl<'a> Resolve<'a> {
         }
         self.enough(dependency, agents.len(), 0, &[])?;
         let matched = agents.len();
+        // Named for a place there is one of: none of them is dropped quietly.
+        if dependency.max_viable_instances == Some(1) && matched > 1 {
+            return Err(BackendError::Refused(format!(
+                "Dependency {} is one agent, and {matched} were chosen: choose one.",
+                dependency.key
+            )));
+        }
         let agents = self.capped(dependency, agents).await?;
         let (entries, stateful) = self.answers(dependency, &agents, overwrite).await?;
         one_if_stateful(dependency, stateful, matched)?;
@@ -2891,6 +2898,8 @@ async fn assign_traced(
         };
         // A move along a route not usable yet (untaught, stale, in the way).
         let route_unmet = match (&carry, parent) {
+            // Its place is picked when it is handed over, one move at a time.
+            (Some(ports), Some(_)) if crate::carry::open_ended(ports, &args) => true,
             (Some(ports), Some(parent)) => {
                 match crate::carry::bind(&ctx.db, ports, parent, implementation.agent_id, &args)
                     .await?

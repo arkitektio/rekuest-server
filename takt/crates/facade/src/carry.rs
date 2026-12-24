@@ -16,7 +16,7 @@ use crate::messages::PoseState;
 use crate::persist::transitions::{insert_event, NewEvent};
 use crate::persist::{run_after, After};
 use crate::place_requires::{bindings_of, split, Found};
-use crate::routes::{bind_now, Bound, Unmet};
+use crate::routes::{bind_now, ends, start, Bound, Unmet};
 use crate::things::{put_in_slot, set_off, unsure_in};
 
 pub const THING: &str = "@rekuest/thing";
@@ -179,6 +179,16 @@ pub fn way(action: &Value, args: &Value) -> Option<Way> {
     })
 }
 
+/// Whether a route of `args` leaves its place open (`to_rack.free()`, `from_rack.of(holder)`):
+/// it is picked in [`ready`] alone, so that no two moves get the same.
+pub fn open_ended(ports: &Ports, args: &Map<String, Value>) -> bool {
+    ports.routes.iter().any(|route| {
+        ["source", "target"]
+            .iter()
+            .any(|key| part(args, route, key).is_some_and(|place| place.ends_with("[*]")))
+    })
+}
+
 /// The routes `args` name, for `agent` to go along now. The agent called is the mover, whoever
 /// the workflow planned: a person who took the move over carries by hand.
 ///
@@ -194,6 +204,11 @@ pub async fn bind(
     let Some(bindings) = bindings_of(db, parent).await? else {
         return Ok(Err("The workflow it belongs to is gone.".into()));
     };
+    let by_hand: bool = sqlx::query_scalar("SELECT kind = 'HUMAN' FROM facade_agent WHERE id = $1")
+        .bind(agent)
+        .fetch_one(db)
+        .await?;
+    let thing = only(ports, args).map(|(thing, _)| thing);
     let mut found = vec![];
     for route in &ports.routes {
         if args.get(route).is_none_or(Value::is_null) {
@@ -202,31 +217,40 @@ pub async fn bind(
         let named = |key: &str| part(args, route, key).unwrap_or_default();
         let mut bindings = bindings.clone();
         bindings.agents.insert(named("mover").to_owned(), agent);
-        match bind_now(
-            db,
-            &bindings,
-            named("mover"),
-            named("source"),
-            named("target"),
-        )
-        .await?
-        {
-            Ok(bound) => found.push((route.clone(), bound)),
+        let source = match start(db, &bindings, named("source"), thing).await? {
+            Ok(source) => source,
             Err(unmet) => return Ok(Err(unmet)),
+        };
+        let targets = match ends(db, &bindings, named("target")).await? {
+            Ok(targets) => targets,
+            Err(unmet) => return Ok(Err(unmet)),
+        };
+        // The first place it can go; if none, what keeps it from the first.
+        let (mut going, mut why) = (None, None);
+        for target in &targets {
+            match bind_now(db, &bindings, named("mover"), &source, target).await? {
+                Err(unmet) => why = why.or(Some(unmet)),
+                Ok(bound) => match thing {
+                    Some(thing) if !by_hand => match misfit(db, thing, &bound.target).await? {
+                        Some(unmet) => why = why.or(Some(unmet)),
+                        None => going = Some(bound),
+                    },
+                    _ => going = Some(bound),
+                },
+            }
+            if going.is_some() {
+                break;
+            }
+        }
+        match going {
+            Some(bound) => found.push((route.clone(), bound)),
+            None => return Ok(Err(why.unwrap_or_else(|| "It has nowhere to go.".into()))),
         }
     }
-    if let (Some((thing, _)), [(_, bound)]) = (only(ports, args), &found[..]) {
-        let by_hand: bool =
-            sqlx::query_scalar("SELECT kind = 'HUMAN' FROM facade_agent WHERE id = $1")
-                .bind(agent)
-                .fetch_one(db)
-                .await?;
+    if let (Some(thing), [(_, bound)]) = (thing, &found[..]) {
         let unmet = if by_hand {
             locks::in_the_way(db, parent, &bound.wants(thing)).await?
         } else {
-            if let Some(why) = misfit(db, thing, &bound.target).await? {
-                return Ok(Err(why));
-            }
             let mut conn = db.acquire().await?;
             match locks::misplaced(&mut conn, thing, Some(bound.source.id)).await? {
                 Some(why) => Some(why),
@@ -326,8 +350,20 @@ pub async fn unmet_for_task(db: &PgPool, task: i64) -> Result<Option<Unmet>, sql
 
 /// Before `task` is handed over: bind its route, if it is a carry. What keeps it, if anything.
 pub async fn ready(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error> {
-    let Some(mut w) = waiting(db, task).await? else {
+    if waiting(db, task).await?.is_none() {
         return Ok(None);
+    }
+    // One at a time, so that a free place is given once.
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtext('rekuest:places'), a.organization_id::int4)
+           FROM facade_task t JOIN facade_agent a ON a.id = t.agent_id WHERE t.id = $1",
+    )
+    .bind(task)
+    .execute(&mut *tx)
+    .await?;
+    let Some(mut w) = waiting(db, task).await? else {
+        return Ok(None); // bound meanwhile
     };
     let bound = match bind(db, &w.ports, w.parent, w.agent, &w.args).await? {
         Ok(bound) => bound,
@@ -338,8 +374,9 @@ pub async fn ready(db: &PgPool, task: i64) -> Result<Option<Unmet>, sqlx::Error>
     sqlx::query("UPDATE facade_task SET args = $2 WHERE id = $1 AND is_done = false")
         .bind(task)
         .bind(Value::Object(w.args))
-        .execute(db)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(None)
 }
 

@@ -294,37 +294,6 @@ class CreateSlotInput:
     )
 
 
-class FillSlotInputModel(BaseModel):
-    slot: str
-    label: str = Field(min_length=1)
-    note: str | None = None
-    task: str | None = None
-
-
-@pydantic.input(
-    FillSlotInputModel,
-    description="Fill a slot with something nobody tells apart ('tips'): a label, not a thing.",
-)
-class FillSlotInput:
-    slot: strawberry.ID
-    label: str
-    note: str | None = None
-    task: strawberry.ID | None = strawberry.field(
-        default=None, description="The task that filled it, if one did"
-    )
-
-
-class EmptySlotInputModel(BaseModel):
-    slot: str
-    task: str | None = None
-
-
-@pydantic.input(EmptySlotInputModel, description="Empty a slot filled with a label.")
-class EmptySlotInput:
-    slot: strawberry.ID
-    task: strawberry.ID | None = None
-
-
 class TeachRouteInputModel(BaseModel):
     mover: str
     from_slot: str

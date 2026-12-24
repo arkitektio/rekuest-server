@@ -33,11 +33,12 @@ def create_schedule(info: Info, input: inputs.CreateScheduleInput) -> types.Sche
         scoped_get(models.Agent, info, input.agent) if input.agent is not None else None
     )
     args = json_object(input.args or {})
-    schedules.validate(
+    dependencies = schedules.validate(
         action=action,
         agent=agent,
         interface=input.interface,
         args=args,
+        dependencies=rules.chosen(input.dependencies),
         interval_seconds=input.interval_seconds,
         cron=input.cron,
         tz=input.timezone,
@@ -58,6 +59,7 @@ def create_schedule(info: Info, input: inputs.CreateScheduleInput) -> types.Sche
             agent=agent,
             interface=input.interface,
             args=args,
+            dependencies=dependencies,
             interval_seconds=input.interval_seconds,
             cron=input.cron,
             timezone=input.timezone,
@@ -140,15 +142,11 @@ def update_schedule(info: Info, input: inputs.UpdateScheduleInput) -> types.Sche
     if input.policy is not None and schedule.policy != input.policy.value:
         schedule.policy = input.policy.value
         changed.append("policy")
-    # A new target, timing, switch or policy is a fresh start, and a new end or limit may end
-    # the schedule now: the waiting run was planned on the old terms (its policy included). What it is called, and how
-    # its runs overlap or catch up, says nothing about that run.
-    replan = bool(set(changed) - {"name", "description", "overlap", "catch_up"})
     rules.check_policies(max_runs=schedule.max_runs)
     # What it runs and when is checked only when that changed, and then as a whole. A schedule
     # that broke since it was written (its implementation re-registered away) can still be
     # renamed, limited or switched off.
-    if set(changed) & {
+    if input.dependencies is not None or set(changed) & {
         "action",
         "agent",
         "interface",
@@ -157,15 +155,26 @@ def update_schedule(info: Info, input: inputs.UpdateScheduleInput) -> types.Sche
         "cron",
         "timezone",
     }:
-        schedules.validate(
+        dependencies = schedules.validate(
             action=schedule.action,
             agent=schedule.agent,
             interface=schedule.interface,
             args=schedule.args,
+            dependencies=rules.chosen(input.dependencies)
+            if input.dependencies is not None
+            else rules.stored_choice(schedule),
             interval_seconds=schedule.interval_seconds,
             cron=schedule.cron,
             tz=schedule.timezone,
         )
+        if schedule.dependencies != dependencies:
+            schedule.dependencies = dependencies
+            changed.append("dependencies")
+
+    # A new target, timing, switch or policy is a fresh start, and a new end or limit may end
+    # the schedule now: the waiting run was planned on the old terms (its policy included). What it is called, and how
+    # its runs overlap or catch up, says nothing about that run.
+    replan = bool(set(changed) - {"name", "description", "overlap", "catch_up"})
 
     with transaction.atomic():
         # Only what changed: the run bookkeeping on the row (backoff, failures) is takt's.

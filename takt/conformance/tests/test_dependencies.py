@@ -94,7 +94,7 @@ async def test_a_dry_run_shows_what_is_unmet_and_a_pin_one_level_down_meets_it(a
     unpinned = await tree([])
     assert unpinned["satisfied"] is False
     (peer,) = unpinned["dependencies"]
-    assert peer["mappedAgents"] == [] and peer["unmet"].startswith("Dependency peer was not provided with an overwrite"), peer
+    assert peer["mappedAgents"] == [] and peer["unmet"].startswith("Dependency peer does not resolve itself"), peer
 
     # The root pinned: its pin does not reach the relay's `peer`, which is now the unmet one.
     shallow = await tree([pin(relay_id)])
@@ -102,7 +102,7 @@ async def test_a_dry_run_shows_what_is_unmet_and_a_pin_one_level_down_meets_it(a
     (peer,) = shallow["dependencies"]
     assert peer["unmet"] is None and peer["dependency"] == {"key": "peer"}, peer
     (below,) = peer["mappedAgents"][0]["mappedImplementations"][0]["resolvedDependencies"]
-    assert below["mappedAgents"] == [] and below["unmet"].startswith("Dependency peer was not provided with an overwrite"), below
+    assert below["mappedAgents"] == [] and below["unmet"].startswith("Dependency peer does not resolve itself"), below
 
     # An assign refuses for the same reason the dry run gave.
     assign = "mutation ($input: AssignInput!) { assign(input: $input) { id } }"

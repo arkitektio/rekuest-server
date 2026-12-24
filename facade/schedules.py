@@ -16,9 +16,9 @@ import uuid
 from django.db import connection
 from pydantic import BaseModel, Field
 
-from facade import models, rules, takt, takt_api
+from facade import inputs, models, rules, takt, takt_api
 from facade.caller_context import CallerContext
-from facade.json_types import JSON
+from facade.json_types import JSON, JSONObject
 from rekuest_core.objects.models import ArgPortModel
 from rekuest_core.values import validate_assignment_args
 
@@ -69,14 +69,16 @@ def validate(
     agent: models.Agent | None,
     interface: str | None,
     args: dict[str, JSON],
+    dependencies: list[inputs.ResolvedDependencyInputModel],
     interval_seconds: int | None,
     cron: str | None,
     tz: str,
-) -> None:
-    """Everything a schedule must satisfy to be written. One place, used when a schedule is
-    created, changed or imported: its pin is an implementation of the action, its args fit, its
-    timing parses."""
+) -> list[JSONObject]:
+    """Everything a schedule must satisfy to be written; its dependencies, as stored. One place,
+    used when a schedule is created, changed or imported: its pin is an implementation of the
+    action, nobody is left to choose, its args fit, its timing parses."""
     rules.check_pin(action, agent, interface)
+    stored = rules.check_dependencies(action, agent, interface, dependencies)
     rules.check_provenance(
         action,
         agent,
@@ -86,6 +88,7 @@ def validate(
     if action.args:
         validate_assignment_args([ArgPortModel(**port) for port in action.args], args)
     validate_timing(interval_seconds=interval_seconds, cron=cron, tz=tz)
+    return stored
 
 
 def plan(

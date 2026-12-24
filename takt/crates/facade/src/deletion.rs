@@ -83,12 +83,6 @@ pub async fn delete_tasks(conn: &mut PgConnection, tasks: &[i64]) -> Result<(), 
     .await?;
     exec(
         conn,
-        "UPDATE facade_occupancy SET task_id = NULL WHERE task_id = ANY($1)",
-        &all,
-    )
-    .await?;
-    exec(
-        conn,
         "UPDATE facade_placement SET state_task_id = NULL WHERE state_task_id = ANY($1)",
         &all,
     )
@@ -674,8 +668,6 @@ pub async fn delete_agent(
           WHERE slot_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))",
         "UPDATE facade_placement SET moving_to_id = NULL
           WHERE moving_to_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))",
-        "DELETE FROM facade_occupancy
-          WHERE slot_id IN (SELECT id FROM facade_slot WHERE agent_id = ANY($1))",
         "DELETE FROM facade_slot WHERE agent_id = ANY($1)",
         "UPDATE facade_booking SET resource_id = NULL
           WHERE resource_id IN (SELECT id FROM facade_resource WHERE agent_id = ANY($1))",

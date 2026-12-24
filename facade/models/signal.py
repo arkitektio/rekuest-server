@@ -172,6 +172,12 @@ class Trigger(models.Model):
     args = models.JSONField(
         default=dict, blank=True, help_text="The other args of every run", db_default={}
     )
+    dependencies = models.JSONField(
+        default=list,
+        blank=True,
+        db_default=[],
+        help_text="Who a person chose for the dependencies of its target, as an assign carries them: [{key, mapped_agents: [{key, agent, ...}], auto_resolve}]",
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
     updated_at = models.DateTimeField(auto_now=True, db_default=Now())
     consecutive_failures = models.PositiveIntegerField(

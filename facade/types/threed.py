@@ -25,22 +25,8 @@ if TYPE_CHECKING:
 
 
 @strawberry_django.type(
-    models.Occupancy,
-    description="A slot filled with something nobody tells apart ('tips'): a label, not a thing.",
-)
-class Occupancy:
-    id: strawberry.ID
-    label: str
-    note: str | None
-    filled_at: datetime.datetime
-    emptied_at: datetime.datetime | None = strawberry_django.field(
-        description="When it was emptied; null while it fills the slot."
-    )
-
-
-@strawberry_django.type(
     models.Slot,
-    description="One place to put one thing (RFC-2): an area of an agent or a thing, never a room. A slot holds one occupant, a thing or a label; more is flagged.",
+    description="One place to put one thing (RFC-2): an area of an agent or a thing, never a room. A slot holds one thing; more is flagged.",
 )
 class Slot:
     id: strawberry.ID
@@ -84,17 +70,6 @@ class Slot:
             list(models.Placement.objects.filter(slot=cast("models.Slot", self))),
         )
 
-    @strawberry_django.field(description="What fills it now, when a label does.")
-    def fill(self) -> Occupancy | None:
-        return cast(
-            "Occupancy | None",
-            models.Occupancy.objects.filter(
-                slot=cast("models.Slot", self), emptied_at__isnull=True
-            )
-            .order_by("-filled_at")
-            .first(),
-        )
-
     @strawberry_django.field(
         description="Set while a task brings something there: the lock it has on it."
     )
@@ -107,17 +82,14 @@ class Slot:
             ).first(),
         )
 
-    @strawberry_django.field(description="Whether more than one occupant is in it.")
+    @strawberry_django.field(description="Whether more than one thing is in it.")
     def crowded(self) -> bool:
         return occupants(cast("models.Slot", self)) > 1
 
 
 def occupants(slot: models.Slot) -> int:
-    """Things placed in ``slot`` and labels filling it."""
-    return (
-        models.Placement.objects.filter(slot=slot).count()
-        + models.Occupancy.objects.filter(slot=slot, emptied_at__isnull=True).count()
-    )
+    """How many things are placed in ``slot``."""
+    return models.Placement.objects.filter(slot=slot).count()
 
 
 def _box(value: object) -> tuple[float, float, float] | None:

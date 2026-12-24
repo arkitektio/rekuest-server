@@ -2103,14 +2103,13 @@ impl AgentRangeInputModel {
 /// Where something must be before an implementation runs (`PlaceRequirementInputModel`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaceRequirementInputModel {
-    /// `AT` or `FILLED`.
+    /// `AT`: the thing is in the slot.
     pub kind: String,
+    /// The dependency key of the thing.
     #[serde(default)]
-    pub thing: Option<String>,
+    pub thing: String,
     pub owner: String,
     pub slot: String,
-    #[serde(default)]
-    pub label: Option<String>,
 }
 
 /// The implement-agent payload a REGISTER carries (`ImplementAgentInputModel`).

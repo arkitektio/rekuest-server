@@ -137,7 +137,7 @@ async def test_a_dry_run_is_read_level_by_level(
         {"id": str(declared.pk), "key": "relay", "optional": False},
         [],
     )
-    assert "was not provided with an overwrite" in root["unmet"]
+    assert "does not resolve itself" in root["unmet"]
 
     # Pinned to the relay's agent, it binds that agent's implementation, and below it the leaf:
     # optional and bound to nobody, which is fine.

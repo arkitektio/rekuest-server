@@ -286,7 +286,7 @@ class Implementation(models.Model):
     place_requires = models.JSONField(
         null=True,
         blank=True,
-        help_text="Where its dependencies must be before it runs (RFC-2): [{kind: AT|FILLED, thing?, owner, slot, label?}], owner a dependency key or 'self'. Unmet holds it",
+        help_text="Where its things must be before it runs (RFC-2): [{kind: AT, thing, owner, slot}], owner a dependency key or 'self'. Unmet holds it",
     )
     routes = models.JSONField(
         null=True,

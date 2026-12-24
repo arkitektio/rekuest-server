@@ -1,8 +1,7 @@
 //! Where a task's dependencies must be before it runs (RFC-2, `Implementation.place_requires`).
 //!
-//! `AT`: a bound thing is placed in a slot; `FILLED`: a slot is filled with a label. A slot is
-//! named as a bound dependency's (`opentrons.tips`, `bench.holder`: a bench is a thing) or the
-//! running agent's own (`self.tips`). A room owns no slots. What is unmet holds the task at its
+//! `AT`: a bound thing is placed in a slot, named as a bound dependency's (`opentrons.tips`,
+//! `bench.holder`: a bench is a thing) or the running agent's own (`self.tips`). A room owns no slots. What is unmet holds the task at its
 //! time, with what a person should do; it is released once all is met. Places are reports, so
 //! this never refuses.
 
@@ -14,13 +13,10 @@ use sqlx::PgPool;
 
 #[derive(Debug, Deserialize)]
 struct Requirement {
-    kind: String,
     #[serde(default)]
-    thing: Option<String>,
+    thing: String,
     owner: String,
     slot: String,
-    #[serde(default)]
-    label: Option<String>,
 }
 
 /// The first agent bound under each dependency key of a task's frozen `dependencies`.
@@ -238,48 +234,25 @@ pub async fn unmet(
                 continue;
             }
         };
-        match requirement.kind.as_str() {
-            "AT" => {
-                let Some(&thing) = requirement
-                    .thing
-                    .as_ref()
-                    .and_then(|t| bindings.agents.get(t))
-                else {
-                    continue;
-                };
-                let state: Option<String> = sqlx::query_scalar(
-                    "SELECT state FROM facade_placement WHERE agent_id = $1 AND slot_id = $2",
-                )
-                .bind(thing)
-                .bind(slot.id)
-                .fetch_optional(db)
-                .await?;
-                if state.as_deref() != Some("PLACED") {
-                    let name = name_of(db, thing).await?;
-                    unmet.push(match state.as_deref() {
-                        Some("UNSURE") => format!(
-                            "It is unsure whether {name} is in {}: look, and say so.",
-                            slot.name
-                        ),
-                        _ => format!("Put {name} in {}.", slot.name),
-                    });
-                }
-            }
-            "FILLED" => {
-                let label = requirement.label.unwrap_or_default();
-                let filled: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM facade_occupancy
-                                     WHERE slot_id = $1 AND emptied_at IS NULL AND lower(label) = lower($2))",
-                )
-                .bind(slot.id)
-                .bind(&label)
-                .fetch_one(db)
-                .await?;
-                if !filled {
-                    unmet.push(format!("Fill {} with {label}.", slot.name));
-                }
-            }
-            _ => {}
+        let Some(&thing) = bindings.agents.get(&requirement.thing) else {
+            continue;
+        };
+        let state: Option<String> = sqlx::query_scalar(
+            "SELECT state FROM facade_placement WHERE agent_id = $1 AND slot_id = $2",
+        )
+        .bind(thing)
+        .bind(slot.id)
+        .fetch_optional(db)
+        .await?;
+        if state.as_deref() != Some("PLACED") {
+            let name = name_of(db, thing).await?;
+            unmet.push(match state.as_deref() {
+                Some("UNSURE") => format!(
+                    "It is unsure whether {name} is in {}: look, and say so.",
+                    slot.name
+                ),
+                _ => format!("Put {name} in {}.", slot.name),
+            });
         }
     }
     Ok(unmet)

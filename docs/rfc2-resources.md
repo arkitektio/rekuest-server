@@ -114,9 +114,9 @@ wherever that is.
 - **Fit is geometry, never names.** A thing's footprint (none: unchecked). A robot's move of a
   thing into a slot it does not fit is held, saying both sizes. A report of where something is
   is only flagged (`misfit`, `crowded`), never refused.
-- **Anonymous occupancy.** Interchangeable items (a tip box, wash buffer) are a label filling a
-  slot (`fill`, `empty`), not things. One occupant per slot, no counts. If a workflow binds it
-  or samples sit in it, it is a thing.
+- **Only things sit in slots**, one per slot. A tip rack is a thing like a holder: `tips:
+  Annotated[TipRack, At("opentrons.tips")]`. How many tips are left in it is the robot app's own
+  state.
 - **Last known, not truth.** Places are reports; anyone may correct one (`place`). A robot that
   finds a thing elsewhere fails, as today.
 - **Taught routes.** How a mover carries a thing from one slot instance to another ("this
@@ -215,22 +215,21 @@ def carry(thing: Thing, route: Trajectory, speed: int = 30) -> None:
         run_trajectory(route.handle, speed)
 ```
 
-On the liquid handler's own app, its action asks for its own slots:
-
-```python
-@app.action(place_requires=[filled("self.tips", "tips")])
-def run_protocol(protocol: str) -> None: ...
-```
-
 - **A thing design is what must hold**, not how it looks (the real one's look is its own): its
   slots, demanded at binding; its footprint; `Vendor(...)`; a `reference` scene blok of the app,
   one way to make it, its parts `<Printable file=...>` (CAD assets). Bound by name at assign;
   without one, createThing (`madeFrom`, its slots) makes one. `declare_thing(...)` without a class.
 - **Slots in protocols and things.** A `Slot` attribute demands a slot of that name, at least
   that big; `Slots` a family. A thing's carries its pose in the thing's frame. Checked at binding.
-- **Places** are `'<dependency>.<slot>'` or `'self.<slot>'`: a plain action names only its own. **`At`** says where a thing must be, `place_requires=
-  [filled(...)]` what must fill a slot. Unmet holds the task with what to do ("Put holder 3 in
-  bench 1.holder.", "Fill ot2.tips with tips."), with any `mustConfirm` person who has not accepted. It
+- **A person picks who a place is on.** A dependency whose slots are asked for, a thing, and
+  whatever a route or an `At` names (its mover too) is exactly one agent, chosen by whoever starts
+  the run, never found by itself (`auto_resolvable`): any free microscope will do to image a dish,
+  but not when the dish stands on one of them and the arm was taught the way to it. takt stores it so
+  whatever was declared. Schedules and triggers are chosen for once, with the rule (`dependencies`):
+  nobody can be asked when they fire. Such a rule is pinned to its implementation, and refused while
+  somebody is still to be chosen.
+- **Places** are `'<dependency>.<slot>'` or `'self.<slot>'`. **`At`** says where a thing must be.
+  Unmet holds the task with what to do ("Put holder 3 in bench 1.holder."), with any `mustConfirm` person who has not accepted. It
   runs once nothing is missing, or when its caller approves it anyway.
 - **Routes are promises, bound late.** A `Route` parameter is never a form field. At assign it is
   a forecast only: "arm is not taught microscope.stage → opentrons.sample: this run will hold
@@ -253,7 +252,11 @@ def run_protocol(protocol: str) -> None: ...
 - **A route given and never moved along** is flagged on the task: the server cannot know where the
   thing is.
 - **`MultiRoute`** for moves that depend on the data: `Route("arm", "opentrons.sample",
-  "opentrons.rack[*]")`, used as `arm.carry(holder, racks[i])`. The forecast gives coverage ("taught
+  "opentrons.rack[*]")`, used as `arm.carry(holder, racks[i])`. Which place is mostly nobody's business: `racks.free()` is
+  the first one nothing is in or on its way to, that the thing fits and the arm was taught, and
+  `racks.of(holder)` the way from wherever the holder is in the rack. The server picks when the arm
+  sets off, one move at a time, so no two get the same; with none free the move waits ("Clear a
+  place in opentrons.rack."). The forecast gives coverage ("taught
   8 of 12"); positions a run never uses never hold it.
 - **A person instead of the mover**: bind the mover's dependency to a person at assign, or take a
   held carry over ("Do it myself", `takeOver`): that move, or whatever the run still asks of that
@@ -467,8 +470,9 @@ UNLOCK
 
 ## Versioning
 
-Additive: `THING`, profiles, `place`, thing dependencies, booking answers, slots, occupancy,
-`At`, `filled`, routes, lock requests. Removed before any release used them: room slots, slot parameters, a
+Additive: `THING`, profiles, `place`, thing dependencies, booking answers, slots,
+`At`, routes, lock requests. Removed before any release used them: labels filling slots (`fill`,
+`empty`, `filled`, `place_requires=`), room slots, slot parameters, a
 design's `model`/`print`, Phase 7's `@requires(...)` and `room:` places, a `carry` known by its
 signature. Breaking: removing
 mikro's `SetupHours`/`SetupBlock` and `category`, and the booking's own pair once nothing books by
@@ -502,9 +506,8 @@ pair. When, and whether as majors, is the maintainer's decision.
 6. mikro: protocol thing slots, `Setup.thing`, the migration job, hours and blocks moved. Slots
    and `Setup.thing` **built**; the job and the move are not.
 7. Slots with extents on agents and things (`app.slot`, thing designs),
-   `place(on, slot)`, footprints and fit, anonymous occupancy (`fill`, `empty`), `at` and
-   `filled` with their holds. **Built.**
-8. Slots in protocols and families, `At` on parameters, `place_requires`,
+   `place(on, slot)`, footprints and fit, `at` with its hold. **Built.**
+8. Slots in protocols and families, `At` on parameters,
    taught routes and their staleness, `Route`/`MultiRoute` bound late, the
    forecast. **Built.**
 9. Reach: declared, in the forecast and the Teach offer, drawn when placing. **Built**

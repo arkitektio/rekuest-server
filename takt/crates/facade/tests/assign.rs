@@ -842,7 +842,7 @@ async fn an_optional_dependency_may_stay_unbound() {
     .unwrap_err()
     .to_string();
     assert!(
-        refused.starts_with("Dependency camera was not provided with an overwrite"),
+        refused.starts_with("Dependency camera does not resolve itself"),
         "{refused}"
     );
 
@@ -1138,7 +1138,7 @@ async fn a_pin_applies_at_its_own_level_only() {
     };
     let refused = refusal(&ctx, &principal, &shallow).await;
     assert!(
-        refused.starts_with("Dependency peer was not provided with an overwrite"),
+        refused.starts_with("Dependency peer does not resolve itself"),
         "{refused}"
     );
 
@@ -1200,7 +1200,7 @@ async fn an_unmet_dependency_below_refuses_the_root_and_a_dry_run_reports_it() {
 
     let reason = refusal(&ctx, &principal, &echo(workflow, 1, None)).await;
     assert!(
-        reason.starts_with("Dependency leaf was not provided with an overwrite"),
+        reason.starts_with("Dependency leaf does not resolve itself"),
         "{reason}"
     );
 

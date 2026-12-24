@@ -476,25 +476,12 @@ class AgentRangeInputModel(BaseModel):
 class PlaceRequirementInputModel(BaseModel):
     """Where something must be before an implementation runs (RFC-2). Unmet holds the task."""
 
-    kind: Literal["AT", "FILLED"] = Field(
-        description="AT: the thing `thing` is in the slot; FILLED: the slot is filled with `label`"
-    )
-    thing: str | None = Field(
-        default=None, description="AT: the dependency key of the thing"
-    )
+    kind: Literal["AT"] = Field(description="AT: the thing `thing` is in the slot")
+    thing: str = Field(description="The dependency key of the thing")
     owner: str = Field(
         description="Whose slot: a dependency key, or `self` (the agent that runs it)"
     )
     slot: str = Field(description="The slot's name")
-    label: str | None = Field(default=None, description="FILLED: what fills it")
-
-    @model_validator(mode="after")
-    def check_kind(self) -> "PlaceRequirementInputModel":
-        if self.kind == "AT" and not self.thing:
-            raise ValueError("An AT requirement names the thing (`thing`)")
-        if self.kind == "FILLED" and not self.label:
-            raise ValueError("A FILLED requirement names what fills it (`label`)")
-        return self
 
 
 class FitsInputModel(BaseModel):
@@ -2096,7 +2083,7 @@ class ImplementationInputModel(BaseModel):
 
     place_requires: list[PlaceRequirementInputModel] | None = Field(
         default=None,
-        description="Where its dependencies must be before it runs: a thing in a slot, a slot filled. Unmet holds the task until a person sees to it.",
+        description="Where its things must be before it runs: each in a slot. Unmet holds the task until a person sees to it.",
     )
     routes: list[RouteDeclarationInputModel] | None = Field(
         default=None,

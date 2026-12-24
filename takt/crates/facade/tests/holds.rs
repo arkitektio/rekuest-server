@@ -2001,6 +2001,145 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     assert_eq!(mine(carried(ask()).await).await.0, me);
 }
 
+/// `racks.free()` and `racks.of(holder)`: the server picks the place when the arm sets off, no two
+/// moves the same one, and waits when there is none.
+#[tokio::test]
+async fn a_free_place_is_picked_once_and_a_thing_is_fetched_from_where_it_is() {
+    let Some(ctx) = context().await else { return };
+    let person = Person::new();
+    let desk = person.at_a_desk(&ctx).await;
+    let [flow, arm, bench, first, second, racked] = [
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+        person.agent(&ctx).await,
+    ];
+    let things = [first, second, racked];
+    sqlx::query("UPDATE facade_agent SET kind = 'THING' WHERE id = ANY($1)")
+        .bind(things)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let space: i64 = sqlx::query_scalar(
+        "INSERT INTO facade_space (name, creator_id, organization_id)
+         SELECT 'lab', user_id, organization_id FROM facade_agent WHERE id = $1 RETURNING id",
+    )
+    .bind(bench)
+    .fetch_one(&ctx.db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO facade_placement (role, agent_id, space_id) VALUES ('place', $1, $2)")
+        .bind(bench)
+        .bind(space)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let mut slots = std::collections::HashMap::new();
+    for name in ["one", "two", "desk", "positions[0]", "positions[1]"] {
+        let slot: i64 = sqlx::query_scalar(
+            "INSERT INTO facade_slot (name, agent_id, affine_matrix)
+             VALUES ($2, $1, '[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]') RETURNING id",
+        )
+        .bind(bench)
+        .bind(name)
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+        slots.insert(name, slot);
+    }
+    for (thing, slot) in things.iter().zip(["one", "two", "positions[0]"]) {
+        let mut conn = ctx.db.acquire().await.unwrap();
+        facade::things::put_in_slot(&mut conn, *thing, slots[slot], None)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    for (from, to) in [
+        ("one", "positions[0]"),
+        ("one", "positions[1]"),
+        ("two", "positions[0]"),
+        ("two", "positions[1]"),
+        ("positions[0]", "desk"),
+    ] {
+        sqlx::query(
+            "INSERT INTO facade_taughtroute (handle, mover_id, from_slot_id, to_slot_id)
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(format!("{from} to {to}"))
+        .bind(arm)
+        .bind(slots[from])
+        .bind(slots[to])
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    }
+    let (carrying, carry) = action(&ctx, arm).await;
+    let parts = ["handle", "mover", "source", "target"]
+        .map(|key| json!({"key": key, "kind": "STRING", "nullable": key == "handle"}));
+    sqlx::query("UPDATE facade_action SET args = $2 WHERE id = $1")
+        .bind(carrying)
+        .bind(json!([
+            {"key": "thing", "kind": "STRUCTURE", "identifier": "@rekuest/thing", "nullable": false},
+            {"key": "route", "kind": "MODEL", "identifier": "@rekuest/trajectory", "nullable": false,
+             "children": parts},
+        ]))
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let (_, workflow) = action(&ctx, flow).await;
+    let parent = root(&ctx, &desk, workflow, "AUTO").await;
+    let bound = |agent: i64| json!([{"agent": agent.to_string(), "actions": {}}]);
+    // The workflow's `rack` is what this bench calls `positions`.
+    sqlx::query("UPDATE facade_task SET dependencies = $2 WHERE id = $1")
+        .bind(parent)
+        .bind(json!({
+            "arm": [{"agent": arm.to_string(),
+                     "actions": {"carry": {"implementation": carry.to_string(), "dependencies": {}}}}],
+            "bench": [{"agent": bench.to_string(), "actions": {}, "names": {"slots": {"rack": "positions"}}}],
+            "first": bound(first), "second": bound(second), "racked": bound(racked),
+        }))
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let ask = async |thing: &str, source: &str, target: &str| -> i64 {
+        let request = frame(json!({
+            "type": "ASSIGN_REQUEST", "parent": parent.to_string(),
+            "dependency": "arm", "method": "carry",
+            "args": {"thing": {"__identifier": "@rekuest/thing", "object": thing},
+                     "route": {"mover": "arm", "source": source, "target": target}},
+        }));
+        match route(&ctx, flow, &request, None).await.unwrap() {
+            Some(ToAgent::AssignResponse {
+                task: Some(task), ..
+            }) => task.parse().unwrap(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let handle = async |task: i64| -> Option<String> {
+        sqlx::query_scalar("SELECT args -> 'route' ->> 'handle' FROM facade_task WHERE id = $1")
+            .bind(task)
+            .fetch_one(&ctx.db)
+            .await
+            .unwrap()
+    };
+
+    let one = ask("first", "bench.one", "bench.rack[*]").await;
+    let two = ask("second", "bench.two", "bench.rack[*]").await;
+    let out = ask("racked", "bench.rack[*]", "bench.desk").await;
+    facade::persist::reconcile::dispatch_due_tasks(&ctx, 100)
+        .await
+        .unwrap();
+    assert_eq!(handle(one).await.as_deref(), Some("one to positions[1]"));
+    assert_eq!(
+        (handle(two).await, row(&ctx, two).await.latest_event_kind),
+        (None, "HELD".to_owned()),
+        "the last place is taken, though nothing is in it yet"
+    );
+    assert_eq!(handle(out).await.as_deref(), Some("positions[0] to desk"));
+}
+
 /// A task borrows another agent's lock: that agent is asked and answers. A task the server gave
 /// up on keeps it, until a person sees that nothing moves.
 #[tokio::test]

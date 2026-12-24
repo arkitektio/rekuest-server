@@ -28,7 +28,9 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use sqlx::types::Json;
 
-use crate::backend::{self, AssignInput, AssignOrigin, BackendError, BackendResult};
+use crate::backend::{
+    self, AssignInput, AssignOrigin, BackendError, BackendResult, ResolvedDependencyInput,
+};
 use crate::caller_context::CallerContext;
 use crate::context::Context;
 use crate::signals;
@@ -53,6 +55,8 @@ struct Trigger {
     interface: Option<String>,
     port: String,
     args: Json<Value>,
+    /// Who a person chose for the dependencies of its target.
+    dependencies: Json<Vec<ResolvedDependencyInput>>,
     ends_at: Option<DateTime<Utc>>,
     max_runs: Option<i32>,
     run_count: i32,
@@ -68,7 +72,7 @@ struct Trigger {
     requires_met: bool,
 }
 
-const COLUMNS: &str = "t.id, t.action_id, t.agent_id, t.interface, t.port, t.args, t.ends_at, t.max_runs, t.run_count,
+const COLUMNS: &str = "t.id, t.action_id, t.agent_id, t.interface, t.port, t.args, t.dependencies, t.ends_at, t.max_runs, t.run_count,
        t.debounce_seconds, t.policy, c.user_id, c.client_id, c.organization_id";
 
 /// Every enabled trigger of the signal's organization that listens for its kind and structure,
@@ -102,6 +106,7 @@ impl Trigger {
             reference: Some(reference),
             parent: signal.causing_task_id.map(|task| task.to_string()),
             policy: Some(self.policy.clone()),
+            dependencies: (!self.dependencies.0.is_empty()).then(|| self.dependencies.0.clone()),
             // The trigger asked for this run, not an agent: it is never held, also when a
             // task's signal makes it that task's child. It runs under the trigger's policy.
             unheld: true,

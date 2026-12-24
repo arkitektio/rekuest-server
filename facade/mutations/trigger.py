@@ -23,7 +23,7 @@ def create_trigger(info: Info, input: inputs.CreateTriggerInput) -> types.Trigge
         scoped_get(models.Agent, info, input.agent) if input.agent is not None else None
     )
     args = json_object(input.args or {})
-    conditions, compiled = triggers.validate(
+    conditions, compiled, dependencies = triggers.validate(
         action=action,
         agent=agent,
         interface=input.interface,
@@ -31,6 +31,7 @@ def create_trigger(info: Info, input: inputs.CreateTriggerInput) -> types.Trigge
         identifier=input.identifier,
         port=input.port,
         args=args,
+        dependencies=rules.chosen(input.dependencies),
         conditions=json_value(input.conditions or []),
     )
     rules.check_policies(
@@ -56,6 +57,7 @@ def create_trigger(info: Info, input: inputs.CreateTriggerInput) -> types.Trigge
             interface=input.interface,
             port=input.port,
             args=args,
+            dependencies=dependencies,
         ),
     )
 
@@ -127,16 +129,21 @@ def update_trigger(info: Info, input: inputs.UpdateTriggerInput) -> types.Trigge
     # whole (a new action with the old port, new conditions against a new kind). A trigger that
     # broke since it was written — its action re-registered, its signal no longer declared —
     # can still be renamed, limited or switched off.
-    if input.conditions is not None or set(changed) & {
-        "kind",
-        "identifier",
-        "action",
-        "agent",
-        "interface",
-        "port",
-        "args",
-    }:
-        conditions, compiled = triggers.validate(
+    if (
+        input.conditions is not None
+        or input.dependencies is not None
+        or set(changed)
+        & {
+            "kind",
+            "identifier",
+            "action",
+            "agent",
+            "interface",
+            "port",
+            "args",
+        }
+    ):
+        conditions, compiled, dependencies = triggers.validate(
             action=trigger.action,
             agent=trigger.agent,
             interface=trigger.interface,
@@ -144,6 +151,9 @@ def update_trigger(info: Info, input: inputs.UpdateTriggerInput) -> types.Trigge
             identifier=trigger.identifier,
             port=trigger.port,
             args=trigger.args,
+            dependencies=rules.chosen(input.dependencies)
+            if input.dependencies is not None
+            else rules.stored_choice(trigger),
             conditions=json_value(
                 input.conditions if input.conditions is not None else trigger.conditions
             ),
@@ -151,6 +161,9 @@ def update_trigger(info: Info, input: inputs.UpdateTriggerInput) -> types.Trigge
         if (conditions, compiled) != (trigger.conditions, trigger.compiled_jsonpath):
             trigger.conditions, trigger.compiled_jsonpath = conditions, compiled
             changed += ["conditions", "compiled_jsonpath"]
+        if trigger.dependencies != dependencies:
+            trigger.dependencies = dependencies
+            changed.append("dependencies")
 
     # Only what changed: the firing bookkeeping on the row (failures, last error) is takt's.
     trigger.save(update_fields=[*changed, "updated_at"])

@@ -1050,7 +1050,6 @@ pub async fn implement_agent(
             OR to_slot_id IN (SELECT id FROM dropped)",
         "UPDATE facade_placement SET slot_id = NULL WHERE slot_id IN (SELECT id FROM dropped)",
         "UPDATE facade_placement SET moving_to_id = NULL WHERE moving_to_id IN (SELECT id FROM dropped)",
-        "DELETE FROM facade_occupancy WHERE slot_id IN (SELECT id FROM dropped)",
         "DELETE FROM facade_slot WHERE id IN (SELECT id FROM dropped)",
     ] {
         sqlx::query(&format!(

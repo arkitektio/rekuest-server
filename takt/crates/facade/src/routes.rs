@@ -232,9 +232,7 @@ pub async fn bind_between(
         let occupied: Vec<String> = sqlx::query_scalar(
             "SELECT s.name FROM facade_slot s
               WHERE s.id = ANY($1)
-                AND (EXISTS (SELECT 1 FROM facade_placement p WHERE p.slot_id = s.id)
-                  OR EXISTS (SELECT 1 FROM facade_occupancy o
-                              WHERE o.slot_id = s.id AND o.emptied_at IS NULL))",
+                AND EXISTS (SELECT 1 FROM facade_placement p WHERE p.slot_id = s.id)",
         )
         .bind(&in_the_way)
         .fetch_all(db)
@@ -361,36 +359,152 @@ async fn teachable(
     }))
 }
 
-/// The members of a family place (`opentrons.rack[*]`): `opentrons.rack[0]`, … as its owner has them.
+/// A family place (`opentrons.rack[*]`).
+struct Family<'a> {
+    /// As the workflow names it: `opentrons`, `rack`.
+    owner: &'a str,
+    name: &'a str,
+    agent: i64,
+    /// Its agent's own name for it.
+    own: String,
+}
+
+impl Family<'_> {
+    /// Its agent's slot `slot`, if it is a member, as the workflow names it.
+    fn place(&self, slot: &str) -> Option<String> {
+        let member = slot
+            .strip_prefix(&self.own)
+            .filter(|m| m.starts_with('['))?;
+        Some(format!("{}.{}{member}", self.owner, self.name))
+    }
+
+    fn pattern(&self) -> String {
+        format!("{}[%", self.own.replace('%', "\\%").replace('_', "\\_"))
+    }
+}
+
+/// `place` when it names a whole family: `Err`, its owner is not bound.
+fn family<'a>(bindings: &Bindings, place: &'a str) -> Option<Result<Family<'a>, Unmet>> {
+    let (owner, name) = split(place)?;
+    let name = name.strip_suffix("[*]")?;
+    let agent = match owner {
+        "self" => bindings.own,
+        key => bindings.agents.get(key).copied(),
+    };
+    Some(match agent {
+        Some(agent) => Ok(Family {
+            owner,
+            name,
+            agent,
+            own: bindings.slot_of(owner, agent, name),
+        }),
+        None => Err(format!("{owner} is not bound in this run.")),
+    })
+}
+
+/// The members of a family place: `opentrons.rack[0]`, … as its owner has them.
 async fn members(
     db: &PgPool,
     bindings: &Bindings,
     place: &str,
 ) -> Result<Vec<String>, sqlx::Error> {
-    let Some((owner, family)) =
-        split(place).and_then(|(owner, name)| Some((owner, name.strip_suffix("[*]")?)))
-    else {
-        return Ok(vec![place.to_owned()]);
+    let family = match family(bindings, place) {
+        None => return Ok(vec![place.to_owned()]),
+        Some(Err(_)) => return Ok(vec![]),
+        Some(Ok(family)) => family,
     };
-    let agent = match owner {
-        "self" => bindings.own,
-        key => bindings.agents.get(key).copied(),
-    };
-    let Some(agent) = agent else {
-        return Ok(vec![]);
-    };
-    let pattern = format!("{}[%", family.replace('%', "\\%").replace('_', "\\_"));
     let names: Vec<String> = sqlx::query_scalar(
-        "SELECT name FROM facade_slot WHERE agent_id = $1 AND name LIKE $2 ORDER BY name",
+        "SELECT name FROM facade_slot WHERE agent_id = $1 AND name LIKE $2
+          ORDER BY length(name), name",
     )
-    .bind(agent)
-    .bind(&pattern)
+    .bind(family.agent)
+    .bind(family.pattern())
     .fetch_all(db)
     .await?;
-    Ok(names
-        .into_iter()
-        .map(|name| format!("{owner}.{name}"))
-        .collect())
+    Ok(names.iter().filter_map(|slot| family.place(slot)).collect())
+}
+
+/// Where a move starts: `source`, or for a whole family (`from_rack.of(holder)`) the member
+/// `thing` is in.
+pub async fn start(
+    db: &PgPool,
+    bindings: &Bindings,
+    source: &str,
+    thing: Option<i64>,
+) -> Result<Result<String, Unmet>, sqlx::Error> {
+    let family = match family(bindings, source) {
+        None => return Ok(Ok(source.to_owned())),
+        Some(Err(unmet)) => return Ok(Err(unmet)),
+        Some(Ok(family)) => family,
+    };
+    let Some(thing) = thing else {
+        return Ok(Err(format!(
+            "A route from anywhere in {source} is for one thing."
+        )));
+    };
+    let slot: Option<String> = sqlx::query_scalar(
+        "SELECT s.name FROM facade_placement p JOIN facade_slot s ON s.id = p.slot_id
+          WHERE p.agent_id = $1 AND s.agent_id = $2",
+    )
+    .bind(thing)
+    .bind(family.agent)
+    .fetch_optional(db)
+    .await?;
+    Ok(match slot.and_then(|slot| family.place(&slot)) {
+        Some(place) => Ok(place),
+        None => Err(format!(
+            "{} is not in {}.{}: put it there.",
+            name_of(db, thing).await?,
+            family.owner,
+            family.name
+        )),
+    })
+}
+
+/// Where a move may end: `target`, or of a whole family (`to_rack.free()`) the members nothing is
+/// in, on its way to, or locked for. `Err`: there is none.
+pub async fn ends(
+    db: &PgPool,
+    bindings: &Bindings,
+    target: &str,
+) -> Result<Result<Vec<String>, Unmet>, sqlx::Error> {
+    let family = match family(bindings, target) {
+        None => return Ok(Ok(vec![target.to_owned()])),
+        Some(Err(unmet)) => return Ok(Err(unmet)),
+        Some(Ok(family)) => family,
+    };
+    let free: Vec<String> = sqlx::query_scalar(
+        "WITH heading AS MATERIALIZED (
+             SELECT route.value ->> 'target' AS slot
+               FROM facade_task t JOIN facade_action ac ON ac.id = t.action_id,
+                    jsonb_each(CASE jsonb_typeof(t.args) WHEN 'object' THEN t.args ELSE '{}' END) route
+              WHERE t.is_done = false AND ac.args @> '[{\"identifier\": \"@rekuest/trajectory\"}]'
+                AND route.value ->> '__identifier' = '@rekuest/trajectory'
+                AND route.value ->> 'handle' IS NOT NULL)
+         SELECT s.name FROM facade_slot s
+          WHERE s.agent_id = $1 AND s.name LIKE $2
+            AND NOT EXISTS (SELECT 1 FROM facade_placement p
+                             WHERE p.slot_id = s.id OR p.moving_to_id = s.id)
+            AND NOT EXISTS (SELECT 1 FROM facade_lock l
+                             WHERE l.agent_id = s.agent_id AND l.key = 'slot:' || s.name
+                               AND l.hold_by_id IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM heading h WHERE h.slot = s.id::text)
+          ORDER BY length(s.name), s.name",
+    )
+    .bind(family.agent)
+    .bind(family.pattern())
+    .fetch_all(db)
+    .await?;
+    if free.is_empty() {
+        return Ok(Err(format!(
+            "Clear a place in {}.{}.",
+            family.owner, family.name
+        )));
+    }
+    Ok(Ok(free
+        .iter()
+        .filter_map(|slot| family.place(slot))
+        .collect()))
 }
 
 /// What the routes `implementation` declares would do under these bindings (`dependencyTree`):

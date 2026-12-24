@@ -1165,11 +1165,6 @@ class Mutation:
         resolver=mutations.delete_slot,
         description="Forget a room's or a thing's slot. What was in it keeps its pose. Coordinators only.",
     )
-    fill_slot = mutation(
-        scope="rekuest_write",
-        resolver=mutations.fill_slot,
-        description="Fill a slot with something nobody tells apart ('tips'): a label, not a thing. A second occupant is flagged, never refused.",
-    )
     teach_route = mutation(
         scope="rekuest_write",
         resolver=mutations.teach_route,
@@ -1179,11 +1174,6 @@ class Mutation:
         scope="rekuest_write",
         resolver=mutations.forget_route,
         description="Forget a taught route.",
-    )
-    empty_slot = mutation(
-        scope="rekuest_write",
-        resolver=mutations.empty_slot,
-        description="Empty a slot of its labels.",
     )
     answer_booking = mutation(
         scope="rekuest_write",

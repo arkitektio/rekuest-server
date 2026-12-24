@@ -12,7 +12,7 @@ from authentikate.models import Organization
 from django.db.models import QuerySet
 from pydantic import TypeAdapter
 
-from facade import models, rules, takt, takt_api
+from facade import inputs, models, rules, takt, takt_api
 from facade.caller_context import CallerContext
 from facade.descriptors import compile_descriptors_to_jsonpath
 from facade.json_types import JSON, JSONObject
@@ -90,15 +90,18 @@ def validate(
     identifier: str,
     port: str,
     args: dict[str, JSON],
+    dependencies: list[inputs.ResolvedDependencyInputModel],
     conditions: JSON | list[RequiresInputModel],
-) -> tuple[list[JSONObject], str | None]:
-    """Everything a trigger must satisfy to be written; ``(stored conditions, compiled JSONPath)``.
+) -> tuple[list[JSONObject], str | None, list[JSONObject]]:
+    """Everything a trigger must satisfy to be written; ``(stored conditions, compiled JSONPath,
+    stored dependencies)``.
 
     One place, used when a trigger is created, changed or imported: its pin is an implementation
-    of the action, its port takes the structure it reacts to, its args fit, its conditions compile
+    of the action, nobody is left to choose, its port takes the structure it reacts to, its args fit, its conditions compile
     and test keys a service really sends.
     """
     rules.check_pin(action, agent, interface)
+    stored = rules.check_dependencies(action, agent, interface, dependencies)
     target_port(action, port, identifier)
     check_args(action, port, identifier, args)
     parsed, compiled = compile_conditions(conditions)
@@ -109,7 +112,7 @@ def validate(
         interface,
         "This action needs a provenance token; under strict provenance a trigger can only feed it signals caused by a task, which cannot be guaranteed",
     )
-    return [condition.model_dump(mode="json") for condition in parsed], compiled
+    return [condition.model_dump(mode="json") for condition in parsed], compiled, stored
 
 
 #: How takt tests a signal's descriptors against a compiled path (its ``MATCHING``): silent, so

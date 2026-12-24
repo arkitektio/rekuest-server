@@ -125,6 +125,9 @@ class Trigger:
     args: rscalars.AnyDefault = strawberry_django.field(
         description="The other args of every run."
     )
+    dependencies: rscalars.AnyDefault = strawberry_django.field(
+        description="Who its runs use for the dependencies of its target: [{key, mapped_agents: [{key, agent, ...}], auto_resolve}]."
+    )
     created_at: datetime.datetime = strawberry_django.field(
         description="Creation timestamp."
     )

@@ -128,39 +128,6 @@ class Slot(models.Model):
         return self.name
 
 
-class Occupancy(models.Model):
-    """A slot filled with something nobody tells apart (tips, buffer): a label, not a thing.
-
-    Kept as history: the open one (``emptied_at`` null) is what fills it now.
-    """
-
-    slot = models.ForeignKey(Slot, on_delete=models.CASCADE, related_name="fills")
-    label = models.CharField(max_length=200, help_text="What fills it: 'tips'")
-    note = models.TextField(null=True, blank=True)
-    filled_at = models.DateTimeField(auto_now_add=True, db_default=Now())
-    emptied_at = models.DateTimeField(null=True, blank=True)
-    task = models.ForeignKey(
-        "Task",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="+",
-        help_text="The task that filled it, if one did",
-    )
-    creator = models.ForeignKey(
-        get_user_model(), on_delete=models.SET_NULL, null=True, blank=True
-    )
-
-    class Meta:
-        indexes = [
-            models.Index(
-                fields=["slot"],
-                condition=Q(emptied_at__isnull=True),
-                name="occupancy_open_idx",
-            )
-        ]
-
-
 class Placement(models.Model):
     """Where someone left an agent in a space: its pose, the same for every viewer."""
 
