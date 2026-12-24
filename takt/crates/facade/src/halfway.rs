@@ -19,7 +19,7 @@ use crate::persist::reconcile::build_redispatch_assign;
 use crate::persist::transitions::{self, insert_event, update_task_kind, Claim, NewEvent, TaskRow};
 use crate::persist::{run_after, After};
 use crate::place_requires::{name_of, Found};
-use crate::routes::bind_between;
+use crate::routes::{bind_between, mover_not_ready};
 use crate::things::{put_in_slot, unsure_in};
 use crate::{holds, signals};
 
@@ -332,7 +332,10 @@ pub async fn settle(
     let handle = match outcome {
         Outcome::Again => {
             match bind_between(&ctx.db, row.agent_id, source.clone(), target.clone()).await? {
-                Ok(bound) => Some(bound.handle),
+                Ok(bound) => match mover_not_ready(&ctx.db, &bound).await? {
+                    None => Some(bound.handle),
+                    Some(why) => return refuse(why),
+                },
                 Err(why) => return refuse(why),
             }
         }

@@ -15,6 +15,11 @@ pub fn box3(value: Option<&Value>) -> Option<[f64; 3]> {
     }
 }
 
+/// A box as a person reads it: `127.8 × 14.4 × 85.5 mm`, width, height, depth.
+pub fn millimeters([x, y, z]: [f64; 3]) -> String {
+    format!("{:.1} × {:.1} × {:.1} mm", x * 1e3, y * 1e3, z * 1e3)
+}
+
 /// Why `footprint` does not fit a slot of `extent` (None: a point, unchecked) and
 /// `seat_tolerance`, or None when it does.
 pub fn misfit(

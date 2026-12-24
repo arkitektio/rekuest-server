@@ -10,11 +10,12 @@ use sqlx::{PgConnection, PgPool};
 
 use crate::backend::{BackendError, BackendResult};
 use crate::context::Context;
+use crate::fit;
 use crate::locks::{self, Want};
 use crate::messages::PoseState;
 use crate::persist::transitions::{insert_event, NewEvent};
 use crate::persist::{run_after, After};
-use crate::place_requires::{bindings_of, split};
+use crate::place_requires::{bindings_of, split, Found};
 use crate::routes::{bind_now, Bound, Unmet};
 use crate::things::{put_in_slot, set_off, unsure_in};
 
@@ -223,6 +224,9 @@ pub async fn bind(
         let unmet = if by_hand {
             locks::in_the_way(db, parent, &bound.wants(thing)).await?
         } else {
+            if let Some(why) = misfit(db, thing, &bound.target).await? {
+                return Ok(Err(why));
+            }
             let mut conn = db.acquire().await?;
             match locks::misplaced(&mut conn, thing, Some(bound.source.id)).await? {
                 Some(why) => Some(why),
@@ -237,6 +241,30 @@ pub async fn bind(
         }
     }
     Ok(Ok(found))
+}
+
+/// Why `thing` does not fit `slot`. A size nobody gave fits. Never asked of a person, who sees.
+async fn misfit(db: &PgPool, thing: i64, slot: &Found) -> Result<Option<Unmet>, sqlx::Error> {
+    let (name, extent, takes, tolerance): (String, Option<Value>, Option<Value>, Option<f64>) =
+        sqlx::query_as(
+            "SELECT a.name, a.extent, s.extent, s.seat_tolerance
+               FROM facade_agent a, facade_slot s WHERE a.id = $1 AND s.id = $2",
+        )
+        .bind(thing)
+        .bind(slot.id)
+        .fetch_one(db)
+        .await?;
+    let (Some(size), Some(takes)) = (fit::box3(extent.as_ref()), fit::box3(takes.as_ref())) else {
+        return Ok(None);
+    };
+    Ok(fit::misfit(size, Some(takes), tolerance).map(|why| {
+        format!(
+            "{name} ({}) does not fit {} ({}): {why}.",
+            fit::millimeters(size),
+            slot.name,
+            fit::millimeters(takes)
+        )
+    }))
 }
 
 /// Put the bound routes into `args`: what the mover is handed.

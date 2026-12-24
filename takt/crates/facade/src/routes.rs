@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
 
 use crate::locks::Want;
-use crate::place_requires::{resolve, split, Bindings, Found};
+use crate::place_requires::{name_of, resolve, split, Bindings, Found};
 use crate::reach::out_of_reach;
 use rekuest_core::inputs::RouteStateRequirementInputModel as Requirement;
 
@@ -75,10 +75,33 @@ pub async fn bind_now(
         Ok(bound) => bound,
         Err(unmet) => return Ok(Err(unmet)),
     };
-    Ok(match not_at_its_pose(db, &bound).await? {
+    if let Some(unmet) = not_at_its_pose(db, &bound).await? {
+        return Ok(Err(unmet));
+    }
+    Ok(match mover_not_ready(db, &bound).await? {
         Some(unmet) => Err(unmet),
         None => Ok(bound),
     })
+}
+
+/// What the mover's own state does not hold of what the route was taught with. Asked when it
+/// sets off, like the slots' poses: the workflow may mount the gripper first.
+pub async fn mover_not_ready(db: &PgPool, bound: &Bound) -> Result<Option<Unmet>, sqlx::Error> {
+    if bound.requires.is_empty() {
+        return Ok(None);
+    }
+    let mover = name_of(db, bound.mover).await?;
+    let requires = Value::Array(bound.requires.clone());
+    // What it cannot read it cannot vouch for.
+    let Ok(requires) = serde_json::from_value::<Vec<Requirement>>(requires) else {
+        return Ok(Some(format!(
+            "What {mover} must hold to go along {} is unreadable: teach it again.",
+            bound.handle
+        )));
+    };
+    let mut conn = db.acquire().await?;
+    let missing = crate::state_now::unmet(&mut conn, bound.mover, &requires).await?;
+    Ok((!missing.is_empty()).then(|| format!("{mover} is not ready: {}.", missing.join(", "))))
 }
 
 /// Why a slot of the route is not at its pose now. Asked when the thing sets off, never in a

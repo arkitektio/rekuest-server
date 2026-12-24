@@ -241,7 +241,7 @@ async fn finalize_from_agent(
     }
     if kind == "COMPLETED" && !row.is_done {
         // A teaching is recorded only once it is done.
-        if let Err(error) = crate::teaching::record(&ctx.db, row.id).await {
+        if let Err(error) = crate::teaching::record(ctx, row.id).await {
             tracing::warn!(task = row.id, %error, "the route it taught could not be recorded");
         }
         crate::carry::flag_unmoved(ctx, row.id).await?;

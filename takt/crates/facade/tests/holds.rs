@@ -1700,6 +1700,29 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     .execute(&ctx.db)
     .await
     .unwrap();
+    // Taught, but the arm is not as it was then, or the holder is too big: it waits on.
+    for (unready, ready) in [
+        (
+            "UPDATE facade_taughtroute SET conditions = '{\"state\": [{\"state\": \"Arm\", \"path\": \"/gripper\", \"operator\": \"EQUALS\", \"value\": true}]}' WHERE mover_id = $1 AND $2 > 0",
+            "UPDATE facade_taughtroute SET conditions = NULL WHERE mover_id = $1 AND $2 > 0",
+        ),
+        (
+            "WITH s AS (UPDATE facade_slot SET extent = '[0.1, 0.1, 0.1]' WHERE $1 > 0 AND id = $2)
+             UPDATE facade_agent SET extent = '[0.2, 0.1, 0.1]' WHERE id = (SELECT max(id) FROM facade_agent WHERE kind = 'THING')",
+            "UPDATE facade_slot SET extent = NULL WHERE $1 > 0 AND id = $2",
+        ),
+    ] {
+        let set = async |sql: &'static str| {
+            let set = sqlx::query(sql).bind(arm).bind(slots[1]);
+            set.execute(&ctx.db).await.unwrap();
+        };
+        set(unready).await;
+        facade::persist::reconcile::release_met(&ctx, 100)
+            .await
+            .unwrap();
+        assert!(taken(&ctx, arm).await.is_empty(), "{unready}");
+        set(ready).await;
+    }
     facade::persist::reconcile::release_met(&ctx, 100)
         .await
         .unwrap();

@@ -5,15 +5,33 @@
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
+use crate::context::Context;
+use crate::persist::transitions::{insert_event, NewEvent};
+
 /// At most this many poses are kept to draw.
 const MAX_POINTS: usize = 10_000;
 
 /// A teaching task: its agent, what it teaches, its args, its last returns, its caller's user.
 type Teaching = (i64, Value, Value, Option<Value>, Option<i64>);
 
-/// Record what the completed task `task` taught, if it teaches. A route it cannot record is
-/// logged, never a reason to fail the task.
-pub async fn record(db: &PgPool, task: i64) -> Result<(), sqlx::Error> {
+/// Record what the completed task `task` taught, if it teaches. A route it cannot record, or
+/// only without its points, is said on the task, never a reason to fail it.
+pub async fn record(ctx: &Context, task: i64) -> Result<(), sqlx::Error> {
+    let Some(why) = keep(&ctx.db, task).await? else {
+        return Ok(());
+    };
+    let event = NewEvent {
+        level: Some("WARN".into()),
+        ..NewEvent::default()
+    }
+    .with_message(Some(why.into()));
+    let event = insert_event(&ctx.db, task, "LOG", &event).await?;
+    crate::signals::task_event_created(ctx, event).await;
+    Ok(())
+}
+
+/// Keep the route `task` taught: what was lost of it, if anything.
+async fn keep(db: &PgPool, task: i64) -> Result<Option<&'static str>, sqlx::Error> {
     let row: Option<Teaching> = sqlx::query_as(
         "SELECT t.agent_id, i.teaches, t.args, t.latest_returns, c.user_id
            FROM facade_task t
@@ -25,7 +43,7 @@ pub async fn record(db: &PgPool, task: i64) -> Result<(), sqlx::Error> {
     .fetch_optional(db)
     .await?;
     let Some((mover, teaches, args, returns, user)) = row else {
-        return Ok(());
+        return Ok(None);
     };
     let port = teaches
         .get("port")
@@ -44,27 +62,16 @@ pub async fn record(db: &PgPool, task: i64) -> Result<(), sqlx::Error> {
         .filter(|h| !h.is_empty());
     let (Some(from), Some(to), Some(handle)) = (slot_id("from_slot"), slot_id("to_slot"), handle)
     else {
-        tracing::warn!(
-            task,
-            "a teaching task completed without two slots and a handle"
-        );
-        return Ok(());
+        return Ok(Some(
+            "The route was not recorded: teaching names two slots and returns a handle.",
+        ));
     };
     let points = returns
         .as_ref()
         .and_then(|r| r.get("points"))
         .filter(|p| !p.is_null());
-    let points = match points {
-        Some(points) if poses(points) => Some(points.clone()),
-        Some(_) => {
-            tracing::warn!(
-                task,
-                "a teaching's points are no list of 4x4 poses: kept without"
-            );
-            None
-        }
-        None => None,
-    };
+    let unreadable = points.is_some_and(|points| !poses(points));
+    let points = points.filter(|_| !unreadable).cloned();
     let requires = teaches.get("requires").cloned().unwrap_or(json!([]));
     let conditions =
         (requires.as_array().is_some_and(|r| !r.is_empty())).then(|| json!({ "state": requires }));
@@ -89,14 +96,12 @@ pub async fn record(db: &PgPool, task: i64) -> Result<(), sqlx::Error> {
     .execute(db)
     .await?;
     if recorded.rows_affected() == 0 {
-        tracing::warn!(
-            task,
-            from,
-            to,
-            "a teaching named a slot that is gone, dynamic or nowhere fixed"
-        );
+        return Ok(Some(
+            "The route was not recorded: one of its slots is gone, dynamic or nowhere fixed.",
+        ));
     }
-    Ok(())
+    Ok(unreadable
+        .then_some("The route was recorded without its points: they are no list of 4x4 poses."))
 }
 
 /// A list of at most [`MAX_POINTS`] row-major 4x4s of finite numbers.

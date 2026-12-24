@@ -111,8 +111,9 @@ wherever that is.
 - **Things live in slots** of agents or things (`place(on, slot)`); a room holds only frames a
   person placed. A thing's room pose is its owner's placement composed with the slot's: moving
   the owner moves what sits in it.
-- **Fit is geometry, never names.** A thing's footprint (none: unchecked). Not fitting or more
-  than one occupant is flagged (`misfit`, `crowded`), never refused.
+- **Fit is geometry, never names.** A thing's footprint (none: unchecked). A robot's move of a
+  thing into a slot it does not fit is held, saying both sizes. A report of where something is
+  is only flagged (`misfit`, `crowded`), never refused.
 - **Anonymous occupancy.** Interchangeable items (a tip box, wash buffer) are a label filling a
   slot (`fill`, `empty`), not things. One occupant per slot, no counts. If a workflow binds it
   or samples sit in it, it is a thing.
@@ -262,7 +263,7 @@ def run_protocol(protocol: str) -> None: ...
   taught route, but `reachable_when` holds them too. A person has no code to open the block: starting the
   task opens it, completing it confirms the thing is at `to`, declining it leaves it unsure. The workflow needs no change.
 - **Conditions.** On the mover's own state (gripper mounted): `state_requires` on its move,
-  tested by the mover. On a slot owner's state (stage at its load position): the workflow calls
+  tested by the mover; what a route was taught with (`Teaching`) holds the move until it is so. On a slot owner's state (stage at its load position): the workflow calls
   the owner first; holding it there through the move is a lock on the owner (Part 6c).
 - **`splitAcrossRooms`** on every task: its agent, bound dependencies and booked agents are placed
   in more than one room. Flagged, never refused.
