@@ -506,6 +506,7 @@ class RouteDeclarationInput:
     source: str
     target: str
     multi: bool = False
+    optional: bool = False
 
 
 @pydantic.input(

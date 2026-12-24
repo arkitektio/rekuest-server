@@ -546,10 +546,13 @@ class RouteForecast:
     source: str
     target: str
     multi: bool
+    missing: bool = strawberry.field(
+        description="It keeps the run from starting: nobody was taught it yet, the way changed since, or its mover cannot reach it. A person as the mover needs no teaching."
+    )
     total: int
     usable: int
     unmet: list[str] = strawberry.field(
-        description="Why moves along it will hold, per member."
+        description="Why it cannot be used now, per member: a move along it will hold, unless it is `missing`."
     )
     teach: list[RouteTeach] = strawberry.field(
         description="The members its mover could be taught now: assign the implementation with the two slots."
@@ -570,13 +573,13 @@ class DependencyTree:
         return resolved_level(self._value, self._implementation)
 
     @strawberry_django.field(
-        description="Whether an assign with these overwrites would go through: nothing in the tree is unmet."
+        description="Whether an assign with these overwrites would go through: nothing in the tree is unmet, and no route is missing."
     )
     def satisfied(self) -> bool:
         return self._value.satisfied
 
     @strawberry_django.field(
-        description="The routes it moves things along, under these bindings: a move along one that is unmet holds until a person sees to it (teaches it, clears the way). Never part of `satisfied`."
+        description="The routes it moves things along, under these bindings: its own and those of the workflows it calls. One that is `missing` keeps it from starting; a move along one that is otherwise unmet holds until a person sees to it (clears the way)."
     )
     def routes(self) -> list[RouteForecast]:
         forecasts = []
@@ -598,6 +601,7 @@ class DependencyTree:
                     source=r.source,
                     target=r.target,
                     multi=r.multi,
+                    missing=r.missing,
                     total=r.total,
                     usable=max(0, r.usable - len(failing)),
                     unmet=[

@@ -268,13 +268,14 @@ class RouteCheck(Answer):
 
 
 class RouteForecast(Answer):
-    """One declared route under the dry run's bindings: usable now, or why its move will hold."""
+    """One declared route under the dry run's bindings: usable now, why its move will hold, or `missing`: the run cannot start."""
 
     key: str
     mover: str
     source: str
     target: str
     multi: bool = False
+    missing: bool = False
     total: int = 0
     usable: int = 0
     unmet: list[str] = []

@@ -1930,13 +1930,12 @@ pub async fn resolve_dependencies(
         .bind(implementation)
         .fetch_one(&ctx.db)
         .await?;
-    let bindings = crate::place_requires::Bindings::of(&dependencies, Some(agent));
-    // Routes hold a move, never the assign: a forecast, not part of `satisfied`.
-    let routes = crate::routes::forecast(&ctx.db, implementation, &bindings).await?;
+    let routes = crate::routes::forecast(&ctx.db, implementation, agent, &dependencies).await?;
+    let taught = !routes.iter().any(|route| route["missing"] == true);
     Ok(json!({
         "dependencies": dependencies,
         "meta": level.meta,
-        "satisfied": resolve.unmet == 0,
+        "satisfied": resolve.unmet == 0 && taught,
         "routes": routes,
     }))
 }
@@ -2877,6 +2876,21 @@ async fn assign_traced(
                 Map::new()
             },
         ));
+    }
+    // Teaching is setup, not something a run waits for. What a run calls was looked at with it.
+    let in_a_run = under.is_some() && input.dependency.is_some();
+    if let (false, true, Some(bound)) =
+        (in_a_run, implementation.has_dependencies, &dependency_dict)
+    {
+        let missing =
+            crate::routes::missing(&ctx.db, implementation.id, implementation.agent_id, bound)
+                .await?;
+        if !missing.is_empty() {
+            return Err(BackendError::Refused(format!(
+                "It cannot start yet. {}",
+                missing.join(" ")
+            )));
+        }
     }
     // What its agent is handed: the call's args, a carry's route bound once it can be used.
     let mut args = input.args.clone();

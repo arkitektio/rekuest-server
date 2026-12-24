@@ -1693,6 +1693,9 @@ class RouteDeclarationInputModel(BaseModel):
     source: str = Field(description="'<dependency>.<slot>'")
     target: str = Field(description="The same; a family member as 'rack[*]'")
     multi: bool = Field(default=False, description="A family of routes")
+    optional: bool = Field(
+        default=False, description="The run may start before anyone was taught it"
+    )
 
 
 class RouteStateRequirementInputModel(BaseModel):

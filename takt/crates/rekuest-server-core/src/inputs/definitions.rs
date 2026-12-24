@@ -205,6 +205,9 @@ pub struct RouteDeclarationInputModel {
     pub target: String,
     #[serde(default)]
     pub multi: bool,
+    /// The run may start before anyone was taught it.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 /// What the mover's own state must hold to carry along a route it was taught

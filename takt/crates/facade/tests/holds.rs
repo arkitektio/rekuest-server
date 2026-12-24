@@ -2140,6 +2140,103 @@ async fn a_free_place_is_picked_once_and_a_thing_is_fetched_from_where_it_is() {
     assert_eq!(handle(out).await.as_deref(), Some("positions[0] to desk"));
 }
 
+/// A run does not start before its routes are taught, nor waits for that. A person needs no
+/// teaching, and a route may be optional.
+#[tokio::test]
+async fn an_untaught_route_refuses_the_start() {
+    let Some(ctx) = context().await else { return };
+    let person = Person::new();
+    let desk = person.at_a_desk(&ctx).await;
+    let [flow, arm] = [person.agent(&ctx).await, person.agent(&ctx).await];
+    let mut slots = vec![];
+    for name in ["a", "b"] {
+        let slot: i64 = sqlx::query_scalar(
+            "INSERT INTO facade_slot (name, agent_id, affine_matrix)
+             VALUES ($2, $1, '[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]') RETURNING id",
+        )
+        .bind(arm)
+        .bind(name)
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+        slots.push(slot);
+    }
+    let (_, workflow) = action(&ctx, flow).await;
+    sqlx::query(
+        "INSERT INTO facade_dependency (key, action_demands, state_demands, auto_resolvable, optional, implementation_id)
+         VALUES ('arm', '[]', '[]', false, false, $1)",
+    )
+    .bind(workflow)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    let declare = async |optional: bool| {
+        sqlx::query("UPDATE facade_implementation SET routes = $2 WHERE id = $1")
+            .bind(workflow)
+            .bind(
+                json!([{"key": "way", "mover": "arm", "source": "arm.a", "target": "arm.b",
+                          "optional": optional}]),
+            )
+            .execute(&ctx.db)
+            .await
+            .unwrap();
+    };
+    let start = async || {
+        let input = AssignInput {
+            dependencies: Some(vec![backend::ResolvedDependencyInput {
+                key: "arm".into(),
+                auto_resolve: false,
+                mapped_agents: vec![backend::MappedAgentInput {
+                    key: "arm".into(),
+                    agent: arm.to_string(),
+                    ..Default::default()
+                }],
+            }]),
+            ..echo(workflow, 1)
+        };
+        backend::assign_with_status(&ctx, &desk, &input, AssignOrigin::default())
+            .await
+            .map_err(|e| e.to_string())
+    };
+    let kind = async |kind: &str| {
+        sqlx::query("UPDATE facade_agent SET kind = $2 WHERE id = $1")
+            .bind(arm)
+            .bind(kind)
+            .execute(&ctx.db)
+            .await
+            .unwrap();
+    };
+
+    declare(false).await;
+    let refused = start().await.unwrap_err();
+    assert!(refused.contains("arm.a → arm.b"), "{refused}");
+    let bound = json!({"arm": [{"agent": arm.to_string(), "actions": {}}]});
+    let was: String = sqlx::query_scalar("SELECT kind FROM facade_agent WHERE id = $1")
+        .bind(arm)
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+    kind("HUMAN").await;
+    let missing = facade::routes::missing(&ctx.db, workflow, flow, &bound).await;
+    assert_eq!(missing.unwrap(), Vec::<String>::new());
+    kind(&was).await;
+
+    declare(true).await;
+    start().await.unwrap();
+    declare(false).await;
+    sqlx::query(
+        "INSERT INTO facade_taughtroute (handle, mover_id, from_slot_id, to_slot_id)
+         VALUES ('a to b', $1, $2, $3)",
+    )
+    .bind(arm)
+    .bind(slots[0])
+    .bind(slots[1])
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    start().await.unwrap();
+}
+
 /// A task borrows another agent's lock: that agent is asked and answers. A task the server gave
 /// up on keeps it, until a person sees that nothing moves.
 #[tokio::test]

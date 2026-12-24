@@ -231,11 +231,15 @@ def carry(thing: Thing, route: Trajectory, speed: int = 30) -> None:
 - **Places** are `'<dependency>.<slot>'` or `'self.<slot>'`. **`At`** says where a thing must be.
   Unmet holds the task with what to do ("Put holder 3 in bench 1.holder."), with any `mustConfirm` person who has not accepted. It
   runs once nothing is missing, or when its caller approves it anyway.
-- **Routes are promises, bound late.** A `Route` parameter is never a form field. At assign it is
-  a forecast only: "arm is not taught microscope.stage → opentrons.sample: this run will hold
-  there". A move binds it: the bound mover's taught route between the bound slots, its conditions
-  the server can see (a neighbouring slot empty), its handle. Missing or stale holds that move
-  only. A resumed run replays moves it finished and binds only those it had not started.
+- **Teaching is setup.** A `Route` parameter is never a form field, but a run does not start before
+  the bound mover was taught it: an assign with a route untaught, stale or out of reach is refused
+  ("It cannot start yet. Teach arm microscope.stage → opentrons.sample."), also a planned one, a
+  schedule's or a trigger's, and also for a route of a workflow it calls. The dry run says so first
+  (`missing`, not `satisfied`) and offers to teach it. A person as the mover needs no teaching.
+  `Route(..., optional=True)` lets the run start without: that move then waits if it is reached.
+- **Bound late.** A move binds its route: the bound mover's taught route between the bound slots,
+  its conditions the server can see (a neighbouring slot empty), its handle. What passes by itself
+  holds that move only, and so does a route that went stale since the run was assigned. A resumed run replays moves it finished and binds only those it had not started.
 - **`with route.moving(thing)` is the move**, and the robot opens it, in its own action, so nothing
   is read off a signature. On entry the thing sets off; on exit it is placed
   at `to`; on an exception, or when the task ends without saying, it is unsure. It takes the
@@ -257,7 +261,8 @@ def carry(thing: Thing, route: Trajectory, speed: int = 30) -> None:
   `racks.of(holder)` the way from wherever the holder is in the rack. The server picks when the arm
   sets off, one move at a time, so no two get the same; with none free the move waits ("Clear a
   place in opentrons.rack."). The forecast gives coverage ("taught
-  8 of 12"); positions a run never uses never hold it.
+  8 of 12"). One place taught is enough to start, as only the run knows which it uses; `racks[i]` to
+  one that is not taught waits.
 - **A person instead of the mover**: bind the mover's dependency to a person at assign, or take a
   held carry over ("Do it myself", `takeOver`): that move, or whatever the run still asks of that
   robot. Only for oneself, in one's own run (or as a coordinator), and not where a person cannot
