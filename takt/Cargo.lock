@@ -2174,7 +2174,6 @@ dependencies = [
  "model2vec-rs",
  "opentelemetry",
  "opentelemetry_sdk",
- "rand 0.9.5",
  "redis",
  "rekuest-protocol",
  "rekuest-server-core",

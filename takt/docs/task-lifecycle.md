@@ -68,16 +68,22 @@ availability of the agent of the implementation it wraps.
 
 The args are validated against the action's ports before anything is created.
 
+An action named without an agent goes to one whose `Fits` hold, and of those to the **least
+busy** (`LOAD` in `backend.rs`): the one with the fewest open tasks, where a held or scheduled
+task and one that waits for its own children do not count. Equally busy ones are picked at random.
+
 ## Step 3 — resolve dependencies
 
 Unless the dependency dict came pre-resolved from a parent, `build_dependency_dict` walks the
 implementation's `Dependency` rows:
 
 - **auto-resolvable / auto_resolve overwrite** — find connected agents matching `app_filter`
-  (recently seen, in the request's org), clamped to `min`/`max_viable_instances` (raising if too
-  few). Without an `app_filter` there is nothing to resolve by: the dependency is unbound.
+  (recently seen, not blocked, in the request's org) and pass over those that lack what is
+  demanded (an older version of the app, say). Fewer than `min_viable_instances` (1 when it is not
+  given) refuses, with why the others were passed over; more than `max_viable_instances` keeps
+  the least busy. An optional dependency nobody answers stays unbound. Without an `app_filter` there is nothing to resolve by: the dependency is unbound.
 - **explicit overwrite** — restrict to the caller-supplied `mapped_agents` (of the request's
-  org), same viability checks.
+  org), same viability checks, and each of them has to have what is demanded.
 - a non-auto-resolvable dependency with no overwrite is an error, unless it is `optional`: an
   optional dependency nobody answers stays unbound (`[]`).
 
@@ -96,7 +102,7 @@ here, one level below it, and so on down: **the whole tree is resolved at the ro
 The result is a nested dict `{dep_key: [{agent, actions: {key: {implementation, dependencies}}}]}`
 stored on `Task.dependencies`, where each `dependencies` is the bound implementation's own
 level. A child assigned through `dependency` + `method` takes its target from its parent's
-dict and is given that target's `dependencies` as its own: every task carries exactly its
+dict (the least busy, if several agents are bound) and is given that target's `dependencies` as its own: every task carries exactly its
 subtree, frozen when the root was assigned.
 
 `POST /internal/resolve` (GraphQL `dependencyTree`) runs the same resolution without

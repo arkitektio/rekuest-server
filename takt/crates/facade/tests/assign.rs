@@ -282,7 +282,7 @@ async fn describe(ctx: &Context, agent: i64, object: &str, size: i64) {
 }
 
 #[tokio::test]
-async fn an_action_goes_to_the_first_agent_it_fits() {
+async fn an_action_goes_to_the_least_busy_agent_it_fits() {
     let Some(ctx) = context().await else { return };
     let org = format!("o-{}", uuid::Uuid::new_v4().simple());
     let small = agent(&ctx, Some(&org)).await;
@@ -312,7 +312,9 @@ async fn an_action_goes_to_the_first_agent_it_fits() {
     describe(&ctx, small, "fits-big", 5_000).await;
     describe(&ctx, small, "fits-neither", 50_000).await;
 
+    // Every task stays open, so each one makes its agent busier. What fits comes first.
     for (object, expected) in [
+        ("fits-big", big),
         ("fits-both", small),
         ("fits-big", big),
         ("undescribed", small),
@@ -1395,6 +1397,82 @@ async fn a_dependency_by_hash_binds_its_implementer_and_a_stateful_one_only_one(
         .await
         .unwrap();
     assert_eq!(snapshot(&ctx, assigned.task).await, binds(other, on_other));
+}
+
+/// Of the agents found for a dependency, one that lacks the action (an older version) is passed
+/// over, and each call goes to the least busy of the others. With nobody there, nothing starts.
+#[tokio::test]
+async fn a_dependency_passes_over_who_cannot_and_calls_the_least_busy() {
+    let Some(ctx) = context().await else { return };
+    let [(runner, workflow), (one, on_one), (two, on_two)] = chain(&ctx).await;
+    let organization: String = sqlx::query_scalar(
+        "SELECT o.identifier FROM authentikate_organization o JOIN facade_agent a ON a.organization_id = o.id
+          WHERE a.id = $1",
+    )
+    .bind(runner)
+    .fetch_one(&ctx.db)
+    .await
+    .unwrap();
+    let old = agent(&ctx, Some(&organization)).await;
+    // All three are one app, and `old` has no `echo`.
+    sqlx::query(
+        "UPDATE facade_agent SET app_id = (SELECT app_id FROM facade_agent WHERE id = $1)
+          WHERE id = ANY($2)",
+    )
+    .bind(one)
+    .bind(vec![two, old])
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    depends_on(&ctx, workflow, "peer", one, true, false).await;
+    let principal = principal(&ctx, runner).await;
+
+    let root = backend::assign_with_status(
+        &ctx,
+        &principal,
+        &echo(workflow, 1, None),
+        AssignOrigin::default(),
+    )
+    .await
+    .unwrap()
+    .task;
+    let mut both = bound(one, on_one, json!({}));
+    let second = bound(two, on_two, json!({}));
+    both.as_array_mut().unwrap().push(second[0].clone());
+    assert_eq!(snapshot(&ctx, root).await, json!({"peer": both}));
+
+    // Each call stays open, so four of them end up two and two.
+    for x in 0..4 {
+        let call = AssignInput {
+            dependency: Some("peer".into()),
+            method: Some("echo".into()),
+            parent: Some(root.to_string()),
+            args: json!({"x": x}).as_object().unwrap().clone(),
+            ..AssignInput::default()
+        };
+        backend::assign_with_status(&ctx, &principal, &call, AssignOrigin::default())
+            .await
+            .unwrap();
+    }
+    let calls: Vec<i64> = sqlx::query_scalar(
+        "SELECT count(*) FROM facade_task WHERE parent_id = $1 GROUP BY agent_id",
+    )
+    .bind(root)
+    .fetch_all(&ctx.db)
+    .await
+    .unwrap();
+    assert_eq!(calls, [2, 2]);
+
+    sqlx::query("UPDATE facade_agent SET connected = false WHERE id = ANY($1)")
+        .bind(vec![one, two, old])
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    let refused = refusal(&ctx, &principal, &echo(workflow, 2, None)).await;
+    assert!(
+        refused.starts_with("Not enough agents found for dependency peer: it needs at least 1"),
+        "{refused}"
+    );
 }
 
 #[tokio::test]

@@ -15,7 +15,6 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
-use rand::seq::IndexedRandom;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, PgPool};
@@ -383,9 +382,19 @@ pub(crate) fn scheduled_for(at: Option<DateTime<Utc>>) -> bool {
 const AVAILABLE: &str =
     "(a.kind IN ('WEBHOOK', 'HUMAN', 'THING') OR (a.connected AND a.last_seen > $1))";
 
-/// What a resolver may pick on its own: never a person, who takes work only when named.
-const PICKABLE: &str =
-    "(a.kind = 'WEBHOOK' OR (a.kind <> 'HUMAN' AND a.connected AND a.last_seen > $1))";
+/// What a resolver may pick on its own: never a person, who takes work only when named, and
+/// never a blocked agent (a blocked webhook has no connection to lose).
+const PICKABLE: &str = "(NOT a.blocked AND (a.kind = 'WEBHOOK'
+        OR (a.kind <> 'HUMAN' AND a.connected AND a.last_seen > $1)))";
+
+/// How busy `facade_agent a` is: the open tasks it has now. Not one that waits for a decision
+/// or its time, nor one that waits for what it called: a workflow does little itself.
+/// Whoever picks an agent orders by this, then at random, so idle agents share what comes at once.
+const LOAD: &str = "(SELECT count(*) FROM facade_task busy
+      WHERE busy.agent_id = a.id AND busy.is_done = false AND busy.latest_event_kind <> 'HELD'
+        AND (busy.not_before IS NULL OR busy.not_before <= now())
+        AND NOT EXISTS (SELECT 1 FROM facade_task called
+                         WHERE called.parent_id = busy.id AND called.is_done = false))";
 
 /// Whether an agent can receive work (`agent_is_available`).
 pub async fn agent_is_available(ctx: &Context, agent: i64) -> BackendResult<bool> {
@@ -601,9 +610,10 @@ pub(crate) async fn implementation_row(ctx: &Context, id: i64) -> BackendResult<
     Ok(target(ctx, id).await?.implementation)
 }
 
-/// The implementation of `action` that should take `args`: the first by id whose agent is available
-/// and whose `Fits` hold, then one that cannot be tested yet because no service has described the
-/// object, which refuses it itself if it must. Refused when everyone who could be asked says no.
+/// The implementation of `action` that should take `args`: of those whose agent is available and
+/// whose `Fits` hold, the one on the least busy agent ([`LOAD`]); then one that cannot be tested
+/// yet because no service has described the object, which refuses it itself if it must. Refused
+/// when everyone who could be asked says no.
 ///
 /// Args held in one agent's memory go to that agent.
 async fn available_target(
@@ -639,7 +649,7 @@ async fn available_target(
               ORDER BY verdict DESC LIMIT 1
            ) fit ON true
           WHERE {} AND {PICKABLE} AND ($4::bigint IS NULL OR i.agent_id = $4)
-          ORDER BY fits, i.id LIMIT 1",
+          ORDER BY fits, {LOAD}, random() LIMIT 1",
         target_columns(),
         action.condition(5, 2),
     );
@@ -661,7 +671,18 @@ async fn available_target(
                 "Agent {holder} holds the object in its memory, and cannot run {} right now",
                 action.name
             ),
-            None => format!("No active implementation found for action {}", action.name),
+            None => {
+                let away = offered_by(ctx, action.id).await?;
+                if away.is_empty() {
+                    format!("No active implementation found for action {}", action.name)
+                } else {
+                    format!(
+                        "No active implementation found for action {}: {} would run it, but can take no work right now",
+                        action.name,
+                        away.join(", ")
+                    )
+                }
+            }
         }));
     };
     names_its_agent(&best.target.action)?;
@@ -673,6 +694,19 @@ async fn available_target(
         )));
     }
     Ok(best.target)
+}
+
+/// The names of agents with an implementation of `action`, for a refusal: whom to start.
+async fn offered_by(ctx: &Context, action: i64) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT a.name FROM facade_agent a
+          WHERE EXISTS (SELECT 1 FROM facade_implementation i
+                         WHERE i.agent_id = a.id AND i.action_id = $1)
+          ORDER BY a.last_seen DESC NULLS LAST, a.id LIMIT 3",
+    )
+    .bind(action)
+    .fetch_all(&ctx.db)
+    .await
 }
 
 /// The one agent that can be given `args`, when something in them is held in its memory.
@@ -843,8 +877,8 @@ async fn parent_row(db: &PgPool, parent: i64) -> Result<Option<ParentRow>, sqlx:
 }
 
 /// The target and its dependencies from the parent's frozen dependency snapshot
-/// (`resolve_dependency_target`): a dependency keeps hitting the peer chosen when the parent
-/// was assigned, among those that can receive work right now. Only `holder` can be given what is
+/// (`resolve_dependency_target`): a dependency keeps hitting the agents bound when the parent
+/// was assigned, each call the least busy of those that can receive work right now. Only `holder` can be given what is
 /// in its memory.
 async fn resolve_dependency_target(
     ctx: &Context,
@@ -905,18 +939,32 @@ async fn resolve_dependency_target(
         ))
     };
     // Bound to one agent, as most are, that agent's row comes with its implementation's below.
-    if bound.len() > 1 {
-        let ids: Vec<i64> = bound.iter().map(|(id, _)| *id).collect();
-        let available: Vec<i64> = sqlx::query_scalar(&format!(
-            "SELECT a.id FROM facade_agent a WHERE a.id = ANY($2) AND {AVAILABLE}"
+    let several = bound.len();
+    if several > 1 {
+        let implementation_of = |entry: &Value| -> Option<i64> {
+            let bound = entry.get("actions")?.get(method)?;
+            py_str(bound.get("implementation")?).parse().ok()
+        };
+        let offered: Vec<i64> = bound
+            .iter()
+            .filter_map(|(_, entry)| implementation_of(entry))
+            .collect();
+        // An agent that came back without the action since is passed over like an absent one.
+        let picked: Option<i64> = sqlx::query_scalar(&format!(
+            "SELECT i.id FROM facade_implementation i JOIN facade_agent a ON a.id = i.agent_id
+              WHERE i.id = ANY($2) AND {AVAILABLE} AND NOT a.blocked
+              ORDER BY {LOAD}, random() LIMIT 1"
         ))
         .bind(live_cutoff(ctx))
-        .bind(&ids)
-        .fetch_all(&ctx.db)
+        .bind(&offered)
+        .fetch_optional(&ctx.db)
         .await?;
-        bound.retain(|(id, _)| available.contains(id));
+        // A method none of them has is told as such below.
+        if !offered.is_empty() {
+            bound.retain(|(_, entry)| picked.is_some() && implementation_of(entry) == picked);
+        }
     }
-    let Some((_, chosen)) = bound.choose(&mut rand::rng()) else {
+    let Some((_, chosen)) = bound.first() else {
         return Err(nobody());
     };
     let Some(actions) = chosen.get("actions") else {
@@ -939,10 +987,9 @@ async fn resolve_dependency_target(
     }
     // A dependency bound to several agents is called on one of them, picked here. That is no
     // way to choose whose state a stateful action reads or changes: the binding names one.
-    if target.action.stateful && bound.len() > 1 {
+    if target.action.stateful && several > 1 {
         return Err(BackendError::Refused(format!(
-            "{STATEFUL_BINDS_ONE}: {method} of dependency {dependency} is stateful, and the dependency is bound to {} agents. Bind it to one.",
-            bound.len()
+            "{STATEFUL_BINDS_ONE}: {method} of dependency {dependency} is stateful, and the dependency is bound to {several} agents. Bind it to one."
         )));
     }
     let nested = implementation_dep
@@ -1278,37 +1325,146 @@ impl<'a> Resolve<'a> {
     }
 
     /// The agents bound to one dependency, each with what it implements of it.
+    ///
+    /// Agents somebody named all have to answer the dependency. Of those found for it, the ones
+    /// that do not (an older version without the action, say) are passed over.
     async fn bind(
         &mut self,
         dependency: &DependencyRow,
         overwrite: Option<&ResolvedDependencyInput>,
     ) -> BackendResult<Vec<Value>> {
-        let mut agents =
+        let agents =
             resolve_dependency_agents(self.ctx, dependency, self.caller, overwrite).await?;
-        // The full match set is counted before it is capped at max. An optional dependency
-        // nobody answers stays unbound; one that is bound still needs its minimum.
-        let unbound = dependency.optional && agents.is_empty();
-        if let Some(min) = dependency.min_viable_instances.filter(|_| !unbound) {
-            if (agents.len() as i64) < i64::from(min) {
-                return Err(BackendError::Refused(format!(
-                    "Not enough agents found for dependency {}. Required at least {min} but found only {}. Please ensure that there are enough agents available to resolve this dependency.",
-                    dependency.key,
-                    agents.len()
-                )));
+        if overwrite.is_none_or(|overwrite| overwrite.auto_resolve) {
+            return self.bind_found(dependency, agents, overwrite).await;
+        }
+        self.enough(dependency, agents.len(), 0, &[])?;
+        let matched = agents.len();
+        let agents = self.capped(dependency, agents).await?;
+        let (entries, stateful) = self.answers(dependency, &agents, overwrite).await?;
+        one_if_stateful(dependency, stateful, matched)?;
+        Ok(entries)
+    }
+
+    /// Bind those of the `found` agents that answer `dependency`.
+    async fn bind_found(
+        &mut self,
+        dependency: &DependencyRow,
+        found: Vec<i64>,
+        overwrite: Option<&ResolvedDependencyInput>,
+    ) -> BackendResult<Vec<Value>> {
+        let mut fit: Vec<(i64, Vec<Value>)> = vec![];
+        // A dry run's agents that answer it, but have an unmet dependency of their own.
+        let mut halfway: Vec<(i64, Vec<Value>)> = vec![];
+        let mut unfit: Vec<String> = vec![];
+        let mut stateful = None;
+        let (before, mut below) = (self.unmet, 0);
+        for agent in found {
+            let answer = self.answers(dependency, &[agent], overwrite).await;
+            let unmet = std::mem::replace(&mut self.unmet, before) - before;
+            match answer {
+                Ok((entries, acts)) => {
+                    stateful = stateful.or(acts);
+                    if unmet == 0 {
+                        fit.push((agent, entries));
+                    } else {
+                        below += unmet;
+                        halfway.push((agent, entries));
+                    }
+                }
+                Err(BackendError::Refused(why)) => unfit.push(why),
+                Err(e) => return Err(e),
             }
         }
-        // Counted before the cap: a cap of one does not say which one.
-        let matched = agents.len();
-        if let Some(max) = dependency.max_viable_instances {
-            agents.truncate(max.max(0) as usize);
+        if fit.is_empty() {
+            // An optional dependency nobody answers stays unbound.
+            if dependency.optional {
+                return Ok(vec![]);
+            }
+            if halfway.is_empty() && unfit.len() == 1 {
+                return Err(BackendError::Refused(unfit.remove(0)));
+            }
+            self.unmet += below;
+            fit = halfway;
         }
-        for &agent in &agents {
+        // It needs somebody: what is bound now is all the run gets.
+        self.enough(dependency, fit.len(), 1, &unfit)?;
+        one_if_stateful(dependency, stateful, fit.len())?;
+        let agents = fit.iter().map(|(agent, _)| *agent).collect();
+        let kept = self.capped(dependency, agents).await?;
+        Ok(fit
+            .into_iter()
+            .filter(|(agent, _)| kept.contains(agent))
+            .flat_map(|(_, entries)| entries)
+            .collect())
+    }
+
+    /// Refuse `dependency` with fewer agents than its minimum, or `else_min` if it names none.
+    fn enough(
+        &self,
+        dependency: &DependencyRow,
+        agents: usize,
+        else_min: i64,
+        unfit: &[String],
+    ) -> BackendResult<()> {
+        let min = dependency.min_viable_instances.map_or(else_min, i64::from);
+        // An optional dependency nobody answers stays unbound; a bound one needs its minimum.
+        if agents as i64 >= min || (dependency.optional && agents == 0) {
+            return Ok(());
+        }
+        let app = dependency
+            .app_filter
+            .as_deref()
+            .filter(|app| !app.is_empty())
+            .map(|app| format!(" of app {app}"))
+            .unwrap_or_default();
+        let mut reason = format!(
+            "Not enough agents found for dependency {}: it needs at least {min}{app}, and {agents} can take work right now",
+            dependency.key
+        );
+        if !unfit.is_empty() {
+            reason = format!("{reason}. Passed over: {}", unfit.join("; "));
+        }
+        Err(BackendError::Refused(reason))
+    }
+
+    /// At most as many `agents` as `dependency` wants, the least busy ones, by id.
+    async fn capped(
+        &self,
+        dependency: &DependencyRow,
+        agents: Vec<i64>,
+    ) -> BackendResult<Vec<i64>> {
+        let max = match dependency.max_viable_instances {
+            Some(max) if agents.len() > max.max(0) as usize => max.max(0),
+            _ => return Ok(agents),
+        };
+        let mut kept: Vec<i64> = sqlx::query_scalar(&format!(
+            "SELECT a.id FROM facade_agent a WHERE a.id = ANY($1)
+              ORDER BY {LOAD}, random() LIMIT $2"
+        ))
+        .bind(&agents)
+        .bind(i64::from(max))
+        .fetch_all(&self.ctx.db)
+        .await?;
+        kept.sort_unstable();
+        Ok(kept)
+    }
+
+    /// What `agents` answer `dependency` with, and a stateful action among it, if there is one.
+    /// Refused if one of them does not have all it demands.
+    async fn answers(
+        &mut self,
+        dependency: &DependencyRow,
+        agents: &[i64],
+        overwrite: Option<&ResolvedDependencyInput>,
+    ) -> BackendResult<(Vec<Value>, Option<String>)> {
+        for &agent in agents {
             names_declared(dependency, &names_of(overwrite, agent), agent)?;
         }
-        self.states_met(dependency, &agents, overwrite).await?;
-        self.slots_met(dependency, &agents, overwrite).await?;
-        self.locks_met(dependency, &agents, overwrite).await?;
-        self.entries(dependency, &agents, matched, overwrite).await
+        self.states_met(dependency, agents, overwrite).await?;
+        self.slots_met(dependency, agents, overwrite).await?;
+        self.locks_met(dependency, agents, overwrite).await?;
+        self.entries(dependency, agents, overwrite).await
     }
 
     /// Refuse an agent bound to `dependency` that cannot lend a lock it demands (a protocol's
@@ -1506,14 +1662,13 @@ impl<'a> Resolve<'a> {
     /// The per-agent implementation maps of one dependency (`_build_dependency_entries`): each
     /// action demand's slot mapped to the agent's implementation of the demanded action, and
     /// that implementation's own level below it. State demands select agents; they have no
-    /// per-call representation.
+    /// per-call representation. With it, a stateful action among them (see [`one_if_stateful`]).
     async fn entries(
         &mut self,
         dependency: &DependencyRow,
         agents: &[i64],
-        matched: usize,
         overwrite: Option<&ResolvedDependencyInput>,
-    ) -> BackendResult<Vec<Value>> {
+    ) -> BackendResult<(Vec<Value>, Option<String>)> {
         // Slot → action key: the demand's key names the action; the slot key stands in for it
         // when the demand pins none. A later slot for the same action wins, as in the dict.
         // A demand by hash names its action outright: there the hash is what is looked up.
@@ -1593,6 +1748,7 @@ impl<'a> Resolve<'a> {
         }
 
         let mut entries = vec![];
+        let mut acts = None;
         for agent in agents {
             // What the caller pinned below this agent: one level down, for whatever is bound
             // on it that declares the key.
@@ -1624,14 +1780,8 @@ impl<'a> Resolve<'a> {
                         "No implementation found for dependency demand {slot} on agent {agent}"
                     )));
                 };
-                // A call through this binding goes to one of its agents, picked per call. That
-                // is no way to choose whose state a stateful action reads or changes, so the
-                // run is refused here, before it starts, and not at the call in its middle.
-                if *stateful && matched > 1 {
-                    return Err(BackendError::Refused(format!(
-                        "{STATEFUL_BINDS_ONE}: {slot} of dependency {} is {name}, which is stateful, and {matched} agents answer the dependency. Bind it to one.",
-                        dependency.key
-                    )));
+                if *stateful && acts.is_none() {
+                    acts = Some(format!("{slot} of dependency {} is {name}", dependency.key));
                 }
                 // The action is there by its key; it also has to take and return what is
                 // demanded, or the call made through this binding fails inside the agent.
@@ -1678,7 +1828,25 @@ impl<'a> Resolve<'a> {
             }
             entries.push(entry);
         }
-        Ok(entries)
+        Ok((entries, acts))
+    }
+}
+
+/// A call through a binding goes to one of its agents, picked per call. That is no way to choose
+/// whose state a stateful action reads or changes, so the run is refused here, before it starts,
+/// and not at the call in its middle. `matched` is before the cap: a cap of one does not say
+/// which one.
+fn one_if_stateful(
+    dependency: &DependencyRow,
+    stateful: Option<String>,
+    matched: usize,
+) -> BackendResult<()> {
+    match stateful {
+        Some(what) if matched > 1 => Err(BackendError::Refused(format!(
+            "{STATEFUL_BINDS_ONE}: {what}, which is stateful, and {matched} agents answer the dependency {}. Bind it to one.",
+            dependency.key
+        ))),
+        _ => Ok(()),
     }
 }
 
