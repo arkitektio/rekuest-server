@@ -465,6 +465,10 @@ UNLOCK
 - **Chains through hand-off zones**: a route of several movers, found over taught routes.
 - **Observed places**: a placement says whether it was reported, observed (a barcode) or carried
   by hand.
+- **Whichever instrument is free**: of two microscopes the mover was taught the way to, the run takes
+  the free one, as `racks.free()` does a place, and keeps it for the way back.
+- **Teach what is missing**: a workflow's untaught or stale routes one after the other, once a bench
+  was moved; maybe only confirmed by driving them.
 
 ## Roles
 
