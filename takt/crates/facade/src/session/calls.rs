@@ -65,34 +65,60 @@ const RUNNING: &str = "running";
 
 /// How long a request sent again waits for the first one's answer.
 const AWAIT_FIRST: Duration = Duration::from_secs(60);
+/// The same for an assign, which is then made again: its reference finds the task the first one
+/// made, if it made one (the replica that ran it may be gone).
+const AWAIT_FIRST_ASSIGN: Duration = Duration::from_secs(5);
 
 /// Run one call and keep its answer. `None` for a frame that is not a call.
 ///
 /// The request id is claimed before the call runs (`SET NX`), so the same request sent again
 /// (a window back while its call still ran) waits for the first one's answer instead of doing
-/// the call a second time, and is answered with it.
+/// the call a second time, and is answered with it. An assign needs neither redis nor the first
+/// one to come back: its reference makes it once.
 pub async fn run(ctx: &Context, who: &Who, frame: ClientFrame) -> Option<Answer> {
     let request = frame.request()?.to_owned();
     let key = memory_key(ctx, who, &request);
     let mut redis = ctx.redis.clone();
     let seconds = ctx.settings.session.request_memory.as_secs().max(1);
-    let claimed: Option<String> = redis::cmd("SET")
+    let assign = matches!(frame, ClientFrame::Assign { .. });
+    let claimed: redis::RedisResult<Option<String>> = redis::cmd("SET")
         .arg(&key)
         .arg(RUNNING)
         .arg("NX")
         .arg("EX")
         .arg(seconds)
         .query_async(&mut redis)
-        .await
-        .unwrap_or(None);
-    if claimed.is_none() {
+        .await;
+    let mut patience = if assign {
+        AWAIT_FIRST_ASSIGN
+    } else {
+        AWAIT_FIRST
+    };
+    let claimed = match claimed {
+        Ok(claimed) => claimed.is_some(),
+        Err(e) => {
+            tracing::error!("claiming a session request failed: {e}");
+            if !assign {
+                return Some(Answer::Refused {
+                    request,
+                    error: "The server could not take this just now; ask again.".into(),
+                });
+            }
+            patience = Duration::ZERO;
+            false
+        }
+    };
+    if !claimed {
         // Asked before: its answer, once there.
-        let deadline = tokio::time::Instant::now() + AWAIT_FIRST;
+        let deadline = tokio::time::Instant::now() + patience;
         loop {
             if let Some(answer) = remembered(ctx, who, &request).await {
                 return Some(answer);
             }
             if tokio::time::Instant::now() >= deadline {
+                if assign {
+                    break;
+                }
                 return Some(Answer::Refused {
                     request,
                     error: "This request is still being handled; ask again later.".into(),
@@ -101,7 +127,7 @@ pub async fn run(ctx: &Context, who: &Who, frame: ClientFrame) -> Option<Answer>
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
-    let answer = match call(ctx, who, frame).await {
+    let answer = match call(ctx, who, frame, !claimed).await {
         Ok(answer) => answer,
         Err(e) => refused(&request, e),
     };
@@ -109,21 +135,30 @@ pub async fn run(ctx: &Context, who: &Who, frame: ClientFrame) -> Option<Answer>
     Some(answer)
 }
 
-async fn call(ctx: &Context, who: &Who, frame: ClientFrame) -> Result<Answer, BackendError> {
+/// Do a call. `again`: it may have been done before, by someone who could not say so.
+async fn call(
+    ctx: &Context,
+    who: &Who,
+    frame: ClientFrame,
+    again: bool,
+) -> Result<Answer, BackendError> {
     let accepted = |request: String, result: Value| Answer::Accepted { request, result };
     match frame {
         ClientFrame::Assign {
             request,
-            input,
+            mut input,
             deadman,
         } => {
+            if input.reference().is_none() {
+                input.reference = Some(request.clone());
+            }
             let assigned =
                 backend::assign_with_status(ctx, &who.principal, &input, AssignOrigin::default())
                     .await?;
             if let Some(seconds) = deadman {
                 // The task exists whatever arming does: one that already ended has nothing to
                 // be tied to, and an assign is never answered "refused" for a task it made.
-                if assigned.created {
+                if assigned.created || again {
                     if let Err(e) = arm(ctx, who, assigned.task, Some(seconds)).await {
                         tracing::info!(
                             task = assigned.task,

@@ -522,6 +522,63 @@ pub async fn list_snapshot(ctx: &Context, who: &Who, bound: &Bound) -> Result<Va
     Ok(json!({ "rows": rows }))
 }
 
+/// The database's clock, which its rows are dated by.
+pub async fn now(ctx: &Context) -> Result<DateTime<Utc>, sqlx::Error> {
+    sqlx::query_scalar("SELECT now()").fetch_one(&ctx.db).await
+}
+
+/// The rows of a list topic that changed after `since`, oldest change first, at most `limit`
+/// (the newest). An agent has no date of change: all of the topic's.
+pub async fn list_changes(
+    ctx: &Context,
+    who: &Who,
+    bound: &Bound,
+    since: DateTime<Utc>,
+    limit: i64,
+) -> Result<Vec<Value>, sqlx::Error> {
+    // An ended task is found by its end, an open one among the open ones: both are indexed.
+    const ROOT_CHANGED: &str = "t.root_id IS NULL AND ((t.is_done AND t.finished_at > $3)
+        OR (NOT t.is_done AND t.updated_at > $3))";
+    let (filter, key) = match &bound.topic {
+        Topic::TasksMine => (format!("t.caller_id = $1 AND {ROOT_CHANGED}"), who.caller),
+        Topic::TasksOrg => (
+            format!(
+                "t.caller_id IN (SELECT id FROM facade_caller WHERE organization_id = $1)
+                 AND {ROOT_CHANGED}"
+            ),
+            who.organization,
+        ),
+        Topic::Children(task) => (
+            "(t.root_id = $1 OR t.parent_id = $1) AND t.updated_at > $3".to_owned(),
+            *task,
+        ),
+        Topic::AgentTasks(agent) => ("t.agent_id = $1 AND t.updated_at > $3".to_owned(), *agent),
+        Topic::Latest { .. } => {
+            let Some(implementation) = bound.implementation else {
+                return Ok(vec![]);
+            };
+            (
+                "t.id = (SELECT id FROM facade_task WHERE implementation_id = $1
+                          ORDER BY created_at DESC, id DESC LIMIT 1) AND t.updated_at > $3"
+                    .to_owned(),
+                implementation,
+            )
+        }
+        Topic::AgentsOrg => return agent_rows(ctx, who.organization, limit).await,
+        _ => return Ok(vec![]),
+    };
+    let rows: Vec<TaskRow> = sqlx::query_as(&format!(
+        "SELECT {TASK_COLUMNS} FROM facade_task t WHERE {filter}
+          ORDER BY t.updated_at DESC LIMIT $2"
+    ))
+    .bind(key)
+    .bind(limit)
+    .bind(since)
+    .fetch_all(&ctx.db)
+    .await?;
+    Ok(rows.into_iter().rev().map(TaskRow::change).collect())
+}
+
 #[derive(sqlx::FromRow)]
 struct AgentRow {
     id: i64,
@@ -797,6 +854,31 @@ pub async fn patches_after(
         return Ok(None);
     }
     Ok(Some(rows.into_iter().map(PatchRow::payload).collect()))
+}
+
+/// The revisions recorded for a state topic in `session`, after `after` and up to `upto`.
+pub async fn patch_revisions(
+    ctx: &Context,
+    bound: &Bound,
+    session: i64,
+    after: i64,
+    upto: i64,
+) -> Result<Vec<i64>, sqlx::Error> {
+    let (filter, key) = match (&bound.topic, bound.state) {
+        (Topic::State { .. }, Some(state)) => ("state_id = $1", state),
+        (Topic::States(agent), _) => ("agent_id = $1", *agent),
+        _ => return Ok(vec![]),
+    };
+    sqlx::query_scalar(&format!(
+        "SELECT global_rev::bigint FROM facade_patch
+          WHERE {filter} AND session_id = $2 AND global_rev > $3 AND global_rev <= $4"
+    ))
+    .bind(key)
+    .bind(session)
+    .bind(after)
+    .bind(upto)
+    .fetch_all(&ctx.db)
+    .await
 }
 
 #[cfg(test)]

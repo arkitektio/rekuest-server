@@ -132,7 +132,8 @@ session and topic, the window never sees it. Each topic has **one** cursor kind,
 
 Lists (`tasks:*`, `agents:org`, `agent:*/tasks`) carry no cursor on purpose: what a list needs
 after a gap is its **current** rows, not every change it missed. A resume sends the window's
-rows (their `revision` included) as a `RESYNC`, then live changes.
+rows (their `revision` included) as a `RESYNC`, then live changes; while connected, the check
+(§5.3) sends the rows whose change was lost.
 
 ## 5. Reconnect guarantees
 
@@ -148,8 +149,9 @@ This is the part a client builds on. Stated per topic kind, then how each is kep
    receives every patch after the last one it received, in order. If the agent restarted meanwhile
    (a new agent session), or the patches were pruned, it receives a `RESYNC` with the current value
    instead.
-3. **Lists converge.** After a resume the window holds the list's current rows; changes in between
-   are not replayed one by one, only their result.
+3. **Lists converge.** After a resume the window holds the list's current rows, and while connected
+   it does within one `watch_check` of a lost change; changes in between are not replayed one by
+   one, only their result.
 4. **Past the grace, nothing is half-kept.** A session that expired is gone with its watches; the
    window starts a new one and gets snapshots. It never has to merge an old view with a new one.
 5. **A request sent is answered once in effect.** An `ASSIGN` re-sent with the same `reference`
@@ -226,6 +228,17 @@ it. So takt checks its own watches every `limits.watch_check` (default 30 s): pe
 compares the cursor sent with the task's counter in Postgres (one query for all of a session's
 tasks) and sends what is missing. `INQUIRE` stays for a person who wants to know now.
 
+The same check covers the other topics:
+
+- **States:** patches after the cursor are sent. One *before* it that was never sent (a `state:`
+  topic cannot see it live, its revisions skip the other states') means the window patched on
+  without it: the state comes whole, `RESYNC` (`"out_of_order"`).
+- **Lists:** rows changed since the last look and not sent as they are now come as `update`; an
+  agent that is gone as `delete`; a `latest:` whose run changed as a `RESYNC`.
+- **A topic that could not be read** (the database or redis failed) is refused once with "The server
+  could not follow this just now." and tried again on every check; its `RESYNC` says it is back.
+  Nothing of it is sent in between.
+
 ### 5.4 Resume: the window says one number
 
 takt has to know how far the window really got, not how far it sent: what was in flight when the
@@ -252,7 +265,9 @@ few seconds that does not happen.
 
 - **`ASSIGN`** is idempotent on `(caller, reference)`, the existing unique constraint. The
   orkestrator generates the reference before sending and keeps it until `ASSIGNED` arrives (it
-  waits on the request anyway); after a reconnect it re-sends every unanswered `ASSIGN`.
+  waits on the request anyway); after a reconnect it re-sends every unanswered `ASSIGN`. One sent
+  without a reference takes its `request` id as one. A re-sent `ASSIGN` whose first run gives no
+  answer within 5 s (its replica died, redis is away) is made again: the reference finds the task.
 - **Control, decide, inquire** carry a `request` id. The answer is kept in redis under
   `(session's caller, request)` for `limits.request_memory` (default 10 min): a re-send within it
   gets the kept answer instead of being applied again. Today a second cancel of a task is refused

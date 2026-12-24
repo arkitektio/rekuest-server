@@ -27,7 +27,7 @@ use crate::context::Context;
 use crate::session::calls;
 use crate::session::frames::{close, reason, Answer, ClientFrame, Limits, ServerFrame};
 use crate::session::registry::{self, Saved};
-use crate::session::topics::{self, Bound, Cursor, Topic, Who};
+use crate::session::topics::{self, Bound, Cursor, Topic, WatchError, Who};
 
 /// What a window must hold to watch.
 const READ_SCOPE: &str = "rekuest_read";
@@ -89,7 +89,17 @@ struct Watch {
     /// arrived out of order, and the window's state can no longer be patched into shape.
     state_floor: i64,
     state_sent: VecDeque<i64>,
+    /// Its snapshot or catch-up failed: nothing of it is sent until one succeeds.
+    broken: bool,
+    /// List topics: when its rows were last read (the database's clock), and what the window
+    /// has of each, by id (a task's revision, an agent without its `last_seen`).
+    read_at: Option<DateTime<Utc>>,
+    rows: HashMap<String, Value>,
 }
+
+/// How far behind its last look a list's check reads: a change is dated at its transaction's
+/// start and seen at its commit.
+const CHECK_MARGIN: chrono::Duration = chrono::Duration::seconds(10);
 
 /// How many state revisions a watch remembers having sent.
 const STATE_SENT_LIMIT: usize = 1024;
@@ -200,6 +210,7 @@ pub async fn serve(ctx: Context, socket: WebSocket) {
         watches: HashMap::new(),
         generation: 0,
         backed_up: HashSet::new(),
+        unbound: HashSet::new(),
         taken_over: false,
     };
     if let Err(e) = session.open(named, last_pos, &client_info).await {
@@ -293,6 +304,8 @@ struct Session {
     generation: u64,
     /// Topics whose items are held back while the window cannot keep up.
     backed_up: HashSet<String>,
+    /// Topics the server had trouble starting to follow: tried again by the check.
+    unbound: HashSet<String>,
     /// Another connection took this session over.
     taken_over: bool,
 }
@@ -343,10 +356,14 @@ impl Session {
     async fn resume(&mut self, saved: Saved, last_pos: u64) -> Result<(), sqlx::Error> {
         self.next_pos = saved.next_pos.max(1);
         self.acked_pos = saved.acked_pos;
-        self.claim().await;
+        // Kept as it was until it is caught up: a connection that ends in between loses nothing.
+        self.acked = saved.watches.clone();
+        self.answers = saved.answers.into();
+        let watched = self.acked.keys().cloned().collect();
+        self.persist_watching(None, watched, true).await;
         self.welcome(true);
         // What the window may not have received: answered again (it knows them by request).
-        for (pos, answer) in saved.answers {
+        for (pos, answer) in std::mem::take(&mut self.answers) {
             if pos > last_pos {
                 self.answer(answer);
             }
@@ -374,6 +391,14 @@ impl Session {
 
     /// The socket is gone: keep the session for its grace, and end it when nobody took it back.
     async fn leave(&mut self) {
+        if !self.taken_over {
+            // A cursor past a lost patch would hide it from the resume: sent whole then.
+            for name in self.watches.keys().cloned().collect::<Vec<_>>() {
+                if !matches!(self.state_has_hole(&name).await, Ok(false)) {
+                    self.acked.insert(name, None);
+                }
+            }
+        }
         for (_, watch) in self.watches.drain() {
             drop_watch(&self.ctx, watch).await;
         }
@@ -406,7 +431,7 @@ impl Session {
 
     /// Keep the session for a resume; false when another connection took it over.
     async fn persist(&self, left_at: Option<DateTime<Utc>>) -> bool {
-        let watched: Vec<String> = self.watches.keys().cloned().collect();
+        let watched = self.watches.keys().chain(&self.unbound).cloned().collect();
         self.persist_watching(left_at, watched, false).await
     }
 
@@ -588,6 +613,7 @@ impl Session {
                 }
                 self.acked.remove(&topic);
                 self.backed_up.remove(&topic);
+                self.unbound.remove(&topic);
                 if !self.persist(None).await {
                     self.superseded();
                     return false;
@@ -659,7 +685,9 @@ impl Session {
             if let Cursor::State { rev, .. } = cursor {
                 watch.state_sent.push_back(rev);
                 if watch.state_sent.len() > STATE_SENT_LIMIT {
-                    watch.state_sent.pop_front();
+                    if let Some(forgotten) = watch.state_sent.pop_front() {
+                        watch.state_floor = watch.state_floor.max(forgotten);
+                    }
                 }
             }
         }
@@ -676,6 +704,7 @@ impl Session {
         self.record(pos, Some(topic.to_owned()), Some(cursor));
         if let Some(watch) = self.watches.get_mut(topic) {
             watch.cursor = cursor;
+            watch.broken = false;
             if let Cursor::State { rev, .. } = cursor {
                 watch.state_floor = rev;
                 watch.state_sent.clear();
@@ -756,24 +785,24 @@ impl Session {
         };
         let bound = match topics::bind(&self.ctx, &self.who, topic).await {
             Ok(bound) => bound,
-            Err(e) => {
-                self.refuse_watch(&name, &e.to_string());
+            Err(WatchError::Refused(e)) => {
+                self.unbound.remove(&name);
+                self.acked.remove(&name);
+                self.refuse_watch(&name, &e);
                 return;
             }
+            Err(e) => return self.not_now(&name, &e),
         };
         let (channel, mut inbox) = match self.ctx.channel_layer.subscribe("specific").await {
             Ok(subscribed) => subscribed,
-            Err(e) => {
-                tracing::error!("a session channel failed: {e}");
-                self.refuse_watch(&name, "The server could not follow this just now.");
-                return;
-            }
+            Err(e) => return self.not_now(&name, &e),
         };
         for group in &bound.groups {
             if let Err(e) = self.ctx.channel_layer.group_add(group, &channel).await {
                 tracing::error!(group, "joining a group failed: {e}");
             }
         }
+        self.unbound.remove(&name);
         self.generation += 1;
         let generation = self.generation;
         let forward = self.inbox_tx.clone();
@@ -802,6 +831,9 @@ impl Session {
                 forwarder,
                 state_floor: 0,
                 state_sent: VecDeque::new(),
+                broken: false,
+                read_at: None,
+                rows: HashMap::new(),
             },
         );
         self.acked.entry(name.clone()).or_insert(None);
@@ -898,9 +930,26 @@ impl Session {
         }
     }
 
+    /// A topic could not be brought up to date: the window is told once, and the check tries
+    /// again until it can be.
     fn failed(&mut self, name: &str, e: impl std::fmt::Display) {
         tracing::error!(topic = name, "catching a topic up failed: {e}");
-        self.refuse_watch(name, "The server could not follow this just now.");
+        let told = self
+            .watches
+            .get_mut(name)
+            .is_some_and(|watch| std::mem::replace(&mut watch.broken, true));
+        if !told {
+            self.refuse_watch(name, "The server could not follow this just now.");
+        }
+    }
+
+    /// As `failed`, for a topic there is no watch of yet.
+    fn not_now(&mut self, name: &str, e: &dyn std::fmt::Display) {
+        tracing::error!(topic = name, "following a topic failed: {e}");
+        self.acked.entry(name.to_owned()).or_insert(None);
+        if self.unbound.insert(name.to_owned()) {
+            self.refuse_watch(name, "The server could not follow this just now.");
+        }
     }
 
     /// Send a topic whole (`RESYNC`), and start its cursor there.
@@ -909,6 +958,11 @@ impl Session {
             return;
         };
         let limit = self.ctx.settings.session.replay_max;
+        // Before the rows: what changes while they are read is looked at again.
+        let read_at = match &bound.topic {
+            Topic::Task(_) | Topic::State { .. } | Topic::States(_) => None,
+            _ => topics::now(&self.ctx).await.ok(),
+        };
         let found = match &bound.topic {
             Topic::Task(task) => topics::task_snapshot(&self.ctx, *task, limit)
                 .await
@@ -922,9 +976,47 @@ impl Session {
                 .map_err(|e| e.to_string()),
         };
         match found {
-            Ok((snapshot, cursor)) => self.resync(name, why, snapshot, cursor),
+            Ok((snapshot, cursor)) => {
+                if let Some(watch) = self.watches.get_mut(name) {
+                    watch.read_at = read_at;
+                    watch.rows.clear();
+                }
+                let rows = snapshot["rows"].as_array().into_iter().flatten();
+                for row in rows.chain(snapshot.get("latest")) {
+                    self.note_row(name, row);
+                }
+                self.resync(name, why, snapshot, cursor)
+            }
             Err(e) => self.failed(name, e),
         }
+    }
+
+    /// Remember what the window has of a list's row; whether that is news.
+    fn note_row(&mut self, name: &str, row: &Value) -> bool {
+        let Some((watch, id)) = self.watches.get_mut(name).zip(row["id"].as_str()) else {
+            return true;
+        };
+        let has = match row.get("revision") {
+            Some(revision) => revision.clone(),
+            None => {
+                let mut agent = row.clone();
+                if let Some(fields) = agent.as_object_mut() {
+                    fields.remove("last_seen");
+                }
+                agent
+            }
+        };
+        watch.rows.insert(id.to_owned(), has.clone()) != Some(has)
+    }
+
+    /// A change of a list: remembered, then sent.
+    fn list_item(&mut self, name: &str, item: Value) {
+        for change in ["create", "update"] {
+            if item[change].is_object() {
+                self.note_row(name, &item[change]);
+            }
+        }
+        self.data(name, item, Cursor::List);
     }
 
     /// One message of a topic's channel.
@@ -932,7 +1024,7 @@ impl Session {
         let Some(watch) = self.watches.get(name) else {
             return;
         };
-        if watch.generation != generation {
+        if watch.generation != generation || watch.broken {
             return;
         }
         let topic = watch.bound.topic.clone();
@@ -953,17 +1045,17 @@ impl Session {
             }
             Topic::TasksMine | Topic::TasksOrg | Topic::Latest { .. } => {
                 if let Some(payload) = kante::channel::payload_of(&message, channels::TASK_EVENT) {
-                    self.data(name, payload.clone(), Cursor::List);
+                    self.list_item(name, payload.clone());
                 }
             }
             Topic::Children(_) => {
                 if let Some(payload) = kante::channel::payload_of(&message, channels::CHILD_TASK) {
-                    self.data(name, payload.clone(), Cursor::List);
+                    self.list_item(name, payload.clone());
                 }
             }
             Topic::AgentTasks(_) => {
                 if let Some(payload) = kante::channel::payload_of(&message, channels::AGENT_TASK) {
-                    self.data(name, payload.clone(), Cursor::List);
+                    self.list_item(name, payload.clone());
                 }
             }
             Topic::AgentsOrg => {
@@ -977,7 +1069,7 @@ impl Session {
                             Ok(row) if !row.is_null() => {
                                 let mut item = serde_json::Map::new();
                                 item.insert(change.to_owned(), row);
-                                self.data(name, Value::Object(item), Cursor::List)
+                                self.list_item(name, Value::Object(item))
                             }
                             Ok(_) => {}
                             Err(e) => tracing::error!("reading an agent failed: {e}"),
@@ -1046,7 +1138,7 @@ impl Session {
                             self.snapshot(name, reason::TOO_FAR_BEHIND).await;
                             return;
                         }
-                        Err(e) => tracing::error!(topic = name, "filling a state gap failed: {e}"),
+                        Err(e) => return self.failed(name, e),
                     }
                 }
                 self.data(
@@ -1100,7 +1192,8 @@ impl Session {
                         self.data(name, item, cursor);
                     }
                 }
-                Err(e) => tracing::error!(task, "filling a task's gap failed: {e}"),
+                // Sending this one would move the cursor past what is missing.
+                Err(e) => return self.failed(name, e),
             }
         }
         let Cursor::Seq { max, .. } = cursor else {
@@ -1116,18 +1209,29 @@ impl Session {
         );
     }
 
-    /// Look for what the live feed lost (§5.3): a task's newest events, a state's patches.
+    /// Look for what the live feed lost (§5.3): a task's newest events, a state's patches, a
+    /// list's changed rows; and try again what could not be followed.
     async fn check_watches(&mut self) {
+        for name in self.unbound.clone() {
+            let cursor = self.acked.get(&name).copied().flatten();
+            self.watch(name, cursor).await;
+        }
         let names: Vec<String> = self.watches.keys().cloned().collect();
         for name in names {
             if self.backed_up.contains(&name) {
                 continue;
             }
-            let Some((bound, cursor)) =
-                self.watches.get(&name).map(|w| (w.bound.clone(), w.cursor))
+            let Some((bound, cursor, broken)) = self
+                .watches
+                .get(&name)
+                .map(|w| (w.bound.clone(), w.cursor, w.broken))
             else {
                 continue;
             };
+            if broken {
+                self.snapshot(&name, reason::TOO_FAR_BEHIND).await;
+                continue;
+            }
             match (&bound.topic, cursor) {
                 (Topic::Task(task), Cursor::Seq { confirmed, max }) => {
                     let Ok(Some(upto)) = topics::task_event_seq(&self.ctx, *task).await else {
@@ -1157,11 +1261,124 @@ impl Session {
                         Err(e) => tracing::error!(task, "checking a task failed: {e}"),
                     }
                 }
-                (Topic::State { .. } | Topic::States(_), Cursor::State { session, rev }) => {
-                    self.catch_up(&name, Some(Cursor::State { session, rev }))
-                        .await;
+                (
+                    Topic::State { agent, .. } | Topic::States(agent),
+                    Cursor::State { session: None, .. },
+                ) => {
+                    // Nothing reported yet: news once there is a session.
+                    if let Ok(Some(_)) = topics::current_state_session(&self.ctx, *agent).await {
+                        self.snapshot(&name, reason::AGENT_RESTARTED).await;
+                    }
                 }
+                (
+                    Topic::State { .. } | Topic::States(_),
+                    Cursor::State {
+                        session: Some(_), ..
+                    },
+                ) => match self.state_has_hole(&name).await {
+                    Ok(true) => self.snapshot(&name, reason::OUT_OF_ORDER).await,
+                    Ok(false) => self.catch_up(&name, Some(cursor)).await,
+                    Err(e) => tracing::error!(topic = name, "checking a state failed: {e}"),
+                },
+                (_, Cursor::List) => self.check_list(&name, &bound).await,
                 _ => {}
+            }
+        }
+    }
+
+    /// Whether a patch before the newest one sent was never sent: a window that patches on
+    /// without it holds a wrong value. What was looked at is not looked at again.
+    async fn state_has_hole(&mut self, name: &str) -> Result<bool, sqlx::Error> {
+        let Some(watch) = self.watches.get_mut(name) else {
+            return Ok(false);
+        };
+        let Cursor::State {
+            session: Some(session),
+            rev,
+        } = watch.cursor
+        else {
+            return Ok(false);
+        };
+        let floor = watch.state_floor;
+        if rev <= floor {
+            return Ok(false);
+        }
+        let recorded =
+            topics::patch_revisions(&self.ctx, &watch.bound, session, floor, rev).await?;
+        let sent: HashSet<i64> = watch.state_sent.iter().copied().collect();
+        if recorded.iter().any(|rev| !sent.contains(rev)) {
+            return Ok(true);
+        }
+        watch.state_floor = rev;
+        watch.state_sent.clear();
+        Ok(false)
+    }
+
+    /// Send a list's rows that changed since they were last read and that the window was not
+    /// sent as they are now: a start, an end or a change whose message was lost.
+    async fn check_list(&mut self, name: &str, bound: &Bound) {
+        let limit = self.ctx.settings.session.list_snapshot;
+        let since = self.watches.get(name).and_then(|watch| watch.read_at);
+        let found = async {
+            let now = topics::now(&self.ctx).await?;
+            let since = since.unwrap_or(now) - CHECK_MARGIN;
+            topics::list_changes(&self.ctx, &self.who, bound, since, limit)
+                .await
+                .map(|rows| (now, rows))
+        }
+        .await;
+        let (now, rows) = match found {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::error!(topic = name, "checking a list failed: {e}");
+                return;
+            }
+        };
+        if let Some(watch) = self.watches.get_mut(name) {
+            watch.read_at = Some(now);
+        }
+        // More than one look reads: the list as it is now.
+        if rows.len() as i64 >= limit && !matches!(bound.topic, Topic::AgentsOrg) {
+            self.snapshot(name, reason::TOO_FAR_BEHIND).await;
+            return;
+        }
+        // An agent the window has and the organization no longer: its deletion was lost.
+        if matches!(bound.topic, Topic::AgentsOrg) && (rows.len() as i64) < limit {
+            let there: HashSet<&str> = rows.iter().filter_map(|row| row["id"].as_str()).collect();
+            let mut gone = Vec::new();
+            if let Some(watch) = self.watches.get_mut(name) {
+                gone.extend(
+                    watch
+                        .rows
+                        .keys()
+                        .filter(|id| !there.contains(id.as_str()))
+                        .cloned(),
+                );
+                watch.rows.retain(|id, _| there.contains(id.as_str()));
+            }
+            for id in gone {
+                self.data(name, json!({ "delete": id }), Cursor::List);
+            }
+        }
+        let known: HashSet<String> = rows
+            .iter()
+            .filter_map(|row| row["id"].as_str().map(str::to_owned))
+            .collect();
+        for row in rows {
+            if !self.note_row(name, &row) {
+                continue;
+            }
+            if matches!(bound.topic, Topic::Latest { .. }) {
+                // A run is shown with what it returned: whole, not its row alone.
+                self.snapshot(name, reason::TOO_FAR_BEHIND).await;
+                return;
+            }
+            self.data(name, json!({ "update": row }), Cursor::List);
+        }
+        // The next look reads nothing older than these: a long session forgets the rest.
+        if !matches!(bound.topic, Topic::AgentsOrg | Topic::Latest { .. }) {
+            if let Some(watch) = self.watches.get_mut(name) {
+                watch.rows.retain(|id, _| known.contains(id));
             }
         }
     }

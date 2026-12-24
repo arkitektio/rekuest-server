@@ -702,6 +702,10 @@ async fn every_list_topic_starts_with_its_rows_and_follows() {
     while by_topic.len() < 3 {
         let frame = recv(&mut socket).await;
         assert_eq!(frame["type"], "DATA", "{frame}");
+        let topic = frame["topic"].as_str().unwrap_or_default();
+        if topic.starts_with("tasks:") && frame["item"]["event"].is_null() {
+            continue; // the check's
+        }
         by_topic.insert(
             frame["topic"].as_str().unwrap().to_owned(),
             frame["item"].clone(),
@@ -1098,4 +1102,68 @@ async fn a_state_patch_after_a_newer_one_resends_the_state_whole() {
         (Some("RESYNC"), Some("out_of_order")),
         "{resync}"
     );
+}
+
+/// A state's revisions skip the other states', so a lost patch shows only in the check.
+#[tokio::test]
+async fn a_lost_state_patch_before_a_newer_one_resends_the_state_whole() {
+    let tokens = Tokens::new();
+    let Some(ctx) = context(&tokens).await else {
+        return;
+    };
+    let url = serve(&ctx).await;
+    let (agent, state, session) = agent_with_state(&ctx, &tokens).await;
+
+    let mut socket = connect(&url).await;
+    hello(&mut socket, &tokens.reader(), None, 0).await;
+    first_frame(&mut socket, &format!("state:{agent}/plate")).await;
+    // Revision 2 recorded, its broadcast lost; revision 3 arrives.
+    sqlx::query(
+        "INSERT INTO facade_patch (interface, timestamp, global_rev, agent_id, session_id, state_id, ops, qualifiers)
+         VALUES ('plate', now(), 2, $1, $2, $3, '[{\"op\": \"replace\", \"path\": \"/barcode\", \"value\": \"A2\"}]', '[]')",
+    )
+    .bind(agent)
+    .bind(session)
+    .bind(state)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    report(&ctx, agent, state_patch(3, "A3")).await;
+    // Whole again, unless a check came between the two and sent 2 in its place.
+    let mut frame = recv(&mut socket).await;
+    if frame["item"]["global_rev"] == 3 {
+        frame = recv(&mut socket).await;
+    }
+    assert!(
+        frame["reason"] == "out_of_order" || frame["item"]["global_rev"] == 2,
+        "{frame}"
+    );
+}
+
+#[tokio::test]
+async fn a_list_row_whose_change_was_lost_is_sent_by_the_check() {
+    let tokens = Tokens::new();
+    let Some(ctx) = context(&tokens).await else {
+        return;
+    };
+    let url = serve(&ctx).await;
+    let (agent, action) = agent(&ctx, &tokens).await;
+    let caller = caller_of(&ctx, &tokens, "caller").await;
+    let task = task(&ctx, agent, action, Some(caller)).await;
+
+    let mut socket = connect(&url).await;
+    hello(&mut socket, &tokens.caller(), None, 0).await;
+    first_frame(&mut socket, "tasks:mine").await;
+    // Ended, and nothing said so.
+    sqlx::query(
+        "UPDATE facade_task SET is_done = true, finished_at = now(), updated_at = now(),
+                revision = revision + 1 WHERE id = $1",
+    )
+    .bind(task)
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    let found = recv(&mut socket).await;
+    assert_eq!(found["item"]["update"]["id"], task.to_string(), "{found}");
+    assert_eq!(found["item"]["update"]["is_done"], true);
 }
