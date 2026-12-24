@@ -117,9 +117,9 @@ async fn implementation(ctx: &Context, agent: i64) -> i64 {
         json!([{"key": "x", "kind": "INT", "nullable": false, "effects": [], "validators": []}]);
     let action: i64 = sqlx::query_scalar(
         "INSERT INTO facade_action (defined_at, key, version, pure, idempotent, allow_probe, stateful,
-                                    kind, port_groups, name, description, scope, is_dev, hash, args, returns,
+                                    kind, name, description, scope, hash, args, returns,
                                     arg_count, return_count, app_id, organization_id)
-         SELECT now(), 'move', '1', false, false, false, false, 'FUNCTION', '[]', 'Move', '', 'GLOBAL', false, $2,
+         SELECT now(), 'move', '1', false, false, false, false, 'FUNCTION', 'Move', '', 'GLOBAL', $2,
                 $3, '[]', 1, 0, a.app_id, a.organization_id FROM facade_agent a WHERE a.id = $1
          RETURNING id",
     )
@@ -130,11 +130,11 @@ async fn implementation(ctx: &Context, agent: i64) -> i64 {
     .await
     .unwrap();
     sqlx::query_scalar(
-        "INSERT INTO facade_implementation (interface, higher_order_config, params, created_at,
+        "INSERT INTO facade_implementation (interface, higher_order_config, created_at,
                                             updated_at, diagnostics, needs_token, provenance_audience,
                                             effects, execution, action_id, agent_id,
                                             dynamic_asks, dynamic_calls, dynamic_informs)
-         SELECT 'move', '{}', '{}', now(), now(), '[]', true, '[\"mikro\"]', 'UNKNOWN', 'PLAIN',
+         SELECT 'move', '{}', now(), now(), '[]', true, '[\"mikro\"]', 'UNKNOWN', 'PLAIN',
                 $2, a.id, true, true, true FROM facade_agent a WHERE a.id = $1
          RETURNING id",
     )

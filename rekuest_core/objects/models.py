@@ -125,38 +125,6 @@ class ChoiceReturnWidgetModel(ReturnWidgetModel):
 ReturnWidgetModelUnion: TypeAlias = CustomReturnWidgetModel | ChoiceReturnWidgetModel
 
 
-class EffectModel(BaseModel):
-    kind: str
-    call: "UtilCallModel"
-    dependencies: list[str]
-    source: str | None = None
-
-
-class MessageEffectModel(EffectModel):
-    kind: Literal["MESSAGE"]
-    message: str
-
-
-class HideEffectModel(EffectModel):
-    kind: Literal["HIDE"]
-    fade: bool = True
-
-
-class CustomEffectModel(EffectModel):
-    kind: Literal["CUSTOM"]
-
-
-EffectModelUnion: TypeAlias = MessageEffectModel | HideEffectModel | CustomEffectModel
-
-
-class PortGroupModel(BaseModel):
-    key: str
-    title: str | None
-    description: str | None
-    effects: list[EffectModelUnion] | None = None
-    ports: list[str]
-
-
 class ValidatorModel(BaseModel):
     call: "UtilCallModel"
     dependencies: list[str] | None = []
@@ -201,7 +169,6 @@ class PortModel(BaseModel):
     description: str | None = None
     identifier: str | None = None
     nullable: bool = False
-    effects: list[EffectModelUnion] | None = None
     children: list["PortModel"] | None = None
     choices: list[ChoiceModel] | None = None
     reference_unit: str | None = None
@@ -229,14 +196,12 @@ class DefinitionModel(BaseModel):
     name: str
     kind: enums.ActionKind
     description: str | None
-    port_groups: list[PortGroupModel]
     collections: list[str]
     scope: enums.ActionScope
     is_test_for: list[str]
     tests: list[str]
     protocols: list[str]
     defined_at: datetime.datetime
-    is_dev: bool = False
     args: list[ArgPortModel]
     returns: list[ReturnPortModel]
     optimistics: list[OptimisticModel] | None = None
@@ -419,7 +384,6 @@ class BlokLocalModel(BaseModel):
     description: str | None = None
     identifier: str | None = None
     nullable: bool = False
-    effects: list[EffectModelUnion] | None = None
     children: list[ArgPortModel] | None = None
     choices: list[ChoiceModel] | None = None
     reference_unit: str | None = None

@@ -132,9 +132,8 @@ pub fn port_type(port: &ArgPortInputModel) -> Typed {
         .collect()
 }
 
-/// What `like` leaves of the argument's port: validators and effects name the action's other
-/// arguments.
-const BORROW_EXCLUDED: [&str; 4] = ["key", "default", "validators", "effects"];
+/// What `like` leaves of the argument's port: validators name the action's other arguments.
+const BORROW_EXCLUDED: [&str; 3] = ["key", "default", "validators"];
 
 /// A `<local>` with its kind resolved, and why its `like` borrows nothing (none when it borrows,
 /// has none, or the blok is not mounted).

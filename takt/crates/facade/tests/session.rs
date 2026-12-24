@@ -183,9 +183,9 @@ async fn agent(ctx: &Context, tokens: &Tokens) -> (i64, i64) {
     .unwrap();
     let action: i64 = sqlx::query_scalar(
         "INSERT INTO facade_action (defined_at, key, version, pure, idempotent, allow_probe, stateful,
-                                    kind, port_groups, name, description, scope, is_dev, hash, args, returns,
+                                    kind, name, description, scope, hash, args, returns,
                                     arg_count, return_count, app_id, organization_id)
-         SELECT now(), $2, '1', false, false, false, false, 'FUNCTION', '[]', 'act', '', 'GLOBAL', false, $2,
+         SELECT now(), $2, '1', false, false, false, false, 'FUNCTION', 'act', '', 'GLOBAL', $2,
                 '[]', '[]', 0, 0, a.app_id, a.organization_id FROM facade_agent a WHERE a.id = $1
          RETURNING id",
     )
@@ -828,11 +828,11 @@ async fn the_latest_run_of_an_action_starts_with_its_record_and_follows_the_next
     let url = serve(&ctx).await;
     let (agent, action) = agent(&ctx, &tokens).await;
     let implementation: i64 = sqlx::query_scalar(
-        "INSERT INTO facade_implementation (interface, higher_order_config, params, created_at,
+        "INSERT INTO facade_implementation (interface, higher_order_config, created_at,
                                             updated_at, diagnostics, needs_token, provenance_audience,
                                             effects, execution, action_id, agent_id,
                                             dynamic_asks, dynamic_calls, dynamic_informs)
-         VALUES ('echo', '{}', '{}', now(), now(), '[]', true, '[]', 'UNKNOWN', 'PLAIN',
+         VALUES ('echo', '{}', now(), now(), '[]', true, '[]', 'UNKNOWN', 'PLAIN',
                  $2, $1, true, true, true)
          RETURNING id",
     )

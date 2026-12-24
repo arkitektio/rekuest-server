@@ -374,7 +374,6 @@ pub fn self_dependency(
         mutually_exclusive_keys: None,
         min_viable_instances: None,
         max_viable_instances: None,
-        prefered_instances: None,
         manual: None,
         thing: None,
         slots: None,

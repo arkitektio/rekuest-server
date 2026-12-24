@@ -86,8 +86,6 @@ def auto_resolve(
                 agent=selected_agent,
             )
 
-            count = 0
-
             for impl in implementations:
                 if impl.pk in visited_implementations:
                     continue
@@ -124,14 +122,6 @@ def auto_resolve(
                             implementation=impl,
                         )
                         visited_implementations.add(impl.pk)
-
-                    count += 1
-                # No preference means no limit: every viable instance is resolved.
-                if (
-                    dependency.prefered_instances is not None
-                    and count >= dependency.prefered_instances
-                ):
-                    break
 
 
 def get_latest_state(

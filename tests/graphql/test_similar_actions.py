@@ -145,7 +145,7 @@ class TestSimilarActions:
         await _warm(authenticated_context)
         origin, e0 = await _origin_and_e0(authenticated_context)
         await sync_to_async(_seed)(
-            authenticated_context, "near", "Near", e0=e0, distance=0.1, is_dev=True
+            authenticated_context, "near", "Near", e0=e0, distance=0.1
         )
         mid = await sync_to_async(_seed)(
             authenticated_context, "mid", "Mid", e0=e0, distance=0.3

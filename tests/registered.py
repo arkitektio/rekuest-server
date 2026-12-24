@@ -10,8 +10,6 @@ registration decides (catalogs, diagnostics, ownership, reaping, protocols, test
 
 from __future__ import annotations
 
-import hashlib
-import json
 import typing as t
 
 from authentikate.models import Client, Organization, User
@@ -231,18 +229,16 @@ def create_implementation(
         key=definition.key,
         version=definition.version,
         defaults=dict(
-            hash=hashlib.sha256(json.dumps(dump, sort_keys=True).encode()).hexdigest(),
+            hash=definition.unique_hash,
             name=definition.name,
             description=definition.description or "No description",
             kind=getattr(definition.kind, "value", definition.kind),
             args=dump["args"],
             returns=dump["returns"],
-            port_groups=dump["port_groups"],
             stateful=definition.stateful,
             pure=definition.pure,
             idempotent=definition.idempotent or definition.pure,
             allow_probe=definition.allow_probe,
-            is_dev=definition.is_dev,
         ),
     )
     rebuild_relational_ports(action, definition)
@@ -251,7 +247,6 @@ def create_implementation(
         interface=input.interface,
         defaults=dict(
             action=action,
-            params=input.params or {},
             needs_token=input.needs_token,
             effects=getattr(input.effects, "value", input.effects),
             execution=getattr(input.execution, "value", input.execution),
@@ -272,7 +267,6 @@ def create_implementation(
                 version_filter=dependency.version,
                 min_viable_instances=dependency.min_viable_instances,
                 max_viable_instances=dependency.max_viable_instances,
-                prefered_instances=dependency.prefered_instances,
                 auto_resolvable=dependency.auto_resolvable,
                 optional=dependency.optional,
                 description=dependency.description,

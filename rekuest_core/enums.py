@@ -109,13 +109,6 @@ class ReturnWidgetKind(str, Enum):
     CUSTOM = "CUSTOM"
 
 
-@strawberry.enum(description="The kind of effect.")
-class EffectKind(str, Enum):
-    MESSAGE = "MESSAGE"
-    HIDE = "HIDE"
-    CUSTOM = "CUSTOM"
-
-
 @strawberry.enum(
     description="What running an implementation again would do to the world. Purely informational: shown to whoever decides about a lost task."
 )

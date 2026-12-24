@@ -43,15 +43,16 @@ pub struct ActionRow {
     pub pure: bool,
     pub idempotent: bool,
     pub allow_probe: bool,
-    pub is_dev: bool,
     pub kind: String,
-    pub port_groups: Value,
+    pub name: String,
+    pub description: String,
+    pub stateful: bool,
     pub arg_count: i32,
     pub return_count: i32,
 }
 
 const ACTION_COLUMNS: &str =
-    "id, key, version, hash, app_id, args, returns, pure, idempotent, allow_probe, is_dev, kind, port_groups, arg_count, return_count";
+    "id, key, version, hash, app_id, args, returns, pure, idempotent, allow_probe, kind, name, description, stateful, arg_count, return_count";
 
 /// An implementation row, as far as registration reads it (enough to write it back whole).
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -154,14 +155,20 @@ async fn upsert_action(
         .unwrap_or_else(|| "No description".into());
     let args = dump(&definition.args);
     let returns = dump(&definition.returns);
-    let port_groups = dump(&definition.port_groups);
     // Written with the row, by the model the server embeds a search with: no `save()` runs
     // for a row written here, so nothing else would (`Action.embedding_source_fields`).
     let embedding =
         crate::embeddings::embedding(&[Some(definition.name.as_str()), Some(description.as_str())]);
 
     if let Some(action) = prefetch.actions.get(&lookup).cloned() {
-        if action.hash == hash {
+        // The hash is the contract alone: a reworded action keeps it and is still written.
+        if action.hash == hash
+            && action.args == args
+            && action.returns == returns
+            && action.name == definition.name
+            && action.description == description
+            && action.stateful == definition.stateful
+        {
             return Ok((action, false));
         }
         if action.app_id != agent.app {
@@ -171,15 +178,14 @@ async fn upsert_action(
             )));
         }
         let action: ActionRow = sqlx::query_as(&format!(
-            "UPDATE facade_action SET hash = $2, args = $3, returns = $4, port_groups = $5, stateful = $6, scope = $7,
-                    kind = $8, description = $9, name = $10, embedding = $11::vector
+            "UPDATE facade_action SET hash = $2, args = $3, returns = $4, stateful = $5, scope = $6,
+                    kind = $7, description = $8, name = $9, embedding = $10::vector
               WHERE id = $1 RETURNING {ACTION_COLUMNS}"
         ))
         .bind(action.id)
         .bind(&hash)
         .bind(&args)
         .bind(&returns)
-        .bind(&port_groups)
         .bind(definition.stateful)
         .bind(scope)
         .bind(definition.kind.value())
@@ -196,8 +202,8 @@ async fn upsert_action(
     let inserted: Option<ActionRow> = sqlx::query_as(&format!(
         "INSERT INTO facade_action
              (key, version, app_id, organization_id, hash, description, args, scope, stateful, pure,
-              idempotent, allow_probe, is_dev, kind, port_groups, returns, name, embedding)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::vector)
+              idempotent, allow_probe, kind, returns, name, embedding)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::vector)
          ON CONFLICT (organization_id, app_id, key, version) DO NOTHING
          RETURNING {ACTION_COLUMNS}"
     ))
@@ -213,9 +219,7 @@ async fn upsert_action(
     .bind(definition.pure)
     .bind(idempotent)
     .bind(definition.allow_probe)
-    .bind(definition.is_dev)
     .bind(definition.kind.value())
-    .bind(&port_groups)
     .bind(&returns)
     .bind(&definition.name)
     .bind(&embedding)
@@ -828,8 +832,8 @@ async fn sync_dependencies(
             .map(dump);
         let updated = sqlx::query(
             "UPDATE facade_dependency SET action_demands = $3, state_demands = $4, app_filter = $5, version_filter = $6,
-                    min_viable_instances = $7, max_viable_instances = $8, prefered_instances = $9, auto_resolvable = $10,
-                    optional = $11, description = $12, manual = $13, thing = $14, slots = $15, locks = $16
+                    min_viable_instances = $7, max_viable_instances = $8, auto_resolvable = $9,
+                    optional = $10, description = $11, manual = $12, thing = $13, slots = $14, locks = $15
               WHERE id = (SELECT id FROM facade_dependency WHERE implementation_id = $1 AND key = $2 ORDER BY id LIMIT 1)",
         )
         .bind(implementation)
@@ -840,7 +844,6 @@ async fn sync_dependencies(
         .bind(&dependency.version)
         .bind(dependency.min_viable_instances)
         .bind(dependency.max_viable_instances)
-        .bind(dependency.prefered_instances)
         .bind(dependency.auto_resolvable)
         .bind(dependency.optional)
         .bind(&dependency.description)
@@ -855,8 +858,8 @@ async fn sync_dependencies(
                 "INSERT INTO facade_dependency
                      (key, action_demands, state_demands, auto_resolvable, app_filter,
                       version_filter, optional, description, min_viable_instances,
-                      max_viable_instances, prefered_instances, implementation_id, manual, thing, slots, locks)
-                 VALUES ($2, $3, $4, $10, $5, $6, $11, $12, $7, $8, $9, $1, $13, $14, $15, $16)",
+                      max_viable_instances, implementation_id, manual, thing, slots, locks)
+                 VALUES ($2, $3, $4, $9, $5, $6, $10, $11, $7, $8, $1, $12, $13, $14, $15)",
             )
             .bind(implementation)
             .bind(&dependency.key)
@@ -866,7 +869,6 @@ async fn sync_dependencies(
             .bind(&dependency.version)
             .bind(dependency.min_viable_instances)
             .bind(dependency.max_viable_instances)
-            .bind(dependency.prefered_instances)
             .bind(dependency.auto_resolvable)
             .bind(dependency.optional)
             .bind(&dependency.description)
@@ -934,35 +936,27 @@ pub async fn create_implementation(
         upsert_action(conn, definition, agent, scope, idempotent, prefetch).await?;
 
     // Qualifiers are not part of the hash: synced on every registration.
-    let port_groups = dump(&definition.port_groups);
     if action.pure != definition.pure
         || action.idempotent != idempotent
         || action.allow_probe != definition.allow_probe
-        || action.is_dev != definition.is_dev
         || action.kind != definition.kind.value()
-        || action.port_groups != port_groups
     {
-        sqlx::query("UPDATE facade_action SET pure = $2, idempotent = $3, allow_probe = $4, is_dev = $5, kind = $6, port_groups = $7 WHERE id = $1")
+        sqlx::query("UPDATE facade_action SET pure = $2, idempotent = $3, allow_probe = $4, kind = $5 WHERE id = $1")
             .bind(action.id)
             .bind(definition.pure)
             .bind(idempotent)
             .bind(definition.allow_probe)
-            .bind(definition.is_dev)
             .bind(definition.kind.value())
-            .bind(&port_groups)
             .execute(&mut *conn)
             .await?;
         action.pure = definition.pure;
         action.idempotent = idempotent;
         action.allow_probe = definition.allow_probe;
-        action.is_dev = definition.is_dev;
         action.kind = definition.kind.value().to_owned();
-        action.port_groups = port_groups;
     }
 
-    // Every register, not only when the definition changed: hints are not part of
-    // the hash, so a change to them alone leaves `definition_changed` false, and it
-    // must still land.
+    // Every register, not only when the definition changed: hints, test targets
+    // and collections are not part of it, and a change to them alone must still land.
     let protocols = action_protocols(conn, definition, agent.organization).await?;
     set_m2m(
         conn,
@@ -978,44 +972,45 @@ pub async fn create_implementation(
     diagnostics
         .extend(sync_action_bloks(conn, agent, action.id, definition, &input.dependencies).await?);
 
+    let targets = resolve_test_targets(conn, definition, agent).await?;
+    set_m2m(
+        conn,
+        "facade_action_is_test_for",
+        "from_action_id",
+        "to_action_id",
+        action.id,
+        &targets,
+    )
+    .await?;
+    let mut collections = vec![];
+    for name in &definition.collections {
+        // By `(organization, name)`: a collection is its organization's, never shared.
+        collections.push(
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO facade_collection (name, description, creator_id, organization_id)
+                 VALUES ($1, '', $2, $3)
+                 ON CONFLICT (organization_id, name) DO UPDATE SET name = excluded.name
+                 RETURNING id",
+            )
+            .bind(name)
+            .bind(agent.user)
+            .bind(agent.organization)
+            .fetch_one(&mut *conn)
+            .await?,
+        );
+    }
+    set_m2m(
+        conn,
+        "facade_action_collections",
+        "action_id",
+        "collection_id",
+        action.id,
+        &collections,
+    )
+    .await?;
+
     if definition_changed || !relational_state_is_current(conn, &action, definition).await? {
         rebuild_relational_ports(conn, &mut action, definition).await?;
-        let targets = resolve_test_targets(conn, definition, agent).await?;
-        set_m2m(
-            conn,
-            "facade_action_is_test_for",
-            "from_action_id",
-            "to_action_id",
-            action.id,
-            &targets,
-        )
-        .await?;
-        let mut collections = vec![];
-        for name in &definition.collections {
-            // By `(organization, name)`: a collection is its organization's, never shared.
-            collections.push(
-                sqlx::query_scalar::<_, i64>(
-                    "INSERT INTO facade_collection (name, description, creator_id, organization_id)
-                     VALUES ($1, '', $2, $3)
-                     ON CONFLICT (organization_id, name) DO UPDATE SET name = excluded.name
-                     RETURNING id",
-                )
-                .bind(name)
-                .bind(agent.user)
-                .bind(agent.organization)
-                .fetch_one(&mut *conn)
-                .await?,
-            );
-        }
-        set_m2m(
-            conn,
-            "facade_action_collections",
-            "action_id",
-            "collection_id",
-            action.id,
-            &collections,
-        )
-        .await?;
         prefetch
             .actions
             .insert((action.key.clone(), action.version.clone()), action.clone());
@@ -1031,7 +1026,6 @@ pub async fn create_implementation(
         .filter(|a| !a.is_empty())
         .map(|a| dump(&a)),
     };
-    let params = Value::Object(input.params.clone().unwrap_or_default());
 
     let existing = prefetch.implementations.get(&input.interface).cloned();
     let (implementation, created) = match existing {
@@ -1060,16 +1054,15 @@ pub async fn create_implementation(
             if recreate {
                 sqlx::query(
                     "INSERT INTO facade_implementation
-                         (id, interface, higher_order_config, params, created_at,
+                         (id, interface, higher_order_config, created_at,
                           diagnostics, needs_token, provenance_audience, effects, execution,
                           code_hash, action_id, agent_id, higher_order_for_id, estimated_runtime,
                           estimated_runtime_path, estimated_runtime_port)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
                 )
                 .bind(existing.id)
                 .bind(&existing.interface)
                 .bind(&existing.higher_order_config)
-                .bind(&params)
                 .bind(existing.created_at)
                 .bind(&stored_diagnostics)
                 .bind(input.needs_token)
@@ -1088,14 +1081,13 @@ pub async fn create_implementation(
                 .await?;
             } else {
                 sqlx::query(
-                    "UPDATE facade_implementation SET action_id = $2, params = $3, needs_token = $4,
-                            provenance_audience = $5, effects = $6, execution = $7, code_hash = $8, diagnostics = $9,
-                            estimated_runtime = $10, estimated_runtime_path = $11, estimated_runtime_port = $12, updated_at = now()
+                    "UPDATE facade_implementation SET action_id = $2, needs_token = $3,
+                            provenance_audience = $4, effects = $5, execution = $6, code_hash = $7, diagnostics = $8,
+                            estimated_runtime = $9, estimated_runtime_path = $10, estimated_runtime_port = $11, updated_at = now()
                       WHERE id = $1",
                 )
                 .bind(existing.id)
                 .bind(action.id)
-                .bind(&params)
                 .bind(input.needs_token)
                 .bind(&audience)
                 .bind(input.effects.value())
@@ -1120,14 +1112,13 @@ pub async fn create_implementation(
         None => {
             let row: ImplementationRow = sqlx::query_as(
                 "INSERT INTO facade_implementation
-                     (interface, params, diagnostics, needs_token, provenance_audience, effects,
+                     (interface, diagnostics, needs_token, provenance_audience, effects,
                       execution, code_hash, action_id, agent_id, estimated_runtime,
                       estimated_runtime_path, estimated_runtime_port)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                  RETURNING id, interface, action_id, higher_order_config, higher_order_for_id, created_at",
             )
             .bind(&input.interface)
-            .bind(&params)
             .bind(&stored_diagnostics)
             .bind(input.needs_token)
             .bind(&audience)

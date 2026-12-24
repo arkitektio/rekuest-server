@@ -97,13 +97,13 @@ SELECT jsonb_build_object(
                                       'name', name) FROM ag),
   'implementations', coalesce((SELECT jsonb_agg(jsonb_build_object(
       'interface', i.interface, 'higher_order_config', i.higher_order_config,
-      'higher_order', i.higher_order_for_id IS NOT NULL, 'params', i.params,
+      'higher_order', i.higher_order_for_id IS NOT NULL,
       'diagnostics', i.diagnostics, 'needs_token', i.needs_token, 'provenance_audience', i.provenance_audience,
       'effects', i.effects, 'execution', i.execution, 'code_hash', i.code_hash,
       'action', (SELECT jsonb_build_object(
           'key', a.key, 'version', a.version, 'hash', a.hash, 'name', a.name, 'description', a.description,
           'scope', a.scope, 'pure', a.pure, 'idempotent', a.idempotent, 'allow_probe', a.allow_probe,
-          'stateful', a.stateful, 'is_dev', a.is_dev, 'kind', a.kind, 'port_groups', a.port_groups,
+          'stateful', a.stateful, 'kind', a.kind,
           'args', a.args, 'returns', a.returns, 'arg_count', a.arg_count, 'return_count', a.return_count,
           'same_org', a.organization_id = (SELECT organization_id FROM ag),
           'same_app', a.app_id = (SELECT app_id FROM ag),
@@ -117,7 +117,7 @@ SELECT jsonb_build_object(
           'ports', (SELECT coalesce(jsonb_agg(to_jsonb(p) - 'action_id' ORDER BY p.side, p.key_path), '[]')
                       FROM ports p WHERE p.action_id = a.id))
         FROM facade_action a WHERE a.id = i.action_id),
-      'dependencies', (SELECT coalesce(jsonb_agg(to_jsonb(d) - 'id' - 'created_at' - 'implementation_id' ORDER BY d.key), '[]')
+      'dependencies', (SELECT coalesce(jsonb_agg(to_jsonb(d) - 'id' - 'created_at' - 'implementation_id' - 'prefered_instances' ORDER BY d.key), '[]')
                          FROM facade_dependency d WHERE d.implementation_id = i.id),
       'manipulates', (SELECT coalesce(jsonb_agg(s.interface ORDER BY s.interface), '[]') FROM facade_implementation_manipulates m
                         JOIN facade_state s ON s.id = m.state_id WHERE m.implementation_id = i.id)
@@ -178,13 +178,13 @@ fn synthetic_steps() -> Vec<(&'static str, Value)> {
                                  {"key": "x", "operator": "EXISTS", "value": true}])),
                    {"key": "sizes", "kind": "LIST", "nullable": false, "children": [{"key": "...", "kind": "INT", "nullable": false}]},
                    {"key": "threshold", "kind": "FLOAT", "nullable": true,
-                    "effects": [{"kind": "HIDE", "call": {"operation": "made_up_operation", "arguments": []}}]}]),
+                    "validators": [{"call": {"operation": "made_up_operation", "arguments": []}}],
+                    "shininess": 3}]),
             json!([{"key": "labels", "kind": "STRUCTURE", "identifier": "@mikro/labels", "nullable": false,
                     "provides": [{"key": "dtype", "operator": "EQUALS", "value": "uint16"}]}])),
         "dependencies": [{"key": "stage", "app": "stage-app", "version": "2", "auto_resolvable": true,
                           "min_viable_instances": 1, "action_dependencies": [{"key": "move"}]}],
         "manipulates": ["position"],
-        "params": {"gpu": true},
         "effects": "REPEATABLE",
         "code_hash": "abc",
     });

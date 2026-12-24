@@ -185,10 +185,9 @@ ECHO_DECLARATION: dict[str, Any] = {
             "definition": {
                 "description": "Echo", "collections": [], "key": "echo", "version": "1", "name": "Echo",
                 "stateful": False, "pure": False, "idempotent": False, "allow_probe": False, "catalogs": [],
-                "port_groups": [],
-                "args": [{"key": "x", "kind": "INT", "nullable": False, "effects": [], "validators": []}],
-                "returns": [{"key": "return0", "kind": "INT", "nullable": False, "effects": []}],
-                "kind": "FUNCTION", "is_test_for": [], "is_dev": False,
+                "args": [{"key": "x", "kind": "INT", "nullable": False, "validators": []}],
+                "returns": [{"key": "return0", "kind": "INT", "nullable": False}],
+                "kind": "FUNCTION", "is_test_for": [],
             },
             "dependencies": [], "interface": "echo", "locks": [], "optimistics": [],
             "manipulates": [], "needs_token": True, "effects": "UNKNOWN", "execution": "PLAIN",

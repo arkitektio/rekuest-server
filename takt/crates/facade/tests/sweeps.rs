@@ -95,9 +95,9 @@ async fn agent(ctx: &Context) -> (i64, i64) {
     .unwrap();
     let action: i64 = sqlx::query_scalar(
         "INSERT INTO facade_action (defined_at, key, version, pure, idempotent, allow_probe, stateful,
-                                    kind, port_groups, name, description, scope, is_dev, hash, args, returns,
+                                    kind, name, description, scope, hash, args, returns,
                                     arg_count, return_count, app_id, organization_id)
-         SELECT now(), $2, '1', false, false, false, false, 'FUNCTION', '[]', 'act', '', 'GLOBAL', false, $2,
+         SELECT now(), $2, '1', false, false, false, false, 'FUNCTION', 'act', '', 'GLOBAL', $2,
                 '[]', '[]', 0, 0, a.app_id, a.organization_id FROM facade_agent a WHERE a.id = $1
          RETURNING id",
     )
@@ -119,10 +119,10 @@ async fn agent(ctx: &Context) -> (i64, i64) {
 /// The agent's implementation of the action, run as `execution`, at `code_hash`.
 async fn implementation(ctx: &Context, agent: i64, action: i64, execution: &str) -> i64 {
     sqlx::query_scalar(
-        "INSERT INTO facade_implementation (interface, higher_order_config, params, created_at,
+        "INSERT INTO facade_implementation (interface, higher_order_config, created_at,
                                             updated_at, diagnostics, needs_token, effects, execution,
                                             code_hash, action_id, agent_id)
-         SELECT 'do_it', '{}', '{}', now(), now(), '[]', false, 'UNKNOWN', $3, 'h1',
+         SELECT 'do_it', '{}', now(), now(), '[]', false, 'UNKNOWN', $3, 'h1',
                 $2, a.id FROM facade_agent a WHERE a.id = $1
          RETURNING id",
     )

@@ -90,21 +90,14 @@ BROKEN = {
     "custom widget impure prop": impl(args=[port("s", "STRING", widget={"kind": "CUSTOM", "component": "X", "props": [{"key": "p", "agent_call": {"dependency": "d", "operation": "o"}}]})]),
     "custom widget impure child": impl(args=[port("s", "STRING", widget={"kind": "CUSTOM", "component": "Html", "children": [{"id": "Html[0]/Box[0]", "component": "Box", "props": [{"key": "p", "agent_call": {"dependency": "d", "operation": "o"}}]}]})]),
     "custom widget child reads undeclared": impl(args=[port("s", "STRING", widget={"kind": "CUSTOM", "component": "Html", "children": [{"id": "Html[0]/Box[0]", "component": "Box", "props": [{"key": "p", "dynamic_value": {"path": "other"}}]}]})]),
-    "effect impure": impl(args=[port("i", "INT", effects=[{"kind": "HIDE", "call": {"operation": "o", "arguments": [{"key": "k", "agent_call": {"dependency": "d", "operation": "o"}}]}}])]),
-    "effect undeclared dependency": impl(args=[port("i", "INT", effects=[{"kind": "HIDE", "call": {"operation": "o", "arguments": [{"key": "k", "value_path": "/other"}]}}])]),
-    "message effect without message": impl(args=[port("i", "INT", effects=[{"kind": "MESSAGE", "call": {"operation": "o"}}])]),
-    "fade on message effect": impl(args=[port("i", "INT", effects=[{"kind": "MESSAGE", "message": "m", "fade": True, "call": {"operation": "o"}}])]),
     "dependency not a port": impl(args=[port("i", "INT", validators=[{"call": {"operation": "o"}, "dependencies": ["nope"]}])]),
     "argument bound twice": impl(args=[port("i", "INT", validators=[{"call": {"operation": "o", "arguments": [{"key": "k", "value_path": "/value", "value_literal": 1}]}}])]),
     "duplicate call argument key": impl(args=[port("i", "INT", validators=[{"call": {"operation": "o", "arguments": [{"key": "k", "value_literal": 1}, {"key": "k", "value_literal": 2}]}}])]),
     "args and returns share a key": impl(args=[port("x", "INT")], returns=[port("x", "INT")]),
     "duplicate arg keys": impl(args=[port("x", "INT"), port("x", "STRING")]),
-    "group lists unknown arg": impl(args=[port("x", "INT")], port_groups=[{"key": "g", "ports": ["y"]}]),
-    "arg in two groups": impl(args=[port("x", "INT")], port_groups=[{"key": "g", "ports": ["x"]}, {"key": "h", "ports": ["x"]}]),
     "IN needs a list": impl(args=[port("s", "STRUCTURE", identifier="@a/b", requires=[{"key": "k", "operator": "IN", "value": 1}])]),
     "EXISTS takes no value": impl(returns=[port("s", "STRUCTURE", identifier="@a/b", provides=[{"key": "k", "operator": "EXISTS", "value": 3}])]),
     "test target empty": impl(is_test_for=[{}]),
-    "unknown definition field": impl(bogus=1),
     "protocol hint with whitespace": impl(protocols=["on scene"]),
     "protocol hint empty": impl(protocols=[""]),
     "protocol hint twice": impl(protocols=["on_scene_init", "on_scene_init"]),
@@ -144,6 +137,8 @@ BROKEN = {
 }
 
 VALID_EXTRA = {
+    # Another spec's fields are taken without them: released apps send ones long gone.
+    "unknown definition field": impl(bogus=1, args=[port("x", "INT", bogus=1)]),
     "protocol hints": impl(protocols=["on_scene_annotation", "on_scene_init"]),
     "teaching a route": {
         **impl(
@@ -179,7 +174,6 @@ VALID_EXTRA = {
             port("l", "LIST", children=[port("...", "STRUCTURE", identifier="@mikro/image")], widget={"kind": "SEARCH", "query": "query Q($search: String, $values: [ID!]) { a }", "ward": "mikro"}),
         ],
         returns=[port("r", "DICT", children=[port("...", "FLOAT")], provides=[{"key": "@mikro/axes", "operator": "IN", "value": ["x"]}])],
-        port_groups=[{"key": "g", "title": "G", "ports": ["f", "s"]}],
         collections=["c"],
         description="é unicode \n and floats 1e-07",
     ),

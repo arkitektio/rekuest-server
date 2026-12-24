@@ -6,9 +6,9 @@
 //! the vocabulary) plus what the blok's `Module` registered beyond them. Every finding carries
 //! its vocabulary code; an error refuses the blok, a warning is stored with it.
 //!
-//! Port calls and widgets feed an action's definition hash, so they stay on base@1: hard errors
-//! (`Err`) for a known operation called wrongly or two catalogs disagreeing; warnings
-//! ([`Diagnostic`], stored on the row) for an operation or catalog nobody provides yet.
+//! Port calls and widgets stay on base@1: hard errors (`Err`) for a known operation called
+//! wrongly or two catalogs disagreeing; warnings ([`Diagnostic`], stored on the row) for an
+//! operation or catalog nobody provides yet.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -43,6 +43,7 @@ pub const UNBOUND_CALLBACK: &str = "unbound_callback";
 pub const MISPLACED_COMPONENT: &str = "misplaced_component";
 pub const OPERATION_ARGUMENTS: &str = "operation_arguments";
 pub const CATALOG_CONFLICT: &str = "catalog_conflict";
+pub const UNKNOWN_FIELD: &str = "unknown_field";
 /// A non-fatal registration finding (`DiagnosticModel`), dumped as stored on the row.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Diagnostic {
@@ -661,7 +662,7 @@ fn validate_widgets_against_catalogs(
     Ok(diagnostics)
 }
 
-/// Every effect and validator call of a definition plus optimistic pointers (`iter_definition_calls`).
+/// Every validator call of a definition plus optimistic pointers (`iter_definition_calls`).
 fn definition_calls<'a>(
     definition: &'a DefinitionInputModel,
     optimistics: Option<&'a [OptimisticInputModel]>,
@@ -669,28 +670,77 @@ fn definition_calls<'a>(
     fn walk_args<'a>(ports: &'a [ArgPortInputModel], out: &mut Vec<&'a UtilCallInputModel>) {
         for port in ports {
             out.extend(port.validators.iter().flatten().map(|v| &v.call));
-            out.extend(port.effects.iter().flatten().map(|e| &e.call));
             walk_args(port.children.as_deref().unwrap_or_default(), out);
-        }
-    }
-    fn walk_returns<'a>(ports: &'a [ReturnPortInputModel], out: &mut Vec<&'a UtilCallInputModel>) {
-        for port in ports {
-            out.extend(port.effects.iter().flatten().map(|e| &e.call));
-            walk_returns(port.children.as_deref().unwrap_or_default(), out);
         }
     }
     let mut out = vec![];
     walk_args(&definition.args, &mut out);
-    walk_returns(&definition.returns, &mut out);
-    for group in &definition.port_groups {
-        out.extend(group.effects.iter().flatten().map(|e| &e.call));
-    }
     out.extend(
         optimistics
             .unwrap_or_default()
             .iter()
             .filter_map(|o| o.path_call.as_ref()),
     );
+    out
+}
+
+/// What the definition says that this server has no field for: it was written against another
+/// spec, and is taken without it. An empty value says nothing, so nothing is said of it.
+fn unknown_fields(definition: &DefinitionInputModel) -> Vec<Diagnostic> {
+    fn says_nothing(value: &Value) -> bool {
+        match value {
+            Value::Null | Value::Bool(false) => true,
+            Value::Array(items) => items.is_empty(),
+            Value::Object(fields) => fields.is_empty(),
+            Value::String(text) => text.is_empty(),
+            Value::Bool(true) | Value::Number(_) => false,
+        }
+    }
+    let warn = |owner: &str, unknown: &serde_json::Map<String, Value>, out: &mut Vec<_>| {
+        out.extend(
+            unknown
+                .iter()
+                .filter(|(_, v)| !says_nothing(v))
+                .map(|(key, _)| {
+                    Diagnostic::warning(
+                        UNKNOWN_FIELD,
+                        format!(
+                            "{owner}: this server does not know {}; it was ignored",
+                            repr_str(key)
+                        ),
+                        owner.to_owned(),
+                    )
+                }),
+        );
+    };
+    macro_rules! walk {
+        ($name:ident, $port:ty) => {
+            fn $name(
+                ports: &[$port],
+                prefix: &str,
+                warn: &dyn Fn(&str, &serde_json::Map<String, Value>, &mut Vec<Diagnostic>),
+                out: &mut Vec<Diagnostic>,
+            ) {
+                for port in ports {
+                    let owner = format!("{prefix} port {}", port.key);
+                    warn(&owner, &port.unknown, out);
+                    $name(
+                        port.children.as_deref().unwrap_or_default(),
+                        &owner,
+                        warn,
+                        out,
+                    );
+                }
+            }
+        };
+    }
+    walk!(walk_args, ArgPortInputModel);
+    walk!(walk_returns, ReturnPortInputModel);
+    let owner = format!("Definition {}", definition.key);
+    let mut out = vec![];
+    warn(&owner, &definition.unknown, &mut out);
+    walk_args(&definition.args, &owner, &warn, &mut out);
+    walk_returns(&definition.returns, &owner, &warn, &mut out);
     out
 }
 
@@ -761,6 +811,7 @@ pub async fn collect_diagnostics(
     ));
     diagnostics.extend(validate_widgets_against_catalogs(&catalogs, definition)?);
     diagnostics.extend(unapplied);
+    diagnostics.extend(unknown_fields(definition));
     for diagnostic in &diagnostics {
         tracing::warn!("{}", diagnostic.message);
     }

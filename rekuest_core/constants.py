@@ -11,10 +11,7 @@ interface_types = [
     types.StringAssignWidget,
     types.CustomAssignWidget,
     types.BlokAssignWidget,
-    types.CustomEffect,
-    types.MessageEffect,
     types.ProxyWidget,
-    types.HideEffect,
 ]
 
 # Widget input union members: referenced by no field, so schemas must list them explicitly.

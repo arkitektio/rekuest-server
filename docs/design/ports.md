@@ -41,7 +41,7 @@ identifier are compatible; the identifier is the only identity a structure has
   not contain `..` (the port-path separator). The conventional key of a LIST or DICT item port is
   the literal `...`.
 - Keys are unique among root args, among root returns, and among the children of one port.
-  Args and returns may not share a root key, because validator and effect dependencies resolve
+  Args and returns may not share a root key, because validator dependencies resolve
   port paths against both.
 - A port path is `key[..key…]` walking `children`, e.g. `options..mask`.
 
@@ -66,12 +66,7 @@ The assign widget must fit the port kind: SLIDER on INT, FLOAT, QUANTITY; STRING
 SEARCH on STRUCTURE, MEMORY_STRUCTURE or a LIST of them; CHOICE where the port declares choices;
 CUSTOM, STATE_CHOICE and PROXY anywhere. Widget `dependencies` and `follow_value` are port paths.
 See `docs/design/domain-model.md` for the relational mirror and `rekuest_core/catalogs` for the
-base catalog of operations validators, effects and widgets may call.
-
-## Port groups
-
-A port group has a unique key and lists root arg keys; every listed key must exist and a port
-belongs to at most one group. Group effects are validated like port effects.
+base catalog of operations validators and widgets may call.
 
 ## Descriptors
 

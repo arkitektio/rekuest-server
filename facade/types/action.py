@@ -104,9 +104,6 @@ class Action:
     is_test_for: list[Action] = strawberry_django.field(
         description="Actions for which this is a test."
     )
-    is_dev: bool = strawberry_django.field(
-        description="Marks whether the action is in development."
-    )
     tests: list[Action] = strawberry_django.field(
         description="List of tests associated with the action."
     )
@@ -260,15 +257,6 @@ class Action:
         return cast(
             "list[rtypes.ReturnPort]",
             [rmodels.ReturnPortModel(**i) for i in self.returns],
-        )
-
-    @strawberry_django.field(
-        description="Port groups used in the action for organizing ports."
-    )
-    def port_groups(self) -> list[rtypes.PortGroup]:
-        return cast(
-            "list[rtypes.PortGroup]",
-            [rmodels.PortGroupModel(**i) for i in self.port_groups],
         )
 
     @classmethod

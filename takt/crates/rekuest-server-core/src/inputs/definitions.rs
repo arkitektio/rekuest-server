@@ -17,8 +17,8 @@ use super::calls::{
 };
 use super::formula::{EstimatedRuntimeInputModel, FitsInputModel};
 use super::ports::{
-    check_unique_keys, ArgPortInputModel, AssignWidgetInputModel, EffectInputModel,
-    ReturnPortInputModel, ReturnWidgetInputModel, PORT_BLOK_KIND,
+    check_unique_keys, ArgPortInputModel, AssignWidgetInputModel, ReturnPortInputModel,
+    ReturnWidgetInputModel, PORT_BLOK_KIND,
 };
 use super::{min_length, ValidationError};
 use crate::blok::check::validate_blok;
@@ -32,33 +32,6 @@ use crate::pyjson::{dumps, repr_str};
 
 /// A check of a list of port-path dependencies, named for its owner.
 type DependencyCheck<'a> = dyn Fn(Option<&[String]>, &str) -> Result<(), ValidationError> + 'a;
-/// A check of a port's effects, named for its path.
-type EffectsCheck<'a> =
-    dyn Fn(Option<&[EffectInputModel]>, &str) -> Result<(), ValidationError> + 'a;
-
-/// A group of root arg ports (`PortGroupInputModel`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PortGroupInputModel {
-    pub key: String,
-    #[serde(default)]
-    pub title: Option<String>,
-    #[serde(default)]
-    pub description: Option<String>,
-    #[serde(default)]
-    pub effects: Option<Vec<EffectInputModel>>,
-    #[serde(default)]
-    pub ports: Vec<String>,
-}
-
-impl PortGroupInputModel {
-    pub fn validate(&mut self) -> Result<(), ValidationError> {
-        for effect in self.effects.iter_mut().flatten() {
-            effect.validate()?;
-        }
-        min_length(&self.key, "key")
-    }
-}
 
 /// A descriptor of a candidate object (`DescriptorInputModel`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -279,8 +252,6 @@ pub struct AgentDependencyInputModel {
     pub min_viable_instances: Option<i64>,
     #[serde(default)]
     pub max_viable_instances: Option<i64>,
-    #[serde(default)]
-    pub prefered_instances: Option<i64>,
     /// `false`: never done by a person. None (the default) allows it.
     #[serde(default)]
     pub manual: Option<bool>,
@@ -363,7 +334,6 @@ fn empty_catalogs() -> Option<Vec<String>> {
 
 /// An action's public contract (`DefinitionInputModel`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct DefinitionInputModel {
     pub key: String,
     #[serde(default = "one")]
@@ -382,16 +352,12 @@ pub struct DefinitionInputModel {
     #[serde(default)]
     pub allow_probe: bool,
     #[serde(default)]
-    pub port_groups: Vec<PortGroupInputModel>,
-    #[serde(default)]
     pub args: Vec<ArgPortInputModel>,
     #[serde(default)]
     pub returns: Vec<ReturnPortInputModel>,
     pub kind: ActionKind,
     #[serde(default)]
     pub is_test_for: Vec<TestTargetInputModel>,
-    #[serde(default)]
-    pub is_dev: bool,
     #[serde(default = "empty_catalogs")]
     pub catalogs: Option<Vec<String>>,
     /// Where the action means to hook in (`on_scene_annotation`): hints a caller
@@ -403,6 +369,10 @@ pub struct DefinitionInputModel {
     /// part of `unique_hash`. Left out of its dump when empty, as before actions had bloks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bloks: Vec<ActionBlokInputModel>,
+    /// What the app sent that this server has no field for: another spec's. Never refused,
+    /// never stored; a value is a finding (`unknown_field`).
+    #[serde(flatten, skip_serializing)]
+    pub unknown: serde_json::Map<String, Value>,
 }
 
 /// A port path (`a..b..c`) resolves through `children` from the root ports.
@@ -442,9 +412,6 @@ fn resolve_port_path(
 
 impl DefinitionInputModel {
     pub fn validate(&mut self) -> Result<(), ValidationError> {
-        for group in &mut self.port_groups {
-            group.validate()?;
-        }
         for port in &mut self.args {
             port.validate()?;
         }
@@ -459,7 +426,6 @@ impl DefinitionInputModel {
         }
         self.check_bloks()?;
         self.check_keys()?;
-        self.check_port_groups()?;
         self.check_protocols()?;
         self.check_dependencies()
     }
@@ -539,40 +505,7 @@ impl DefinitionInputModel {
         Ok(())
     }
 
-    /// Group keys are unique, every member is a root arg, and no port sits in two groups.
-    fn check_port_groups(&self) -> Result<(), ValidationError> {
-        check_unique_keys(
-            self.port_groups.iter().map(|g| g.key.as_str()),
-            &format!("Definition {} port_groups", self.key),
-        )?;
-        let arg_keys: HashSet<&str> = self.args.iter().map(|p| p.key.as_str()).collect();
-        let mut seen: HashMap<&str, &str> = HashMap::new();
-        for group in &self.port_groups {
-            for key in &group.ports {
-                if !arg_keys.contains(key.as_str()) {
-                    return Err(ValidationError(format!(
-                        "Definition {}: port group {} lists unknown arg {}",
-                        self.key,
-                        repr_str(&group.key),
-                        repr_str(key)
-                    )));
-                }
-                if let Some(other) = seen.get(key.as_str()) {
-                    return Err(ValidationError(format!(
-                        "Definition {}: arg {} is in both port groups {} and {}",
-                        self.key,
-                        repr_str(key),
-                        repr_str(other),
-                        repr_str(&group.key)
-                    )));
-                }
-                seen.insert(key, &group.key);
-            }
-        }
-        Ok(())
-    }
-
-    /// Every dependency of every validator, effect and widget is a resolvable port path.
+    /// Every dependency of every validator and widget is a resolvable port path.
     fn check_dependencies(&self) -> Result<(), ValidationError> {
         let check = |dependencies: Option<&[String]>, owner: &str| -> Result<(), ValidationError> {
             for dep in dependencies.unwrap_or_default() {
@@ -584,26 +517,12 @@ impl DefinitionInputModel {
             }
             Ok(())
         };
-        let check_effects =
-            |effects: Option<&[EffectInputModel]>, path: &str| -> Result<(), ValidationError> {
-                for effect in effects.unwrap_or_default() {
-                    check(
-                        effect.dependencies.as_deref(),
-                        &format!(
-                            "Effect {} ({}) in port {path}",
-                            effect.kind, effect.call.operation
-                        ),
-                    )?;
-                }
-                Ok(())
-            };
 
         fn walk_args(
             ports: &[ArgPortInputModel],
             prefix: &str,
             this: &DefinitionInputModel,
             check: &DependencyCheck<'_>,
-            check_effects: &EffectsCheck<'_>,
         ) -> Result<(), ValidationError> {
             for port in ports {
                 let path = format!("{prefix}{}", port.key);
@@ -618,7 +537,6 @@ impl DefinitionInputModel {
                         &format!("Validator {label} in port {path}"),
                     )?;
                 }
-                check_effects(port.effects.as_deref(), &path)?;
                 if let Some(widget) = &port.widget {
                     for (depth, widget) in widget.chain().into_iter().enumerate() {
                         let owner = format!(
@@ -645,69 +563,45 @@ impl DefinitionInputModel {
                     &format!("{path}{PORT_PATH_SEPARATOR}"),
                     this,
                     check,
-                    check_effects,
                 )?;
             }
             Ok(())
         }
-        fn walk_returns(
-            ports: &[ReturnPortInputModel],
-            prefix: &str,
-            check_effects: &EffectsCheck<'_>,
-        ) -> Result<(), ValidationError> {
-            for port in ports {
-                let path = format!("{prefix}{}", port.key);
-                check_effects(port.effects.as_deref(), &path)?;
-                walk_returns(
-                    port.children.as_deref().unwrap_or_default(),
-                    &format!("{path}{PORT_PATH_SEPARATOR}"),
-                    check_effects,
-                )?;
-            }
-            Ok(())
-        }
-        walk_args(&self.args, "", self, &check, &check_effects)?;
-        walk_returns(&self.returns, "", &check_effects)?;
-        for group in &self.port_groups {
-            for effect in group.effects.iter().flatten() {
-                check(
-                    effect.dependencies.as_deref(),
-                    &format!(
-                        "Effect {} ({}) in port group {}",
-                        effect.kind, effect.call.operation, group.key
-                    ),
-                )?;
-            }
-        }
-        Ok(())
+        walk_args(&self.args, "", self, &check)
     }
 
-    /// sha256 over the identity-bearing subset of `model_dump()`, as `json.dumps(…,
-    /// sort_keys=True)` prints it (`unique_hash`, stored as `Action.hash`).
+    /// What the action is to its callers, as one sha256 (stored as `Action.hash`): its key,
+    /// version, kind and statefulness, and the shape of its ports. Its texts, widgets, defaults
+    /// and validators are not in it, and an empty value is left out: neither rewording an action
+    /// nor a field the language gains or loses gives it another hash. `arkitekt_spec`'s
+    /// `definition_hash` is the same function.
     pub fn unique_hash(&self) -> String {
-        const IDENTITY: [&str; 11] = [
-            "name",
-            "description",
-            "args",
-            "returns",
-            "stateful",
-            "is_test_for",
-            "collections",
-            "key",
-            "version",
-            "kind",
-            "port_groups",
+        let shapes = |shapes: Vec<Value>| (!shapes.is_empty()).then_some(Value::Array(shapes));
+        let identity = [
+            ("key", Some(Value::from(self.key.as_str()))),
+            ("version", Some(Value::from(self.version.as_str()))),
+            ("kind", Some(Value::from(self.kind.value()))),
+            ("stateful", self.stateful.then_some(Value::Bool(true))),
+            (
+                "args",
+                shapes(self.args.iter().map(ArgPortInputModel::shape).collect()),
+            ),
+            (
+                "returns",
+                shapes(
+                    self.returns
+                        .iter()
+                        .map(ReturnPortInputModel::shape)
+                        .collect(),
+                ),
+            ),
         ];
-        let dump = serde_json::to_value(self).expect("a definition serializes");
-        let subset: serde_json::Map<String, Value> = dump
-            .as_object()
-            .expect("an object")
-            .iter()
-            .filter(|(key, _)| IDENTITY.contains(&key.as_str()))
-            .map(|(k, v)| (k.clone(), v.clone()))
+        let identity: serde_json::Map<String, Value> = identity
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?)))
             .collect();
         hex::encode(Sha256::digest(
-            dumps(&Value::Object(subset), true).as_bytes(),
+            dumps(&Value::Object(identity), true).as_bytes(),
         ))
     }
 }
@@ -761,10 +655,6 @@ pub struct ImplementationInputModel {
     #[serde(default)]
     pub dependencies: Vec<AgentDependencyInputModel>,
     pub interface: String,
-    #[serde(default)]
-    pub params: Option<serde_json::Map<String, Value>>,
-    #[serde(default)]
-    pub instance_id: Option<String>,
     #[serde(default)]
     pub locks: Option<Vec<String>>,
     #[serde(default)]

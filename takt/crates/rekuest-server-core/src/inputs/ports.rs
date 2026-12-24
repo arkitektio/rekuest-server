@@ -1,4 +1,4 @@
-//! Ports and what hangs off them: effects, validators, widgets, descriptors
+//! Ports and what hangs off them: validators, widgets, descriptors
 //! (`rekuest_core/inputs/models.py`, the port half).
 
 use std::collections::HashSet;
@@ -11,78 +11,12 @@ use super::calls::{
     ComponentPropInputModel, UtilCallInputModel, ITEM_KEY, PORT_PATH_SEPARATOR,
 };
 use super::{min_length, ValidationError};
-use crate::enums::{DescriptorOperator, EffectKind, OptionKey, PortKind};
+use crate::enums::{DescriptorOperator, OptionKey, PortKind};
 use crate::pyjson::{repr, repr_str};
 use crate::values::{value_mismatch, PortLike};
 
-/// A port effect: a pure call deciding whether it applies (`EffectInputModel`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct EffectInputModel {
-    pub call: UtilCallInputModel,
-    #[serde(default = "empty_list")]
-    pub dependencies: Option<Vec<String>>,
-    #[serde(default)]
-    pub message: Option<String>,
-    pub kind: EffectKind,
-    /// Whether `fade` was given: only HIDE may set it (`model_fields_set`).
-    #[serde(default = "default_fade", deserialize_with = "track_fade")]
-    pub fade: Fade,
-    #[serde(default)]
-    pub source: Option<String>,
-}
-
-/// `fade: bool = True`, remembering whether it was set explicitly.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Fade {
-    pub value: bool,
-    pub set: bool,
-}
-
-fn default_fade() -> Fade {
-    Fade {
-        value: true,
-        set: false,
-    }
-}
-
-fn track_fade<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Fade, D::Error> {
-    Ok(Fade {
-        value: bool::deserialize(d)?,
-        set: true,
-    })
-}
-
-impl Serialize for Fade {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        self.value.serialize(s)
-    }
-}
-
 fn empty_list() -> Option<Vec<String>> {
     Some(vec![])
-}
-
-impl EffectInputModel {
-    pub fn validate(&mut self) -> Result<(), ValidationError> {
-        self.call.validate()?;
-        check_pure_call(
-            &self.call,
-            self.dependencies.as_deref(),
-            &format!("Effect {} ({})", self.kind, self.call.operation),
-            &[],
-        )?;
-        if self.kind == EffectKind::MESSAGE && self.message.as_deref().is_none_or(str::is_empty) {
-            return Err(ValidationError("MESSAGE effect requires a message".into()));
-        }
-        if self.kind != EffectKind::HIDE && self.fade.set {
-            return Err(ValidationError(format!(
-                "{} effect must not set fade (HIDE only)",
-                self.kind
-            )));
-        }
-        Ok(())
-    }
 }
 
 /// A value a port accepts (`ChoiceInputModel`).
@@ -611,6 +545,14 @@ pub struct DescriptorConstraint {
 }
 
 impl DescriptorConstraint {
+    fn shape(&self) -> Value {
+        serde_json::json!({
+            "key": self.key,
+            "operator": self.operator.value(),
+            "value": self.value,
+        })
+    }
+
     /// Operator and value agree: IN/NOT_IN take a list, LTE/GTE a number, EXISTS no value or a
     /// boolean.
     pub fn validate(&self, owner: &str) -> Result<(), ValidationError> {
@@ -656,12 +598,11 @@ pub fn is_identifier(identifier: &str) -> bool {
 }
 
 /// Declares a port model: the fields every port has (`PortInputModel`), then the model's own.
-/// Inlined rather than flattened, so `deny_unknown_fields` (pydantic's `extra="forbid"`) holds.
+/// Inlined rather than flattened: only what the server does not know is gathered in a map.
 macro_rules! port_model {
-    ($(#[$meta:meta])* $name:ident { $($(#[$fmeta:meta])* pub $field:ident: $ty:ty,)* }) => {
+    ($(#[$meta:meta])* $name:ident, $descriptors:literal { $($(#[$fmeta:meta])* pub $field:ident: $ty:ty,)* }) => {
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-        #[serde(deny_unknown_fields)]
         pub struct $name {
             pub key: String,
             #[serde(default)]
@@ -674,8 +615,6 @@ macro_rules! port_model {
             #[serde(default)]
             pub nullable: bool,
             #[serde(default)]
-            pub effects: Option<Vec<EffectInputModel>>,
-            #[serde(default)]
             pub choices: Option<Vec<ChoiceInputModel>>,
             #[serde(default)]
             pub reference_unit: Option<String>,
@@ -684,6 +623,9 @@ macro_rules! port_model {
             #[serde(default)]
             pub dimension: Option<String>,
             $($(#[$fmeta])* pub $field: $ty,)*
+            /// What the app sent that this server has no field for (`DefinitionInputModel::unknown`).
+            #[serde(flatten, skip_serializing)]
+            pub unknown: serde_json::Map<String, Value>,
         }
 
         impl $name {
@@ -692,12 +634,48 @@ macro_rules! port_model {
                     key: &self.key,
                     kind: self.kind,
                     identifier: self.identifier.as_deref(),
-                    effects: &mut self.effects,
                     choices: self.choices.as_deref(),
                     reference_unit: self.reference_unit.as_deref(),
                     proposed_units: self.proposed_units.as_deref(),
                     dimension: &mut self.dimension,
                 }
+            }
+        }
+
+        impl $name {
+            /// What of the port is part of its action's identity (`DefinitionInputModel::unique_hash`),
+            /// with every field that says nothing left out.
+            pub fn shape(&self) -> Value {
+                let text = |text: &Option<String>| {
+                    text.as_deref().filter(|t| !t.is_empty()).map(Value::from)
+                };
+                let list = |values: Vec<Value>| (!values.is_empty()).then_some(Value::Array(values));
+                let fields = [
+                    ("key", Some(Value::from(self.key.as_str()))),
+                    ("kind", Some(Value::from(self.kind.value()))),
+                    ("identifier", text(&self.identifier)),
+                    ("nullable", self.nullable.then_some(Value::Bool(true))),
+                    ("dimension", text(&self.dimension)),
+                    ("reference_unit", text(&self.reference_unit)),
+                    (
+                        "choices",
+                        list(self.choices.iter().flatten().map(|c| c.value.clone()).collect()),
+                    ),
+                    (
+                        "children",
+                        list(self.children.iter().flatten().map(Self::shape).collect()),
+                    ),
+                    (
+                        $descriptors,
+                        list(self.descriptors().iter().map(DescriptorConstraint::shape).collect()),
+                    ),
+                ];
+                Value::Object(
+                    fields
+                        .into_iter()
+                        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+                        .collect(),
+                )
             }
         }
 
@@ -749,7 +727,6 @@ struct PortCommon<'a> {
     key: &'a str,
     kind: PortKind,
     identifier: Option<&'a str>,
-    effects: &'a mut Option<Vec<EffectInputModel>>,
     choices: Option<&'a [ChoiceInputModel]>,
     reference_unit: Option<&'a str>,
     proposed_units: Option<&'a [String]>,
@@ -830,9 +807,6 @@ impl PortCommon<'_> {
     /// Key, the per-kind shape table (children, identifier, choices) and the QUANTITY rules
     /// (`check_kind_specific_fields`), with the port's children keys given.
     fn validate(self, child_keys: &[&str]) -> Result<(), ValidationError> {
-        for effect in self.effects.iter_mut().flatten() {
-            effect.validate()?;
-        }
         check_port_key(self.key, "Port")?;
         reject_catalog_only_kind(Some(self.kind), &format!("Port {}", repr_str(self.key)))?;
 
@@ -977,7 +951,7 @@ impl PortCommon<'_> {
 
 port_model!(
     /// An argument port (`ArgPortInputModel`).
-    ArgPortInputModel {
+    ArgPortInputModel, "requires" {
         #[serde(default)]
         pub validators: Option<Vec<ValidatorInputModel>>,
         #[serde(default)]
@@ -992,12 +966,16 @@ port_model!(
 );
 
 impl ArgPortInputModel {
+    fn descriptors(&self) -> &[DescriptorConstraint] {
+        self.requires.as_deref().unwrap_or_default()
+    }
+
     pub fn validate(&mut self) -> Result<(), ValidationError> {
         self.validate_port(true)
     }
 
     /// What holds of a port whatever its kind (a blok local of kind ANY, or one whose kind is
-    /// still to be inferred): its key, and its children, validators, widget, effects and
+    /// still to be inferred): its key, and its children, validators, widget and
     /// descriptors each valid on their own. No per-kind shape rule, no widget fit.
     pub fn validate_untyped(&mut self) -> Result<(), ValidationError> {
         for child in self.children.iter_mut().flatten() {
@@ -1011,9 +989,6 @@ impl ArgPortInputModel {
         }
         for descriptor in self.requires.iter().flatten() {
             descriptor.validate("requires")?;
-        }
-        for effect in self.effects.iter_mut().flatten() {
-            effect.validate()?;
         }
         check_port_key(&self.key, "Port")
     }
@@ -1140,7 +1115,7 @@ impl ArgPortInputModel {
 
 port_model!(
     /// A return port (`ReturnPortInputModel`).
-    ReturnPortInputModel {
+    ReturnPortInputModel, "provides" {
         #[serde(default)]
         pub widget: Option<ReturnWidgetInputModel>,
         #[serde(default)]
@@ -1151,6 +1126,10 @@ port_model!(
 );
 
 impl ReturnPortInputModel {
+    fn descriptors(&self) -> &[DescriptorConstraint] {
+        self.provides.as_deref().unwrap_or_default()
+    }
+
     pub fn validate(&mut self) -> Result<(), ValidationError> {
         for child in self.children.iter_mut().flatten() {
             child.validate()?;

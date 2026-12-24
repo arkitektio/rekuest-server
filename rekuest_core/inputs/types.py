@@ -15,30 +15,8 @@ from rekuest_core.inputs import models
 # ``strawberry.field(description=...)``. The pydantic models are therefore the single source
 # of truth for field documentation. Type-level descriptions (passed to the decorator or via a
 # class docstring) still work here and are kept. Pure ``@strawberry.input`` types that are not
-# backed by a pydantic model (``PortGroupInput``, ``DefinitionInput``) keep their field-level
+# backed by a pydantic model (``DefinitionInput``) keep their field-level
 # descriptions because those are read directly by strawberry.
-
-
-@pydantic.input(
-    models.EffectInputModel,
-    description="""
-    An effect is a way to modify a port based on a condition. For example,
-    you could have an effect that hides the port if another port meets a condition,
-    e.g. when the user selects a certain option in a dropdown, another port is hidden.
-
-    The condition is a pure blok UtilCall (`call`) evaluated client-side against the
-    catalog; it must return a boolean deciding whether the effect applies. `dependencies`
-    is the authoritative list of other ports the call may reference (plus `value` for the
-    port's own value).
-    """,
-)
-class EffectInput:
-    kind: enums.EffectKind
-    dependencies: list[str] | None = strawberry.field(default_factory=list)
-    call: Annotated["UtilCallInput", strawberry.lazy(__name__)]
-    message: str | None = None
-    fade: bool | None = True
-    source: str | None = None
 
 
 @pydantic.input(
@@ -359,7 +337,6 @@ class ArgPortInput:
     description: str | None = None
     identifier: str | None = None
     nullable: bool = False
-    effects: list[EffectInput] | None = strawberry.field(default_factory=list)
     choices: list[ChoiceInput] | None = strawberry.field(default_factory=list)
     default: scalars.AnyDefault | None = None
     children: list[Annotated["ArgPortInput", strawberry.lazy(__name__)]] | None = (
@@ -389,7 +366,6 @@ class ReturnPortInput:
     description: str | None = None
     identifier: str | None = None
     nullable: bool = False
-    effects: list[EffectInput] | None = strawberry.field(default_factory=list)
     choices: list[ChoiceInput] | None = strawberry.field(default_factory=list)
     children: list[Annotated["ReturnPortInput", strawberry.lazy(__name__)]] | None = (
         strawberry.field(default_factory=list)
@@ -399,30 +375,6 @@ class ReturnPortInput:
     reference_unit: str | None = None
     proposed_units: list[str] | None = None
     dimension: str | None = None
-
-
-@strawberry.input(
-    description="A Port Group is a group of ports that are related to each other. It is used to group ports together in the UI and provide a better user experience.",
-)
-class PortGroupInput:
-    key: str = strawberry.field(
-        description="The key of the port group. This is used to uniquely identify the port group"
-    )
-    title: str | None = strawberry.field(
-        default=None, description="The title of the port group, displayed in the UI"
-    )
-    description: str | None = strawberry.field(
-        default=None,
-        description="The description of the port group, displayed in the UI",
-    )
-    effects: list[EffectInput] | None = strawberry.field(
-        default_factory=list,
-        description="The effects applied to the port group as a whole",
-    )
-    ports: list[str] = strawberry.field(
-        default_factory=list,
-        description="The keys of the root arg ports in this group; a port belongs to at most one group",
-    )
 
 
 @pydantic.input(
@@ -595,7 +547,6 @@ class AgentDependencyInput:
     min_viable_instances: int | None = None
     max_viable_instances: int | None = None
     mutually_exclusive_keys: list[str] | None = None
-    prefered_instances: int | None = None
     manual: bool | None = None
     thing: ThingDesignInput | None = None
     slots: list[SlotDemandInput] | None = None
@@ -662,7 +613,7 @@ class DefinitionInput:
     )
     catalogs: list[str] | None = strawberry.field(
         default_factory=list,
-        description="Names of the UI catalogs that extend the base catalog (`base@1`, always applied) for this definition's effect and validator calls. Unknown names yield an unknown_catalog warning; conflicting operation definitions across catalogs are a registration error.",
+        description="Names of the UI catalogs that extend the base catalog (`base@1`, always applied) for this definition's validator calls. Unknown names yield an unknown_catalog warning; conflicting operation definitions across catalogs are a registration error.",
     )
     protocols: list[str] = strawberry.field(
         default_factory=list,
@@ -673,10 +624,6 @@ class DefinitionInput:
             default_factory=list,
             description="The action's own bloks, at most one per context: how a client shows a run of it (PANEL in a task panel, SCENE a 3D view, as a `Space` placing the run's dependencies). They name devices only by the action's dependency keys. Not part of the action's hash.",
         )
-    )
-    port_groups: list[PortGroupInput] = strawberry.field(
-        default_factory=list,
-        description="The port groups of the definition. This is used to group ports together in the UI",
     )
     args: list[ArgPortInput] = strawberry.field(
         default_factory=list,
@@ -693,21 +640,15 @@ class DefinitionInput:
         default_factory=list,
         description="The actions this definition is a test for, each identified by hash or by (app, key, version).",
     )
-    is_dev: bool = strawberry.field(
-        default=False,
-        description="Whether the definition is a dev definition or not. If the definition is a dev definition, it can be used to create a dev action. If the definition is not a dev definition, it cannot be used to create a dev action",
-    )
 
 
 @pydantic.input(
     models.ImplementationInputModel,
-    description="""A implementation is a blueprint for a action. It is composed of a definition, a list of dependencies, and a list of params.""",
+    description="""A implementation is a blueprint for a action. It is composed of a definition and a list of dependencies.""",
 )
 class ImplementationInput:
     definition: DefinitionInput
     interface: str
-    instance_id: str | None = None
-    params: scalars.AnyDefault | None = None
     locks: list[str] | None = None
     optimistics: list[OptimisticInput] | None = None
     manipulates: list[str] | None = None
@@ -902,9 +843,6 @@ class BlokLocalInput:
     )
     validators: list[ValidatorInput] | None = strawberry.field(
         default=strawberry.UNSET, description="Its validators."
-    )
-    effects: list[EffectInput] | None = strawberry.field(
-        default=strawberry.UNSET, description="Its effects."
     )
     choices: list[ChoiceInput] | None = strawberry.field(
         default=strawberry.UNSET, description="The values it takes (an ENUM's)."

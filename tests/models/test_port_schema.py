@@ -1,4 +1,4 @@
-"""The port schema: keys, per-kind structure, defaults, port groups, choices, descriptors, effects, and assignment values."""
+"""The port schema: keys, per-kind structure, defaults, choices, descriptors, and assignment values."""
 
 import pytest
 from pydantic import ValidationError
@@ -120,7 +120,6 @@ def test_well_formed_ports_are_accepted(kind: str, extra: dict) -> None:
             {"choices": [{"value": "a", "label": "A"}, {"value": "a", "label": "B"}]},
             "choices: duplicate value 'a'",
         ),
-        ("STRING", {"colour": "red"}, "Extra inputs are not permitted"),
     ],
 )
 def test_malformed_ports_are_rejected(kind: str, extra: dict, message: str) -> None:
@@ -231,37 +230,7 @@ def test_defaults_that_do_not_fit_are_rejected(
         _arg(kind=kind, default=default, **extra)
 
 
-def test_return_ports_carry_no_default_and_no_validators() -> None:
-    """Return ports carry no default and no validators."""
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        imodels.ReturnPortInputModel(**_port("out"), default="x")
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        imodels.ReturnPortInputModel(**_port("out"), validators=[])
-
-
-# --------------------------------------------------------------------------- port groups, choices, effects, descriptors
-
-
-def test_port_groups_reference_root_args_once() -> None:
-    """Port groups reference root args once."""
-    args = [_port("a"), _port("b")]
-    with pytest.raises(ValidationError, match="port_groups: duplicate key 'g'"):
-        _definition(args=args, port_groups=[{"key": "g"}, {"key": "g"}])
-    with pytest.raises(ValidationError, match="lists unknown arg 'zzz'"):
-        _definition(args=args, port_groups=[{"key": "g", "ports": ["zzz"]}])
-    with pytest.raises(ValidationError, match="in both port groups 'g' and 'h'"):
-        _definition(
-            args=args,
-            port_groups=[{"key": "g", "ports": ["a"]}, {"key": "h", "ports": ["a"]}],
-        )
-    definition = _definition(
-        args=args,
-        port_groups=[{"key": "g", "ports": ["a"]}, {"key": "h", "ports": ["b"]}],
-    )
-    assert (
-        definition.port_groups[0].title is None
-        and definition.port_groups[0].effects is None
-    )
+# --------------------------------------------------------------------------- choices, descriptors
 
 
 def test_choice_values_are_json_and_typed_against_the_kind() -> None:
@@ -275,16 +244,6 @@ def test_choice_values_are_json_and_typed_against_the_kind() -> None:
     assert [choice.value for choice in out.choices] == [1, 2]
     with pytest.raises(ValidationError, match="not one of its choices"):
         _arg(kind="INT", choices=[{"value": 1, "label": "one"}], default=3)
-
-
-def test_effect_kind_fields() -> None:
-    """A MESSAGE effect needs a message; fade is HIDE-only."""
-    call = {"operation": "gt"}
-    with pytest.raises(ValidationError, match="MESSAGE effect requires a message"):
-        imodels.EffectInputModel(kind="MESSAGE", call=call)
-    with pytest.raises(ValidationError, match="must not set fade"):
-        imodels.EffectInputModel(kind="MESSAGE", message="m", call=call, fade=False)
-    imodels.EffectInputModel(kind="HIDE", call=call, fade=False)
 
 
 def test_descriptor_operator_and_value_agree() -> None:
@@ -306,18 +265,23 @@ def test_descriptor_operator_and_value_agree() -> None:
     )
 
 
-def test_definition_hash_covers_kind_and_port_groups() -> None:
-    """Changing only the kind or the port groups changes the definition hash."""
+def test_definition_hash_is_the_contract() -> None:
+    """The ports' shape changes the hash; texts, looks and what this server ignores do not."""
     base = _definition(args=[_port("a")])
     assert (
         _definition(args=[_port("a")], kind="GENERATOR").unique_hash != base.unique_hash
     )
-    assert (
-        _definition(
-            args=[_port("a")], port_groups=[{"key": "g", "ports": ["a"]}]
-        ).unique_hash
-        != base.unique_hash
+    assert _definition(args=[_port("a", nullable=True)]).unique_hash != base.unique_hash
+    reworded = _definition(
+        name="Another",
+        description="Said better.",
+        collections=["c"],
+        args=[
+            _port("a", label="A", default="x", widget={"kind": "STRING"}, effects=[])
+        ],
+        port_groups=[],
     )
+    assert reworded.unique_hash == base.unique_hash
 
 
 # --------------------------------------------------------------------------- assignment values

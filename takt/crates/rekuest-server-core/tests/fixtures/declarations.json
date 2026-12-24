@@ -198,7 +198,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -207,7 +206,6 @@
         "description": "What to stream, one word at a time",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -225,7 +223,6 @@
         "description": "Seconds between words",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -245,7 +242,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -257,14 +253,11 @@
       ],
       "kind": "GENERATOR",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "stream_words",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -296,7 +289,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "to",
@@ -305,7 +297,6 @@
         "description": "How far to count",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -323,7 +314,6 @@
         "description": "Seconds between numbers",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -343,7 +333,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -355,14 +344,11 @@
       ],
       "kind": "GENERATOR",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "count",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -395,8 +381,8 @@
    "hash": null
   },
   "hashes": [
-   "7afe9851cc09dc2069c5e92b487d4d6625ec0a4a8ec8f47c657a2cc05f616b87",
-   "cd64723b06b7041378e3446f5058998b113584a9514732e4b7ee5ffcd60df05f"
+   "276f6af8d83c27aaac5ae7da9b92d78d25dca949a5fc8efc19884216e5d4ac0d",
+   "bb875439146c2fe80fe309f7cf892f28b5ca8dc0819398cbcccb0643d453cea0"
   ]
  },
  "app testo_flow": {
@@ -844,7 +830,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -853,7 +838,6 @@
         "description": "What testo should stream",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -871,7 +855,6 @@
         "description": "Seconds between words",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -891,7 +874,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -903,7 +885,6 @@
       ],
       "kind": "GENERATOR",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
@@ -1033,13 +1014,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "shout_words",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -1071,7 +1049,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "to",
@@ -1080,7 +1057,6 @@
         "description": "How far testo should count",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1098,7 +1074,6 @@
         "description": "What testo should stream afterwards",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1118,7 +1093,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1130,7 +1104,6 @@
       ],
       "kind": "GENERATOR",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
@@ -1260,13 +1233,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "count_and_words",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -1299,8 +1269,8 @@
    "hash": null
   },
   "hashes": [
-   "a8fa46fe34ece011a83e24d269c1482c55b603662e118b600e03a3bf9aaa5cb6",
-   "4757e26bdb5a91ecd0e305dfe184444fcec6af11bdbc756b992fa7b7b6c96345"
+   "f266557338223f88f9c1d727e1b1b7e3a2114f5114c6cd02c9ec1507c189a446",
+   "98947bbfb0a0aa2f4adcb236d5a20646907cedbe34d5e0c37ee4dc2709b3c036"
   ]
  },
  "app triple_upper": {
@@ -1742,7 +1712,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -1751,7 +1720,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1771,7 +1739,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1783,14 +1750,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "to_upper",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -1822,7 +1786,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -1831,7 +1794,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1849,7 +1811,6 @@
         "description": "How many exclamation marks to append",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1869,7 +1830,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1881,14 +1841,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "shout",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -1920,7 +1877,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -1929,7 +1885,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1949,7 +1904,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -1961,14 +1915,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "title_case",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -2000,7 +1951,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -2009,7 +1959,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2027,7 +1976,6 @@
         "description": "What to join the initials with",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2047,7 +1995,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2059,14 +2006,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "initials",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -2098,7 +2042,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -2107,7 +2050,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2125,7 +2067,6 @@
         "description": "The character to wrap the string in",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2143,7 +2084,6 @@
         "description": "How thick the wrapping is",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2163,7 +2103,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2175,14 +2114,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "emphasize",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -2215,11 +2151,11 @@
    "hash": null
   },
   "hashes": [
-   "7e11bb81cb856d82132f5b683798dbe3651a9151e58d3c10614a1eb9943ee044",
-   "d78ca38a7daf477f012beb98a74a4f305262edc1c7d885227442e905be64bb1c",
-   "b19d333aa1ba8b5478ba599a39acfde1dc5e8c2181bc92500930a71903f39466",
-   "d2a92c78b81742338a09681a3f66bd4789e79c1023781643a954ca7ed3b8810c",
-   "92ca1f5ed6547b4a53b086ee2a36d46456f6ce370060644d4b751f1be2884ecb"
+   "547ddb136c06f28907eb4ebd26616bc377ad0749132ee94bf36fa32db2f1e201",
+   "c2dab874fe0d534c67e3ca1d679305e0bbfa003142fb8e628997e3eb595ef6d7",
+   "caa357192af906031ae0c9bf100b2e85c7eb35ece99eaee950245d778c1077cc",
+   "99e386cc82d3526c88dfe008f45669ed5d7536c9ff418b3027288559454e2ad3",
+   "6d6253461cbab5f971aa478eaeb0ef9f444ddfa8ee1b595b9e9023a5856fc669"
   ]
  },
  "app triple_reverse": {
@@ -2801,7 +2737,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -2810,7 +2745,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2830,7 +2764,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2842,14 +2775,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "reverse",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -2881,7 +2811,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -2890,7 +2819,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2908,7 +2836,6 @@
         "description": "How many times to repeat the string",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2926,7 +2853,6 @@
         "description": "What to join the copies with",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2946,7 +2872,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -2958,14 +2883,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "repeat",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -2997,7 +2919,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -3006,7 +2927,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3024,7 +2944,6 @@
         "description": "How many characters to rotate left by",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3044,7 +2963,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3056,14 +2974,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "rotate",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -3095,7 +3010,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "left",
@@ -3104,7 +3018,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3122,7 +3035,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3140,7 +3052,6 @@
         "description": "What to put between the characters",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3160,7 +3071,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3172,14 +3082,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "interleave",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -3211,7 +3118,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -3220,7 +3126,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3238,7 +3143,6 @@
         "description": "How many characters per chunk",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3256,7 +3160,6 @@
         "description": "What to join the chunks with",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3276,7 +3179,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3288,14 +3190,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "chunk",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -3327,7 +3226,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -3336,7 +3234,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3354,7 +3251,6 @@
         "description": "Seconds to think before answering",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3374,7 +3270,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -3386,14 +3281,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "slow_reverse",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -3426,12 +3318,12 @@
    "hash": null
   },
   "hashes": [
-   "f30ac4a3b615968f1acc4dcdfa6548364f6890c70a3ad2bb712e8386c3799f63",
-   "b61ec160cb526511ed1984628c591dbd114dc0b75f21be8b5a3de81902f87cc9",
-   "d5d7596953a99d4aabe928be3105e75df7c05f463da7cfbfb77553dbf1688299",
-   "0ae3d31ae60d1cab69fd3d290f942bbca4935e5d1f41418ec3792c5286d920c1",
-   "571a8f613a3264d0322c2175453b50c39ddd6e1ad8164ca37f24aa2b0d66cd0b",
-   "e25a2fc2fc355ea22fda288b37ab717850b72a3cc0ee300cf9ede156f0273787"
+   "d19056bfe8ac4f2267edbf687780fd3f0f996f8a15d8ca4193ed59fd9be0d9d9",
+   "699f800f241be62ca7eaf44def94eaeb35c2ee96c3234a08972550d78f8c7f30",
+   "dc534d4f6afbee338a34fe71847f2c5dce8fc511da94cdb50c7d13df983dd5bc",
+   "f7d3367e35a78f241679e4191c71a11dd5ce642834df9fcff875c76f06145ce0",
+   "71a2afdfc3c1e637a84cb462c4f2d02406ace7a82fa48f1e86a15ff824c8126e",
+   "b04ef7515cdabffab26947a66936c8e3bda554da8c91f39db4c7004bd2e963ee"
   ]
  },
  "app triple_pipeline": {
@@ -6459,7 +6351,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -6475,7 +6366,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -6491,7 +6381,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -6507,7 +6396,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -6533,7 +6421,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -6542,7 +6429,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -6562,7 +6448,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -6574,7 +6459,6 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
@@ -6856,7 +6740,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -7220,13 +7103,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "sloganize",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -7258,7 +7138,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -7267,7 +7146,6 @@
         "description": "The phrase to build a poster out of",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -7285,7 +7163,6 @@
         "description": "How many woven lines to build",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -7303,7 +7180,6 @@
         "description": "How wide a line may grow before it is trimmed",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -7321,7 +7197,6 @@
         "description": "Seconds the slow provider dwells per round",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -7339,7 +7214,6 @@
         "description": "The character the poster is framed in",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -7359,7 +7233,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -7371,7 +7244,6 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
@@ -7653,7 +7525,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -8017,13 +7888,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "compose_poster",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [
@@ -8057,7 +7925,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -8066,7 +7933,6 @@
         "description": "The phrase to make variants of",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8084,7 +7950,6 @@
         "description": "Seconds the slow variant dwells",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8104,7 +7969,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8116,7 +7980,6 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
@@ -8398,7 +8261,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -8762,13 +8624,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "parallel_variants",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -8800,7 +8659,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "text",
@@ -8809,7 +8667,6 @@
         "description": "The phrase to climb",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8827,7 +8684,6 @@
         "description": "How many rungs to climb",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8845,7 +8701,6 @@
         "description": "How wide a rung may grow before it is trimmed",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8863,7 +8718,6 @@
         "description": "Seconds the slow provider dwells per rung",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8883,7 +8737,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -8895,7 +8748,6 @@
       ],
       "kind": "GENERATOR",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
@@ -9177,7 +9029,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -9541,13 +9392,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "ladder",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -9580,10 +9428,10 @@
    "hash": null
   },
   "hashes": [
-   "e3f39c7cfa985b84f43105861765662e77aa086f9d20f4a51e92defa04fa496e",
-   "0e765ee06bb917ca00b4d73d3b768244fa61e4247a8321a29e5d017370325a67",
-   "9e76bb26430fbf65e83fb67f5f6f61f4cd5ff0115060573fe2b6b7f9f39e3945",
-   "358274970867b308eb0b917ee5aa4aeb3b3a03dc1441a30532ae7b127107602b"
+   "1d3f6c9b1b649ad036e01e4131023332ce980ae3ce2e55d24cad3156f5c05c5d",
+   "c646621d7a5c94811eced57f2db2330d4d119b04480f8ac1d5d1d4717469255c",
+   "b00b33c22868500cf93099a0a510c2551ec7460c35d715ddd2bbf635b26d1431",
+   "03e3fe99a5c0aae8643c1d02a2b459cfbe150b5abdb82531b54fe8a20f22bcec"
   ]
  },
  "app denoise_volume": {
@@ -9711,7 +9559,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "volume",
@@ -9720,7 +9567,6 @@
         "description": "The stack to smooth",
         "identifier": "@mikro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -9744,7 +9590,6 @@
         "description": "Gaussian width, in pixels",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -9764,7 +9609,6 @@
         "description": null,
         "identifier": "@mikro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -9782,14 +9626,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "denoise",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -9822,7 +9663,7 @@
    "hash": null
   },
   "hashes": [
-   "e3f47f78ca0347b9f57d7114d0cf1c9c13f2d257331ac5148c646f01fd93b6c1"
+   "111facc0cbf98326589ac22f2587246195ffcd5750775c03b1b328ccdcd8e7c2"
   ]
  },
  "app detect_spikes": {
@@ -10008,7 +9849,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "trace",
@@ -10017,7 +9857,6 @@
         "description": "The recording to search",
         "identifier": "@elektro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10061,7 +9900,6 @@
         "description": "Peaks above this count, in mV",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10079,7 +9917,6 @@
         "description": "Minimum spacing, in samples",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10099,7 +9936,6 @@
         "description": null,
         "identifier": "@elektro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10137,14 +9973,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "detect_spikes",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -10177,7 +10010,7 @@
    "hash": null
   },
   "hashes": [
-   "e18be26f120b7177065d6097e15030a88d12d6200655ff6c55e631664f2126a3"
+   "8f61c0adc53c3318102730a8539f78b6d4331a5dc3961a9e16ae2e800856f06c"
   ]
  },
  "app hello": {
@@ -10293,7 +10126,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "name",
@@ -10302,7 +10134,6 @@
         "description": "Who to greet",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10320,7 +10151,6 @@
         "description": "How often to say it",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10340,7 +10170,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10352,14 +10181,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "greet",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -10392,7 +10218,7 @@
    "hash": null
   },
   "hashes": [
-   "212105fedd1fd48d4404b6d275e764a82addd426108550fff1c48235b8c5f4c4"
+   "e1c165a70ca1ff7a48c9e3321d89860af827adca0355f01e841a183fd548b8d7"
   ]
  },
  "app in_memory_pipeline": {
@@ -10693,7 +10519,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [],
       "returns": [
        {
@@ -10703,7 +10528,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10715,14 +10539,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "write_demo_tiff",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -10754,7 +10575,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "path",
@@ -10763,7 +10583,6 @@
         "description": "A TIFF on this machine",
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10783,7 +10602,6 @@
         "description": "A numpy array held by this agent",
         "identifier": "@numpy/ndarray",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10795,14 +10613,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "read_tiff",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -10834,7 +10649,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "image",
@@ -10843,7 +10657,6 @@
         "description": "A numpy array held by this agent",
         "identifier": "@numpy/ndarray",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10861,7 +10674,6 @@
         "description": "Smoothing before thresholding",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10881,7 +10693,6 @@
         "description": "A numpy array held by this agent",
         "identifier": "@numpy/ndarray",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10893,14 +10704,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "segment",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -10932,7 +10740,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "labels",
@@ -10941,7 +10748,6 @@
         "description": "A numpy array held by this agent",
         "identifier": "@numpy/ndarray",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10961,7 +10767,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -10973,14 +10778,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "count_objects",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -11013,10 +10815,10 @@
    "hash": null
   },
   "hashes": [
-   "8268b01ad5a997d44364840342837fe3042b40d82afd061869288d94a0e7c272",
-   "d374b8675c4fc6d2699ec545d44b43e7d0e2363931420d4df8cc8a493500162b",
-   "d41440638220139404ea309f81a83bf7bb09dda15210debcbe403d83b1de4528",
-   "95a466eaebad99df95818b0855c9ca1c96584d753d0b7dec956fcf7c87611e08"
+   "922f70bee8a954a02cc3a28c8a6ebca81c40891e287968102173b2f685a5f8e2",
+   "cc56db46894634951580cbb71b85af1d523b7093c99e6bdfe9546ae7d3373834",
+   "2a050461665f7f6b35c6bf1d97796783ecee655a49117dfbc96e16e663baac71",
+   "0d4c52fb4953d099605c533e0d1f58d9a859fc18f34e2d0c7e41d7f319e860cb"
   ]
  },
  "app measure_nuclei": {
@@ -11375,7 +11177,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11391,7 +11192,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11407,7 +11207,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11423,7 +11222,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11449,7 +11247,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "x_um",
@@ -11458,7 +11255,6 @@
         "description": "Target x, in micrometers",
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11476,7 +11272,6 @@
         "description": "Target y, in micrometers",
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11494,7 +11289,6 @@
         "description": "Target z, in micrometers",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11514,7 +11308,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11526,14 +11319,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "move_to",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [
@@ -11568,7 +11358,7 @@
    "hash": null
   },
   "hashes": [
-   "197869c5ef905352b24d7200b8e99b6936f33af25d29449c89b9341afeb4a7c9"
+   "557f0f9fedec86a2549cde3ee2b47fe3e6ed8bc98c9e240ed8434d31cf9d5761"
   ]
  },
  "app typed_context": {
@@ -11732,7 +11522,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [],
       "returns": [
        {
@@ -11742,7 +11531,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11755,7 +11543,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": [],
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -11771,14 +11558,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "list_images",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -11810,7 +11594,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "name",
@@ -11819,7 +11602,6 @@
         "description": "A file name from `list_images`",
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11839,7 +11621,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -11851,14 +11632,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "physical_size",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -11891,8 +11669,8 @@
    "hash": null
   },
   "hashes": [
-   "7d54fe6ce4ecc0bd3af21a7739f81fb430f86cc49b70ec02ccd4502cca73c404",
-   "b9307479f25b418b9e8fa693a572f12a9d7e95c2e13e0455e62d07fdf6319816"
+   "fb727b2528179feee6903fc6078983d3a0b6ef327c44a78b856b97d1878b2e0f",
+   "321e678b538525438d2be6cd503575241a0f20e1b28ec135f783839c3bb321fd"
   ]
  },
  "app declare_analysis": {
@@ -12086,7 +11864,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "image",
@@ -12095,7 +11872,6 @@
         "description": "The image to count in",
         "identifier": "@mikro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12126,7 +11902,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12138,14 +11913,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "count_cells",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -12177,7 +11949,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "image",
@@ -12186,7 +11957,6 @@
         "description": "The image to segment",
         "identifier": "@mikro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12217,7 +11987,6 @@
         "description": null,
         "identifier": "@mikro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12235,14 +12004,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "segment",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -12275,8 +12041,8 @@
    "hash": null
   },
   "hashes": [
-   "677924b9525bf6b6dea1058b60c055a0fc54365fdc7619b033ebb8b031a2a6c3",
-   "e9c2b7368e1a6aecc1dbb0c64263a49164e0ce2d64375054b73970ad326928d8"
+   "b39c874bb00059e0c54ba44d349ecd98912a1d2fdeb1467c94073522eca98ac6",
+   "ec834fe13c8bf4c76d1ca7053c8f5b73a08212481d92d033c3ac14e4af84e952"
   ]
  },
  "app declare_robot": {
@@ -12593,7 +12359,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12609,7 +12374,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12622,7 +12386,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": [],
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -12652,7 +12415,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "barcode",
@@ -12661,7 +12423,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12681,7 +12442,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12693,14 +12453,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "load_plate",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [
@@ -12734,7 +12491,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "well",
@@ -12743,7 +12499,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12761,7 +12516,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12781,7 +12535,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12793,14 +12546,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "dispense",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [
@@ -12834,7 +12584,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "well",
@@ -12843,7 +12592,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12863,7 +12611,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -12875,14 +12622,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "read_absorbance",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -12915,9 +12659,9 @@
    "hash": null
   },
   "hashes": [
-   "0b900f02c8dde8bb63857cee00c7bfb4695f2315905e53aecc1269bed0bcef0b",
-   "cae157647434b5003ccd76bb53d78deb61b4dd86c9fc6559562d5c6d803fc645",
-   "98deb4512f4550b77dc832ebfb76605e7741054a3ca3943f4c49a495af9ef2a9"
+   "94e814c9071fd23af398bf8741813bb8cdf34e53abdeaf9a8c4489d53031c828",
+   "c286c0f6e45f522a7f18bc4e38aa2a784fe35fee27eba21c910cc6db9eec51c2",
+   "6f7b42ba782323b19fa759cb83048515b077cf31b89d7b1d4f46cc01b289cb19"
   ]
  },
  "app workflow": {
@@ -13305,7 +13049,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "image",
@@ -13314,7 +13057,6 @@
         "description": null,
         "identifier": "@mikro/lens",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -13343,7 +13085,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -13363,7 +13104,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -13375,7 +13115,6 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
@@ -13485,7 +13224,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -13649,13 +13387,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": 1,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "stain_and_measure",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -13688,7 +13423,7 @@
    "hash": null
   },
   "hashes": [
-   "d47f07f45a3c0d002cca67c982314293447396c889c6775aebc611e8c21909f4"
+   "cdf359da3719bdce007d184469a436ba4965cba49eb8eb368cd7f28a31d6fea5"
   ]
  },
  "app dataset_inspector": {
@@ -13939,7 +13674,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "dataset",
@@ -13948,7 +13682,6 @@
         "description": "The dataset to measure",
         "identifier": "@mikro/arraydataset",
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -13974,7 +13707,6 @@
         "description": "How many bins",
         "identifier": null,
         "nullable": true,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -13994,7 +13726,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -14007,7 +13738,6 @@
           "description": "One bin of an intensity histogram, as a chart draws it.",
           "identifier": "@dataset-inspector/histogram_bin",
           "nullable": false,
-          "effects": [],
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -14020,7 +13750,6 @@
             "description": null,
             "identifier": null,
             "nullable": false,
-            "effects": [],
             "choices": null,
             "reference_unit": null,
             "proposed_units": null,
@@ -14036,7 +13765,6 @@
             "description": null,
             "identifier": null,
             "nullable": false,
-            "effects": [],
             "choices": null,
             "reference_unit": null,
             "proposed_units": null,
@@ -14056,14 +13784,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "intensity_histogram",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -14193,7 +13918,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
@@ -14215,7 +13939,6 @@
        "description": null,
        "identifier": "@mikro/arraydataset",
        "nullable": false,
-       "effects": [],
        "choices": null,
        "reference_unit": null,
        "proposed_units": null,
@@ -14257,7 +13980,7 @@
    "hash": "h"
   },
   "hashes": [
-   "3642df28f6eefc89acececd7dc7fb6c26ed420bbb878ed29f19f6ec754416659"
+   "7af8d66512aae19a38ea1e64962190283a255ddfd160ba41fceb07522f876a29"
   ]
  },
  "app declared_asks": {
@@ -14431,7 +14154,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "x",
@@ -14440,7 +14162,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -14460,7 +14181,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": [],
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -14472,14 +14192,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "ask_twice",
-     "params": null,
-     "instance_id": null,
      "locks": [],
      "optimistics": [],
      "manipulates": [],
@@ -14507,7 +14224,6 @@
          "description": null,
          "identifier": "@literal/keep_drop",
          "nullable": false,
-         "effects": [],
          "choices": [
           {
            "value": "keep",
@@ -14553,7 +14269,6 @@
          "description": null,
          "identifier": null,
          "nullable": false,
-         "effects": [],
          "choices": null,
          "reference_unit": null,
          "proposed_units": null,
@@ -14571,7 +14286,6 @@
          "description": null,
          "identifier": null,
          "nullable": true,
-         "effects": [],
          "choices": null,
          "reference_unit": null,
          "proposed_units": null,
@@ -14591,7 +14305,6 @@
          "description": null,
          "identifier": null,
          "nullable": false,
-         "effects": [],
          "choices": null,
          "reference_unit": null,
          "proposed_units": null,
@@ -14607,7 +14320,6 @@
          "description": null,
          "identifier": null,
          "nullable": false,
-         "effects": [],
          "choices": null,
          "reference_unit": null,
          "proposed_units": null,
@@ -14642,7 +14354,6 @@
          "description": null,
          "identifier": null,
          "nullable": false,
-         "effects": [],
          "choices": null,
          "reference_unit": null,
          "proposed_units": null,
@@ -14660,7 +14371,6 @@
          "description": null,
          "identifier": null,
          "nullable": false,
-         "effects": [],
          "choices": null,
          "reference_unit": null,
          "proposed_units": null,
@@ -14701,7 +14411,107 @@
    "hash": "h"
   },
   "hashes": [
-   "b1e54382144b15ffd7053be59b28e5a643ccb3909b276431d5406d062d55f5d0"
+   "e80ab043478187c7ffc36da56f826af4c326a4d4b543007e20059e4e9bf37a33"
+  ]
+ },
+ "unknown definition field": {
+  "input": {
+   "implementations": [
+    {
+     "interface": "act",
+     "definition": {
+      "key": "act",
+      "name": "Act",
+      "kind": "FUNCTION",
+      "args": [
+       {
+        "key": "x",
+        "kind": "INT",
+        "bogus": 1
+       }
+      ],
+      "returns": [],
+      "bogus": 1
+     }
+    }
+   ]
+  },
+  "dump": {
+   "name": null,
+   "description": null,
+   "states": null,
+   "implementations": [
+    {
+     "definition": {
+      "key": "act",
+      "version": "1",
+      "description": null,
+      "collections": [],
+      "name": "Act",
+      "stateful": false,
+      "pure": false,
+      "idempotent": false,
+      "allow_probe": false,
+      "args": [
+       {
+        "key": "x",
+        "label": null,
+        "kind": "INT",
+        "description": null,
+        "identifier": null,
+        "nullable": false,
+        "choices": null,
+        "reference_unit": null,
+        "proposed_units": null,
+        "dimension": null,
+        "children": null,
+        "validators": null,
+        "default": null,
+        "widget": null,
+        "requires": null
+       }
+      ],
+      "returns": [],
+      "kind": "FUNCTION",
+      "is_test_for": [],
+      "catalogs": [],
+      "protocols": []
+     },
+     "dependencies": [],
+     "interface": "act",
+     "locks": null,
+     "optimistics": null,
+     "manipulates": null,
+     "needs_token": true,
+     "provenance_audience": null,
+     "effects": "UNKNOWN",
+     "execution": "PLAIN",
+     "code_hash": null,
+     "logo": null,
+     "asks": null,
+     "informs": null,
+     "dynamic_asks": null,
+     "dynamic_calls": null,
+     "dynamic_informs": null,
+     "estimated_runtime": null,
+     "fits": null,
+     "place_requires": null,
+     "routes": null,
+     "teaches": null
+    }
+   ],
+   "locks": null,
+   "bloks": null,
+   "assets": null,
+   "slots": null,
+   "extent": null,
+   "reach": null,
+   "movable": null,
+   "range": null,
+   "hash": null
+  },
+  "hashes": [
+   "8b25353a4cca94cd89c8a41a8038203f8d94f182b00da7f279fece23f68170ba"
   ]
  },
  "protocol hints": {
@@ -14739,12 +14549,10 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [],
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [
        "on_scene_annotation",
@@ -14753,8 +14561,6 @@
      },
      "dependencies": [],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -14787,7 +14593,7 @@
    "hash": null
   },
   "hashes": [
-   "f2b2860085defd0cbf2dc539a340d7deef051b2d01a028c0e7c42ca4e2ff75dd"
+   "b922a2bb67fb7a6164bbe5fb0c4cd1a1af91ef74e44524848744a64833f68382"
   ]
  },
  "teaching a route": {
@@ -14865,7 +14671,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "route",
@@ -14874,7 +14679,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -14887,7 +14691,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -14913,7 +14716,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -14929,7 +14731,6 @@
         "description": null,
         "identifier": null,
         "nullable": true,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -14942,7 +14743,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -14955,7 +14755,6 @@
             "description": null,
             "identifier": null,
             "nullable": false,
-            "effects": null,
             "choices": null,
             "reference_unit": null,
             "proposed_units": null,
@@ -14975,14 +14774,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -15025,7 +14821,7 @@
    "hash": null
   },
   "hashes": [
-   "b848740046a36afe92895e5f9b1c8004b907d881f70da6c8c3cba7563b0ae463"
+   "a70de0e2aec4d3b0667fd8ad95e92b8d83d3f6863f1314926efcf972fbe67ca0"
   ]
  },
  "quantity canonicalized": {
@@ -15069,7 +14865,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "q",
@@ -15078,7 +14873,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": "mV",
         "proposed_units": [
@@ -15096,14 +14890,11 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -15136,7 +14927,7 @@
    "hash": null
   },
   "hashes": [
-   "6423b433005a51b3dd2ac9f3c50326b390b5aecdb7ba8a6ddb53695c4c3b0876"
+   "d9a9e36d8447b4cf34f3307652cf14106607905af620193264279ce5f7a8e2c3"
   ]
  },
  "custom widget tree": {
@@ -15259,7 +15050,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "o",
@@ -15268,7 +15058,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15286,7 +15075,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15417,7 +15205,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15439,14 +15226,11 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -15479,7 +15263,7 @@
    "hash": null
   },
   "hashes": [
-   "5c6181e9cc1dc3a8751ed1915ef2d951e78b0a5cffce97147c94b18c62fefc22"
+   "ec16e6f10cf63023adb02dfec9338df76ff4c6b9bda09624e7e86b0eb67da479"
   ]
  },
  "port blok widget": {
@@ -15531,7 +15315,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "limit",
@@ -15540,7 +15323,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15558,7 +15340,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15585,14 +15366,11 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -15625,7 +15403,7 @@
    "hash": null
   },
   "hashes": [
-   "a3a1dc50f1b2aaf1722da05c63a40d9ba095c0fe4e986ea03809873c4d196cea"
+   "086780a2e2b04976f2112a410e1c5c255f3c52270a660d299413dffeb99b73f3"
   ]
  },
  "rich widgets": {
@@ -15740,16 +15518,6 @@
         ]
        }
       ],
-      "port_groups": [
-       {
-        "key": "g",
-        "title": "G",
-        "ports": [
-         "f",
-         "s"
-        ]
-       }
-      ],
       "collections": [
        "c"
       ],
@@ -15776,18 +15544,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [
-       {
-        "key": "g",
-        "title": "G",
-        "description": null,
-        "effects": null,
-        "ports": [
-         "f",
-         "s"
-        ]
-       }
-      ],
       "args": [
        {
         "key": "f",
@@ -15796,7 +15552,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15820,7 +15575,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15859,7 +15613,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": [
          {
           "value": "a",
@@ -15894,7 +15647,6 @@
         "description": null,
         "identifier": "@pkg/model",
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15907,7 +15659,6 @@
           "description": null,
           "identifier": null,
           "nullable": true,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -15925,7 +15676,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -15949,7 +15699,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -15962,7 +15711,6 @@
           "description": null,
           "identifier": "@mikro/image",
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -15996,7 +15744,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -16009,7 +15756,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -16033,14 +15779,11 @@
       ],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": []
      },
      "dependencies": [],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -16073,7 +15816,7 @@
    "hash": null
   },
   "hashes": [
-   "580ede4538af921dfddfc2424f180fff17ccc3219f99d7a65d39b01f17a18200"
+   "eb6fe9f58fdf6cab13a2cbc46bb8d7b4bf0bc6e636ab9a3d05feef8a9d581b2f"
   ]
  },
  "port blok widget without source": {
@@ -16963,147 +16706,6 @@
   "error": "CustomAssignWidget node 'Html[0]/Box[0]' prop 'p' references 'other' via dynamic_value.path but it is not in dependencies",
   "error_type": "value_error"
  },
- "effect impure": {
-  "input": {
-   "implementations": [
-    {
-     "interface": "act",
-     "definition": {
-      "key": "act",
-      "name": "Act",
-      "kind": "FUNCTION",
-      "args": [
-       {
-        "key": "i",
-        "kind": "INT",
-        "effects": [
-         {
-          "kind": "HIDE",
-          "call": {
-           "operation": "o",
-           "arguments": [
-            {
-             "key": "k",
-             "agent_call": {
-              "dependency": "d",
-              "operation": "o"
-             }
-            }
-           ]
-          }
-         }
-        ]
-       }
-      ],
-      "returns": []
-     }
-    }
-   ]
-  },
-  "error": "Effect HIDE (o) must be pure: nested agent calls are not allowed",
-  "error_type": "value_error"
- },
- "effect undeclared dependency": {
-  "input": {
-   "implementations": [
-    {
-     "interface": "act",
-     "definition": {
-      "key": "act",
-      "name": "Act",
-      "kind": "FUNCTION",
-      "args": [
-       {
-        "key": "i",
-        "kind": "INT",
-        "effects": [
-         {
-          "kind": "HIDE",
-          "call": {
-           "operation": "o",
-           "arguments": [
-            {
-             "key": "k",
-             "value_path": "/other"
-            }
-           ]
-          }
-         }
-        ]
-       }
-      ],
-      "returns": []
-     }
-    }
-   ]
-  },
-  "error": "Effect HIDE (o) references 'other' via value_path but it is not in dependencies",
-  "error_type": "value_error"
- },
- "message effect without message": {
-  "input": {
-   "implementations": [
-    {
-     "interface": "act",
-     "definition": {
-      "key": "act",
-      "name": "Act",
-      "kind": "FUNCTION",
-      "args": [
-       {
-        "key": "i",
-        "kind": "INT",
-        "effects": [
-         {
-          "kind": "MESSAGE",
-          "call": {
-           "operation": "o"
-          }
-         }
-        ]
-       }
-      ],
-      "returns": []
-     }
-    }
-   ]
-  },
-  "error": "MESSAGE effect requires a message",
-  "error_type": "value_error"
- },
- "fade on message effect": {
-  "input": {
-   "implementations": [
-    {
-     "interface": "act",
-     "definition": {
-      "key": "act",
-      "name": "Act",
-      "kind": "FUNCTION",
-      "args": [
-       {
-        "key": "i",
-        "kind": "INT",
-        "effects": [
-         {
-          "kind": "MESSAGE",
-          "message": "m",
-          "fade": true,
-          "call": {
-           "operation": "o"
-          }
-         }
-        ]
-       }
-      ],
-      "returns": []
-     }
-    }
-   ]
-  },
-  "error": "MESSAGE effect must not set fade (HIDE only)",
-  "error_type": "value_error"
- },
  "dependency not a port": {
   "input": {
    "implementations": [
@@ -17269,74 +16871,6 @@
   "error": "Definition act args: duplicate key 'x'",
   "error_type": "value_error"
  },
- "group lists unknown arg": {
-  "input": {
-   "implementations": [
-    {
-     "interface": "act",
-     "definition": {
-      "key": "act",
-      "name": "Act",
-      "kind": "FUNCTION",
-      "args": [
-       {
-        "key": "x",
-        "kind": "INT"
-       }
-      ],
-      "returns": [],
-      "port_groups": [
-       {
-        "key": "g",
-        "ports": [
-         "y"
-        ]
-       }
-      ]
-     }
-    }
-   ]
-  },
-  "error": "Definition act: port group 'g' lists unknown arg 'y'",
-  "error_type": "value_error"
- },
- "arg in two groups": {
-  "input": {
-   "implementations": [
-    {
-     "interface": "act",
-     "definition": {
-      "key": "act",
-      "name": "Act",
-      "kind": "FUNCTION",
-      "args": [
-       {
-        "key": "x",
-        "kind": "INT"
-       }
-      ],
-      "returns": [],
-      "port_groups": [
-       {
-        "key": "g",
-        "ports": [
-         "x"
-        ]
-       },
-       {
-        "key": "h",
-        "ports": [
-         "x"
-        ]
-       }
-      ]
-     }
-    }
-   ]
-  },
-  "error": "Definition act: arg 'x' is in both port groups 'g' and 'h'",
-  "error_type": "value_error"
- },
  "IN needs a list": {
   "input": {
    "implementations": [
@@ -17419,25 +16953,6 @@
   },
   "error": "A test target must provide either a hash or a key",
   "error_type": "value_error"
- },
- "unknown definition field": {
-  "input": {
-   "implementations": [
-    {
-     "interface": "act",
-     "definition": {
-      "key": "act",
-      "name": "Act",
-      "kind": "FUNCTION",
-      "args": [],
-      "returns": [],
-      "bogus": 1
-     }
-    }
-   ]
-  },
-  "error": "Extra inputs are not permitted",
-  "error_type": "extra_forbidden"
  },
  "protocol hint with whitespace": {
   "input": {
@@ -18468,7 +17983,6 @@
        "description": null,
        "identifier": "@mikro/image",
        "nullable": false,
-       "effects": null,
        "choices": null,
        "reference_unit": null,
        "proposed_units": null,
@@ -18606,7 +18120,6 @@
        "description": null,
        "identifier": null,
        "nullable": false,
-       "effects": null,
        "choices": null,
        "reference_unit": null,
        "proposed_units": null,
@@ -18619,7 +18132,6 @@
          "description": null,
          "identifier": "@mikro/image",
          "nullable": false,
-         "effects": null,
          "choices": null,
          "reference_unit": null,
          "proposed_units": null,
@@ -19980,7 +19492,6 @@
        "description": null,
        "identifier": "@mikro/image",
        "nullable": false,
-       "effects": null,
        "choices": null,
        "reference_unit": null,
        "proposed_units": null,
@@ -20649,7 +20160,6 @@
        "description": null,
        "identifier": "@mikro/image",
        "nullable": false,
-       "effects": null,
        "choices": null,
        "reference_unit": null,
        "proposed_units": null,
@@ -21485,7 +20995,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
@@ -21726,7 +21235,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
@@ -22815,7 +22323,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "slides",
@@ -22824,7 +22331,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -22837,7 +22343,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -22858,7 +22363,6 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [],
       "bloks": [
@@ -23101,7 +22605,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -23120,13 +22623,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -23159,7 +22659,7 @@
    "hash": null
   },
   "hashes": [
-   "886545f7ab6379be425a13432bdfe27a6996b575bdb5e07bc8f8c4b9b1dbdefb"
+   "12d7c720a6a8520805d85b14234f38b2dc2f27a3b89101fa0c7d615a05668138"
   ]
  },
  "action blok through an unknown key": {
@@ -23551,7 +23051,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "slides",
@@ -23560,7 +23059,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -23573,7 +23071,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -23594,7 +23091,6 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [],
       "bloks": [
@@ -23728,7 +23224,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -23747,13 +23242,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -23786,7 +23278,7 @@
    "hash": null
   },
   "hashes": [
-   "886545f7ab6379be425a13432bdfe27a6996b575bdb5e07bc8f8c4b9b1dbdefb"
+   "12d7c720a6a8520805d85b14234f38b2dc2f27a3b89101fa0c7d615a05668138"
   ]
  },
  "action blok reading an unknown root": {
@@ -24064,7 +23556,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "slides",
@@ -24073,7 +23564,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -24086,7 +23576,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -24107,7 +23596,6 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [],
       "bloks": [
@@ -24203,7 +23691,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -24222,13 +23709,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -24261,7 +23745,7 @@
    "hash": null
   },
   "hashes": [
-   "886545f7ab6379be425a13432bdfe27a6996b575bdb5e07bc8f8c4b9b1dbdefb"
+   "12d7c720a6a8520805d85b14234f38b2dc2f27a3b89101fa0c7d615a05668138"
   ]
  },
  "action blok calling an undeclared agent": {
@@ -25203,7 +24687,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "slides",
@@ -25212,7 +24695,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -25225,7 +24707,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -25246,7 +24727,6 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [],
       "bloks": [
@@ -25393,7 +24873,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -25412,13 +24891,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -25451,7 +24927,7 @@
    "hash": null
   },
   "hashes": [
-   "886545f7ab6379be425a13432bdfe27a6996b575bdb5e07bc8f8c4b9b1dbdefb"
+   "12d7c720a6a8520805d85b14234f38b2dc2f27a3b89101fa0c7d615a05668138"
   ]
  },
  "assign blok placing its dependencies": {
@@ -25554,7 +25030,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "slides",
@@ -25563,7 +25038,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -25576,7 +25050,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -25597,7 +25070,6 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [],
       "bloks": [
@@ -25689,7 +25161,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -25708,13 +25179,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -25747,7 +25215,7 @@
    "hash": null
   },
   "hashes": [
-   "886545f7ab6379be425a13432bdfe27a6996b575bdb5e07bc8f8c4b9b1dbdefb"
+   "12d7c720a6a8520805d85b14234f38b2dc2f27a3b89101fa0c7d615a05668138"
   ]
  },
  "assign blok of the action kind": {
@@ -25994,7 +25462,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "slides",
@@ -26003,7 +25470,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -26016,7 +25482,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -26037,7 +25502,6 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [],
       "bloks": [
@@ -26104,7 +25568,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -26123,13 +25586,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -26162,7 +25622,7 @@
    "hash": null
   },
   "hashes": [
-   "886545f7ab6379be425a13432bdfe27a6996b575bdb5e07bc8f8c4b9b1dbdefb"
+   "12d7c720a6a8520805d85b14234f38b2dc2f27a3b89101fa0c7d615a05668138"
   ]
  },
  "run blok placing the argument form": {
@@ -26245,7 +25705,6 @@
       "pure": false,
       "idempotent": false,
       "allow_probe": false,
-      "port_groups": [],
       "args": [
        {
         "key": "slides",
@@ -26254,7 +25713,6 @@
         "description": null,
         "identifier": null,
         "nullable": false,
-        "effects": null,
         "choices": null,
         "reference_unit": null,
         "proposed_units": null,
@@ -26267,7 +25725,6 @@
           "description": null,
           "identifier": null,
           "nullable": false,
-          "effects": null,
           "choices": null,
           "reference_unit": null,
           "proposed_units": null,
@@ -26288,7 +25745,6 @@
       "returns": [],
       "kind": "FUNCTION",
       "is_test_for": [],
-      "is_dev": false,
       "catalogs": [],
       "protocols": [],
       "bloks": [
@@ -26355,7 +25811,6 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       },
       {
@@ -26374,13 +25829,10 @@
        "mutually_exclusive_keys": null,
        "min_viable_instances": null,
        "max_viable_instances": null,
-       "prefered_instances": null,
        "manual": null
       }
      ],
      "interface": "act",
-     "params": null,
-     "instance_id": null,
      "locks": null,
      "optimistics": null,
      "manipulates": null,
@@ -26413,7 +25865,7 @@
    "hash": null
   },
   "hashes": [
-   "886545f7ab6379be425a13432bdfe27a6996b575bdb5e07bc8f8c4b9b1dbdefb"
+   "12d7c720a6a8520805d85b14234f38b2dc2f27a3b89101fa0c7d615a05668138"
   ]
  },
  "assign bloks twice in one context": {

@@ -67,13 +67,12 @@ pub const CATALOG_ATTRIBUTE: &str = "catalog";
 pub const CHROME_ATTRIBUTE: &str = "chrome";
 /// What a `<local>` may say beside its name: a port's fields and `persist`
 /// (`BlokLocalInput.model_fields` without `key`).
-pub const LOCAL_FIELDS: [&str; 16] = [
+pub const LOCAL_FIELDS: [&str; 15] = [
     "children",
     "choices",
     "default",
     "description",
     "dimension",
-    "effects",
     "identifier",
     "kind",
     "label",

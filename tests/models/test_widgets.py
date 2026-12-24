@@ -583,21 +583,6 @@ def test_widget_default_needs_a_selector_and_a_widget() -> None:
     )
 
 
-def test_custom_effect_carries_only_its_call() -> None:
-    """Custom effect carries only its call."""
-    effect = imodels.EffectInputModel(
-        kind="CUSTOM", call={"operation": "shake"}, dependencies=[]
-    )
-    assert set(effect.model_dump()) == {
-        "kind",
-        "call",
-        "dependencies",
-        "message",
-        "fade",
-        "source",
-    }
-
-
 def test_optimistic_pointer_is_static_or_computed_from_args() -> None:
     """Optimistic pointer is static or computed from args."""
     imodels.OptimisticInputModel(state="stage", path="/position")

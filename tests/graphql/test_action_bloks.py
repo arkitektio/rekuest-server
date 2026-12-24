@@ -154,7 +154,7 @@ async def _run(context: HttpContext, operation: str, variables: dict) -> dict:
 
 
 def test_bloks_are_not_part_of_the_actions_hash() -> None:
-    """An action with bloks is the action without them: the same hash, pinned as it was before bloks existed."""
+    """An action with bloks is the action without them: the same hash, pinned."""
     plain = DefinitionInputModel.model_validate(_definition("workflow"))
     with_bloks = DefinitionInputModel.model_validate(
         {
@@ -172,7 +172,7 @@ def test_bloks_are_not_part_of_the_actions_hash() -> None:
     assert (
         with_bloks.unique_hash
         == plain.unique_hash
-        == "fe79742535ec9df6b24d85b1d6b85f0e252173a39333bda6b3549e6bfe987932"
+        == "424f6337078f2876520b06a313d4d1f6dc7a79ea815e084aab13f9f3ae5c3ed1"
     )
 
 

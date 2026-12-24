@@ -190,44 +190,6 @@ def _call_as_json(call: object) -> scalars.JSONSerializable:
     return scalars.JSONSerializable(call)
 
 
-@pydantic.interface(models.EffectModel)
-class Effect:
-    kind: enums.EffectKind
-    call: Annotated["UtilCall", strawberry.lazy(__name__)] = strawberry.field(
-        description="The pure blok UtilCall evaluated client-side against the catalog. It must return a boolean: for effects whether the effect applies, for validators whether the value is valid. Argument value_paths may only reference names listed in `dependencies`, plus `value` for the port's own value."
-    )
-    dependencies: list[str]
-
-    source: str | None = strawberry.field(
-        default=None,
-        description="The authoring expression the call was compiled from, if the client provided one. Informational: never parsed or validated by the server.",
-    )
-
-    @strawberry_django.field(
-        description="The full call tree as raw JSON, so deep trees are not truncated by fragment depth."
-    )
-    def call_json(self) -> scalars.JSONSerializable:
-        return _call_as_json(self.call)
-
-
-@pydantic.type(models.MessageEffectModel)
-class MessageEffect(Effect):
-    message: str
-
-
-@pydantic.type(
-    models.CustomEffectModel,
-    description="An effect whose behaviour is entirely defined by its call.",
-)
-class CustomEffect(Effect):
-    kind: enums.EffectKind
-
-
-@pydantic.type(models.HideEffectModel)
-class HideEffect(Effect):
-    fade: bool = True
-
-
 @pydantic.type(models.PortMatchModel)
 class PortMatch:
     at: int | None = strawberry.field(
@@ -262,19 +224,10 @@ class PortMatch:
     )
 
 
-@pydantic.type(models.PortGroupModel)
-class PortGroup:
-    key: str
-    title: str | None
-    description: str | None
-    effects: list[Effect] | None
-    ports: list[str]
-
-
 @pydantic.type(models.ValidatorModel)
 class Validator:
     call: Annotated["UtilCall", strawberry.lazy(__name__)] = strawberry.field(
-        description="The pure blok UtilCall evaluated client-side against the catalog. It must return a boolean: for effects whether the effect applies, for validators whether the value is valid. Argument value_paths may only reference names listed in `dependencies`, plus `value` for the port's own value."
+        description="The pure blok UtilCall evaluated client-side against the catalog. It must return a boolean: whether the value is valid. Argument value_paths may only reference names listed in `dependencies`, plus `value` for the port's own value."
     )
     dependencies: list[str] | None
     label: str | None
@@ -332,7 +285,6 @@ class ArgPort:
     nullable: bool
     label: str | None
     description: str | None
-    effects: list[Effect] | None = None
     children: list[Annotated["ArgPort", strawberry.lazy(__name__)]] | None = None
     choices: list[Choice] | None = None
     widget: AssignWidget | None = None
@@ -363,7 +315,6 @@ class ReturnPort:
     nullable: bool
     label: str | None
     description: str | None
-    effects: list[Effect] | None = None
     children: list[Annotated["ReturnPort", strawberry.lazy(__name__)]] | None = None
     choices: list[Choice] | None = None
     widget: ReturnWidget | None = None
@@ -419,14 +370,12 @@ class Definition:
     stateful: bool
     kind: enums.ActionKind
     description: str | None
-    port_groups: list[PortGroup]
     collections: list[str]
     scope: enums.ActionScope
     is_test_for: list[str]
     tests: list[str]
     protocols: list[str]
     defined_at: datetime.datetime
-    is_dev: bool
 
     @strawberry_django.field()
     def args(self) -> list[ArgPort]:
@@ -772,9 +721,6 @@ class ResolvedBlokLocal:
     )
     validators: list[Validator] | None = strawberry.field(
         default=None, description="Its validators."
-    )
-    effects: list[Effect] | None = strawberry.field(
-        default=None, description="Its effects."
     )
     widget: AssignWidget | None = strawberry.field(
         default=None, description="The widget a form of it uses."

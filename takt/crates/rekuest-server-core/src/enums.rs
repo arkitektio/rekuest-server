@@ -148,14 +148,6 @@ wire_enum!(
     ReturnWidgetKind { CHOICE, CUSTOM }
 );
 wire_enum!(
-    /// The kind of a port effect.
-    EffectKind {
-        MESSAGE,
-        HIDE,
-        CUSTOM
-    }
-);
-wire_enum!(
     /// What running an implementation again would do to the world: informational only.
     Effects {
         NONE,

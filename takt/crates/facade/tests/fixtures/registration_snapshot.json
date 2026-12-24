@@ -26,7 +26,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 10,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -44,7 +43,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 0.5,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -56,7 +54,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "cd64723b06b7041378e3446f5058998b113584a9514732e4b7ee5ffcd60df05f",
+            "hash": "bb875439146c2fe80fe309f7cf892f28b5ca8dc0819398cbcccb0643d453cea0",
             "kind": "GENERATOR",
             "name": "Count",
             "pure": false,
@@ -99,7 +97,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -107,7 +104,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -129,10 +125,8 @@
             "collections": [],
             "description": "Count\n\nYields \"1 of n\", \"2 of n\", ... as strings.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "fb7124b3b3baa33a130c194e3aab41b4a96865408e1a57c8f7b83d95516c4134",
           "execution": "PLAIN",
@@ -156,7 +150,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "hello from the mesh",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -174,7 +167,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 0.5,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -186,7 +178,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "7afe9851cc09dc2069c5e92b487d4d6625ec0a4a8ec8f47c657a2cc05f616b87",
+            "hash": "276f6af8d83c27aaac5ae7da9b92d78d25dca949a5fc8efc19884216e5d4ac0d",
             "kind": "GENERATOR",
             "name": "Stream Words",
             "pure": false,
@@ -229,7 +221,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -237,7 +228,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -259,10 +249,8 @@
             "collections": [],
             "description": "Stream Words\n\nYields the text word by word, with a pause in between.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "92c1a49328d70d4ee052feac82a050357611cf50e7980646a168cc3bf8976cd0",
           "execution": "PLAIN",
@@ -305,7 +293,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 5,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -323,7 +310,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "and that was the count",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -335,7 +321,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "4757e26bdb5a91ecd0e305dfe184444fcec6af11bdbc756b992fa7b7b6c96345",
+            "hash": "98947bbfb0a0aa2f4adcb236d5a20646907cedbe34d5e0c37ee4dc2709b3c036",
             "kind": "GENERATOR",
             "name": "Count And Words",
             "pure": false,
@@ -378,7 +364,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -386,7 +371,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -408,10 +392,8 @@
             "collections": [],
             "description": "Count And Words\n\nTwo streams from testo one after the other: first the count, then the words.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "70b0a07505523e8fad72e39486261ca731a71b97c3c991ec64e6814d5c6ec802",
           "execution": "WORKFLOW",
@@ -542,7 +524,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -562,7 +543,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "hello from the mesh",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -580,7 +560,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 0.5,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -592,7 +571,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "a8fa46fe34ece011a83e24d269c1482c55b603662e118b600e03a3bf9aaa5cb6",
+            "hash": "f266557338223f88f9c1d727e1b1b7e3a2114f5114c6cd02c9ec1507c189a446",
             "kind": "GENERATOR",
             "name": "Shout Words",
             "pure": false,
@@ -635,7 +614,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -643,7 +621,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -665,10 +642,8 @@
             "collections": [],
             "description": "Shout Words\n\nStreams testo's words back, uppercased, as they arrive.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "ae7149ff33bbe8b085faa8e058a4013fb0b6f3d3af0e76f88364d1ff467a65c1",
           "execution": "WORKFLOW",
@@ -799,7 +774,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -838,7 +812,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -856,7 +829,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "*",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -874,7 +846,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 1,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -886,7 +857,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "92ca1f5ed6547b4a53b086ee2a36d46456f6ce370060644d4b751f1be2884ecb",
+            "hash": "6d6253461cbab5f971aa478eaeb0ef9f444ddfa8ee1b595b9e9023a5856fc669",
             "kind": "FUNCTION",
             "name": "Emphasize",
             "pure": false,
@@ -941,7 +912,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -949,7 +919,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -971,10 +940,8 @@
             "collections": [],
             "description": "Emphasize\n\nWraps the input string in a repeated character",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "3d05ed16046ab19d783e868df94097239cc39f34fda2e5d14857c6ace9cda1b7",
           "execution": "PLAIN",
@@ -998,7 +965,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1016,7 +982,6 @@
                 "widget": null,
                 "choices": null,
                 "default": ".",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -1028,7 +993,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d2a92c78b81742338a09681a3f66bd4789e79c1023781643a954ca7ed3b8810c",
+            "hash": "99e386cc82d3526c88dfe008f45669ed5d7536c9ff418b3027288559454e2ad3",
             "kind": "FUNCTION",
             "name": "Initials",
             "pure": false,
@@ -1071,7 +1036,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -1079,7 +1043,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -1101,10 +1064,8 @@
             "collections": [],
             "description": "Initials\n\nTakes the first letter of every word and joins them, uppercased",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "0063dd347cfe968d2ef58597299d04ff2d4e2816c82971b7772f7b8e2a368222",
           "execution": "PLAIN",
@@ -1128,7 +1089,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1146,7 +1106,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 3,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -1158,7 +1117,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d78ca38a7daf477f012beb98a74a4f305262edc1c7d885227442e905be64bb1c",
+            "hash": "c2dab874fe0d534c67e3ca1d679305e0bbfa003142fb8e628997e3eb595ef6d7",
             "kind": "FUNCTION",
             "name": "Shout",
             "pure": false,
@@ -1201,7 +1160,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -1209,7 +1167,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -1231,10 +1188,8 @@
             "collections": [],
             "description": "Shout\n\nUppercases the input string and appends exclamation marks",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "569d204df3d340c5302f25925a65b09d1f3c9c974b10dfbc59d84a55e08f5912",
           "execution": "PLAIN",
@@ -1258,7 +1213,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1270,7 +1224,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "b19d333aa1ba8b5478ba599a39acfde1dc5e8c2181bc92500930a71903f39466",
+            "hash": "caa357192af906031ae0c9bf100b2e85c7eb35ece99eaee950245d778c1077cc",
             "kind": "FUNCTION",
             "name": "Title Case",
             "pure": false,
@@ -1301,7 +1255,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -1309,7 +1262,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -1331,10 +1283,8 @@
             "collections": [],
             "description": "Title Case\n\nCapitalises the first letter of every word in the input string",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "c1b10cc8de2166015137d181b0b4503f66f58e8bad8e967db17d37da40b1fb10",
           "execution": "PLAIN",
@@ -1358,7 +1308,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1370,7 +1319,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "7e11bb81cb856d82132f5b683798dbe3651a9151e58d3c10614a1eb9943ee044",
+            "hash": "547ddb136c06f28907eb4ebd26616bc377ad0749132ee94bf36fa32db2f1e201",
             "kind": "FUNCTION",
             "name": "To Upper",
             "pure": false,
@@ -1401,7 +1350,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -1409,7 +1357,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -1431,10 +1378,8 @@
             "collections": [],
             "description": "To Upper\n\nUppercases the input string",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "241b5ebe6fe97a8be53be58fdaba7b72ffd95d170a02730c5da0cd6e97dcda98",
           "execution": "PLAIN",
@@ -1477,7 +1422,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1495,7 +1439,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 3,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -1513,7 +1456,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "-",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -1525,7 +1467,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "571a8f613a3264d0322c2175453b50c39ddd6e1ad8164ca37f24aa2b0d66cd0b",
+            "hash": "71a2afdfc3c1e637a84cb462c4f2d02406ace7a82fa48f1e86a15ff824c8126e",
             "kind": "FUNCTION",
             "name": "Chunk",
             "pure": false,
@@ -1580,7 +1522,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -1588,7 +1529,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -1610,10 +1550,8 @@
             "collections": [],
             "description": "Chunk\n\nSplits the input string into fixed-size chunks joined by a separator",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "da8471f6f941adfba8f857dc2b78b759a6259bf24f27e3207341bb75b788c75c",
           "execution": "PLAIN",
@@ -1637,7 +1575,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1655,7 +1592,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1673,7 +1609,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -1685,7 +1620,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "0ae3d31ae60d1cab69fd3d290f942bbca4935e5d1f41418ec3792c5286d920c1",
+            "hash": "f7d3367e35a78f241679e4191c71a11dd5ce642834df9fcff875c76f06145ce0",
             "kind": "FUNCTION",
             "name": "Interleave",
             "pure": false,
@@ -1740,7 +1675,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -1748,7 +1682,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -1770,10 +1703,8 @@
             "collections": [],
             "description": "Interleave\n\nWeaves two strings together character by character",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "7f8fa9b1770c972921118e09a878d18f17197b2c384b4312be1c33eac442cd65",
           "execution": "PLAIN",
@@ -1797,7 +1728,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1815,7 +1745,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 2,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -1833,7 +1762,6 @@
                 "widget": null,
                 "choices": null,
                 "default": " ",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -1845,7 +1773,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "b61ec160cb526511ed1984628c591dbd114dc0b75f21be8b5a3de81902f87cc9",
+            "hash": "699f800f241be62ca7eaf44def94eaeb35c2ee96c3234a08972550d78f8c7f30",
             "kind": "FUNCTION",
             "name": "Repeat",
             "pure": false,
@@ -1900,7 +1828,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -1908,7 +1835,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -1930,10 +1856,8 @@
             "collections": [],
             "description": "Repeat\n\nRepeats the input string a number of times, joined by a separator",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "61b45e26786c1bbd3e731725f9125ec317dbfbd7e36b81eee6156b854f640c42",
           "execution": "PLAIN",
@@ -1957,7 +1881,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -1969,7 +1892,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "f30ac4a3b615968f1acc4dcdfa6548364f6890c70a3ad2bb712e8386c3799f63",
+            "hash": "d19056bfe8ac4f2267edbf687780fd3f0f996f8a15d8ca4193ed59fd9be0d9d9",
             "kind": "FUNCTION",
             "name": "Reverse",
             "pure": false,
@@ -2000,7 +1923,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -2008,7 +1930,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2030,10 +1951,8 @@
             "collections": [],
             "description": "Reverse\n\nReverses the input string",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "c811675408730ad34d2751a297e77f9eba8bfce22e6498632320ac6d70db7e4b",
           "execution": "PLAIN",
@@ -2057,7 +1976,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -2075,7 +1993,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 1,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -2087,7 +2004,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d5d7596953a99d4aabe928be3105e75df7c05f463da7cfbfb77553dbf1688299",
+            "hash": "dc534d4f6afbee338a34fe71847f2c5dce8fc511da94cdb50c7d13df983dd5bc",
             "kind": "FUNCTION",
             "name": "Rotate",
             "pure": false,
@@ -2130,7 +2047,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -2138,7 +2054,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2160,10 +2075,8 @@
             "collections": [],
             "description": "Rotate\n\nRotates the input string left by a number of characters",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "476da6e02ee9f05ab0914b0d36e6a4011e566a49dc70a4cf62745ab78b3b24a2",
           "execution": "PLAIN",
@@ -2187,7 +2100,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -2205,7 +2117,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 2.0,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -2217,7 +2128,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "e25a2fc2fc355ea22fda288b37ab717850b72a3cc0ee300cf9ede156f0273787",
+            "hash": "b04ef7515cdabffab26947a66936c8e3bda554da8c91f39db4c7004bd2e963ee",
             "kind": "FUNCTION",
             "name": "Slow Reverse",
             "pure": false,
@@ -2260,7 +2171,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -2268,7 +2178,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2290,10 +2199,8 @@
             "collections": [],
             "description": "Slow Reverse\n\nReverses the input string, slowly, reporting progress while it thinks",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "e54ff9a2e594cdedb0161c3f93b083a4364e0b59893cbc2d4f682da6c8411d13",
           "execution": "PLAIN",
@@ -2328,7 +2235,7 @@
           "key": "PipelineState",
           "interface": "PipelineState",
           "definition": {
-            "hash": "1999af845d98f0c61a8bcc1b64acb5d2c2e6bb0780103e59fc5a8a3425ae05b0",
+            "hash": "4f4652aaa4b3c7f9718e8fbc09dffc256b1b1ea7c022fc69484abee3ddcc87ac",
             "name": "PipelineState",
             "ports": [
               {
@@ -2337,7 +2244,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2353,7 +2259,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2369,7 +2274,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2385,7 +2289,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2413,7 +2316,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "hello world",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -2431,7 +2333,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 6,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -2449,7 +2350,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 56,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -2467,7 +2367,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 2.0,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -2485,7 +2384,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "=",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -2497,7 +2395,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "0e765ee06bb917ca00b4d73d3b768244fa61e4247a8321a29e5d017370325a67",
+            "hash": "c646621d7a5c94811eced57f2db2330d4d119b04480f8ac1d5d1d4717469255c",
             "kind": "FUNCTION",
             "name": "Compose Poster",
             "pure": false,
@@ -2576,7 +2474,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -2584,7 +2481,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -2606,10 +2502,8 @@
             "collections": [],
             "description": "Compose Poster\n\nBuilds a framed, woven poster out of a phrase, crossing between both\nprovider apps a few dozen times and taking its time about it",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "bddd9be1a464aacea7e058146466999fec1b2cea720aeb4bb1006662c1676175",
           "execution": "WORKFLOW",
@@ -2976,7 +2870,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             },
@@ -3254,7 +3147,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -3274,7 +3166,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "hello world",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -3292,7 +3183,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 6,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -3310,7 +3200,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 56,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -3328,7 +3217,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 1.5,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -3340,7 +3228,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "358274970867b308eb0b917ee5aa4aeb3b3a03dc1441a30532ae7b127107602b",
+            "hash": "03e3fe99a5c0aae8643c1d02a2b459cfbe150b5abdb82531b54fe8a20f22bcec",
             "kind": "GENERATOR",
             "name": "Ladder",
             "pure": false,
@@ -3407,7 +3295,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -3415,7 +3302,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -3437,10 +3323,8 @@
             "collections": [],
             "description": "Ladder\n\nStreams one rung at a time: each rung is the previous rung handed back\nthrough both apps, so the caller watches the phrase drift as it goes",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "d2328c1fd9780f3ce7abf90a2d5ed1d5c6717db02c2b45165a17c975fb4e431b",
           "execution": "WORKFLOW",
@@ -3807,7 +3691,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             },
@@ -4085,7 +3968,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -4105,7 +3987,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "hello world",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -4123,7 +4004,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 4.0,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -4135,7 +4015,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "9e76bb26430fbf65e83fb67f5f6f61f4cd5ff0115060573fe2b6b7f9f39e3945",
+            "hash": "b00b33c22868500cf93099a0a510c2551ec7460c35d715ddd2bbf635b26d1431",
             "kind": "FUNCTION",
             "name": "Parallel Variants",
             "pure": false,
@@ -4178,7 +4058,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -4186,7 +4065,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -4208,10 +4086,8 @@
             "collections": [],
             "description": "Parallel Variants\n\nFans four calls out across both apps at once and joins whatever comes\nback -- the slow one runs concurrently with the fast three",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "cd89463b004da5343608bf4d93f8f95831137e19dc03fba2b158afa52485c174",
           "execution": "WORKFLOW",
@@ -4578,7 +4454,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             },
@@ -4856,7 +4731,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -4876,7 +4750,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -4888,7 +4761,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "e3f39c7cfa985b84f43105861765662e77aa086f9d20f4a51e92defa04fa496e",
+            "hash": "1d3f6c9b1b649ad036e01e4131023332ce980ae3ce2e55d24cad3156f5c05c5d",
             "kind": "FUNCTION",
             "name": "Sloganize",
             "pure": false,
@@ -4919,7 +4792,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -4927,7 +4799,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -4949,10 +4820,8 @@
             "collections": [],
             "description": "Sloganize\n\nUppercases a string on one app, reverses the result on another, and\nreturns both halves joined by a pipe",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "d1f78f3a64f1b67b3d57ec20a53eec44378772452a29da4656a67b388b7707fd",
           "execution": "WORKFLOW",
@@ -5319,7 +5188,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             },
@@ -5597,7 +5465,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -5636,7 +5503,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -5660,7 +5526,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 1.5,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -5672,7 +5537,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "e3f47f78ca0347b9f57d7114d0cf1c9c13f2d257331ac5148c646f01fd93b6c1",
+            "hash": "111facc0cbf98326589ac22f2587246195ffcd5750775c03b1b328ccdcd8e7c2",
             "kind": "FUNCTION",
             "name": "Denoise",
             "pure": false,
@@ -5715,7 +5580,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -5723,7 +5587,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": [
@@ -5751,10 +5614,8 @@
             "collections": [],
             "description": "Denoise Volume\n\nSmooths a stack with a gaussian and stores the result on the same grid.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "5b2f3d68e5724f9cdfd12cc31c74cedfd81d6cdd86ad36eba688cb46b7580fbd",
           "execution": "PLAIN",
@@ -5799,7 +5660,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -5843,7 +5703,6 @@
                 "widget": null,
                 "choices": null,
                 "default": -20.0,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -5861,7 +5720,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 20,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -5873,7 +5731,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "e18be26f120b7177065d6097e15030a88d12d6200655ff6c55e631664f2126a3",
+            "hash": "8f61c0adc53c3318102730a8539f78b6d4331a5dc3961a9e16ae2e800856f06c",
             "kind": "FUNCTION",
             "name": "Detect Spikes",
             "pure": false,
@@ -5928,7 +5786,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -5936,7 +5793,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": [
@@ -5984,10 +5840,8 @@
             "collections": [],
             "description": "Detect Spikes\n\nFinds threshold crossings and stores them as a trace of the same length.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "d16301dc7903d06358d0bcb95ce13a9317397a00b08e6d6b9a8b6ed9de2dfbe1",
           "execution": "PLAIN",
@@ -6032,7 +5886,6 @@
                 "widget": null,
                 "choices": null,
                 "default": "world",
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -6050,7 +5903,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 1,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -6062,7 +5914,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "212105fedd1fd48d4404b6d275e764a82addd426108550fff1c48235b8c5f4c4",
+            "hash": "e1c165a70ca1ff7a48c9e3321d89860af827adca0355f01e841a183fd548b8d7",
             "kind": "FUNCTION",
             "name": "Greet",
             "pure": false,
@@ -6105,7 +5957,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6113,7 +5964,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6135,10 +5985,8 @@
             "collections": [],
             "description": "Greet\n\nSays hello. The docstring's first line is the action's title, the rest its\ndescription — this is the whole UI, generated from the signature.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "458b7b3e3cda62eccbcc535a5be24d572f7ecb88df08bc0b59eacf0a8b59a8a1",
           "execution": "PLAIN",
@@ -6181,7 +6029,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -6193,7 +6040,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "95a466eaebad99df95818b0855c9ca1c96584d753d0b7dec956fcf7c87611e08",
+            "hash": "0d4c52fb4953d099605c533e0d1f58d9a859fc18f34e2d0c7e41d7f319e860cb",
             "kind": "FUNCTION",
             "name": "Count Objects",
             "pure": false,
@@ -6224,7 +6071,6 @@
               }
             ],
             "scope": "BRIDGE_LOCAL_TO_GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6232,7 +6078,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6254,10 +6099,8 @@
             "collections": [],
             "description": "Count Objects\n\nHow many labels the mask carries, background excluded.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "feda67b2293240b9fa9a8e949fb22a4d251a5497009b9d10d16109bb0e3ad04d",
           "execution": "PLAIN",
@@ -6283,7 +6126,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -6295,7 +6137,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d374b8675c4fc6d2699ec545d44b43e7d0e2363931420d4df8cc8a493500162b",
+            "hash": "cc56db46894634951580cbb71b85af1d523b7093c99e6bdfe9546ae7d3373834",
             "kind": "FUNCTION",
             "name": "Read Tiff",
             "pure": false,
@@ -6326,7 +6168,6 @@
               }
             ],
             "scope": "BRIDGE_GLOBAL_TO_LOCAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6334,7 +6175,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6356,10 +6196,8 @@
             "collections": [],
             "description": "Read Tiff\n\nReads a TIFF with tifffile. The array stays on this agent.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "62c21bebd3a4d2d2e006402fdf53da9d981e5d19cf93fe84a011bbedeef4f96d",
           "execution": "PLAIN",
@@ -6385,7 +6223,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -6403,7 +6240,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 2.0,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -6415,7 +6251,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d41440638220139404ea309f81a83bf7bb09dda15210debcbe403d83b1de4528",
+            "hash": "2a050461665f7f6b35c6bf1d97796783ecee655a49117dfbc96e16e663baac71",
             "kind": "FUNCTION",
             "name": "Segment",
             "pure": false,
@@ -6458,7 +6294,6 @@
               }
             ],
             "scope": "LOCAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6466,7 +6301,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6488,10 +6322,8 @@
             "collections": [],
             "description": "Segment\n\nOtsu-thresholds a smoothed copy and labels the connected components.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "3250b184157516040643227b5e5a8e6502cbb4ddf22d5c2bff13e3fa28f84631",
           "execution": "PLAIN",
@@ -6510,7 +6342,7 @@
           "action": {
             "key": "write_demo_tiff",
             "args": [],
-            "hash": "8268b01ad5a997d44364840342837fe3042b40d82afd061869288d94a0e7c272",
+            "hash": "922f70bee8a954a02cc3a28c8a6ebca81c40891e287968102173b2f685a5f8e2",
             "kind": "FUNCTION",
             "name": "Write Demo Tiff",
             "pure": false,
@@ -6529,7 +6361,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6537,7 +6368,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6559,10 +6389,8 @@
             "collections": [],
             "description": "Write Demo Tiff\n\nWrites a small synthetic two-cell field to disk and returns its path, so the\nother actions have something to read without a download.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "ec3423661780162b097b57aac4095b610574582071c5aa70bd8130e29f8767b6",
           "execution": "PLAIN",
@@ -6605,7 +6433,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -6617,7 +6444,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "95a466eaebad99df95818b0855c9ca1c96584d753d0b7dec956fcf7c87611e08",
+            "hash": "0d4c52fb4953d099605c533e0d1f58d9a859fc18f34e2d0c7e41d7f319e860cb",
             "kind": "FUNCTION",
             "name": "Count Objects",
             "pure": false,
@@ -6648,7 +6475,6 @@
               }
             ],
             "scope": "BRIDGE_LOCAL_TO_GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6656,7 +6482,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6678,10 +6503,8 @@
             "collections": [],
             "description": "Count Objects\n\nHow many labels the mask carries, background excluded.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "feda67b2293240b9fa9a8e949fb22a4d251a5497009b9d10d16109bb0e3ad04d",
           "execution": "PLAIN",
@@ -6707,7 +6530,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -6719,7 +6541,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d374b8675c4fc6d2699ec545d44b43e7d0e2363931420d4df8cc8a493500162b",
+            "hash": "cc56db46894634951580cbb71b85af1d523b7093c99e6bdfe9546ae7d3373834",
             "kind": "FUNCTION",
             "name": "Read Tiff",
             "pure": false,
@@ -6750,7 +6572,6 @@
               }
             ],
             "scope": "BRIDGE_GLOBAL_TO_LOCAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6758,7 +6579,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6780,10 +6600,8 @@
             "collections": [],
             "description": "Read Tiff\n\nReads a TIFF with tifffile. The array stays on this agent.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "62c21bebd3a4d2d2e006402fdf53da9d981e5d19cf93fe84a011bbedeef4f96d",
           "execution": "PLAIN",
@@ -6809,7 +6627,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -6827,7 +6644,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 2.0,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -6839,7 +6655,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d41440638220139404ea309f81a83bf7bb09dda15210debcbe403d83b1de4528",
+            "hash": "2a050461665f7f6b35c6bf1d97796783ecee655a49117dfbc96e16e663baac71",
             "kind": "FUNCTION",
             "name": "Segment",
             "pure": false,
@@ -6882,7 +6698,6 @@
               }
             ],
             "scope": "LOCAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6890,7 +6705,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6912,10 +6726,8 @@
             "collections": [],
             "description": "Segment\n\nOtsu-thresholds a smoothed copy and labels the connected components.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "3250b184157516040643227b5e5a8e6502cbb4ddf22d5c2bff13e3fa28f84631",
           "execution": "PLAIN",
@@ -6934,7 +6746,7 @@
           "action": {
             "key": "write_demo_tiff",
             "args": [],
-            "hash": "8268b01ad5a997d44364840342837fe3042b40d82afd061869288d94a0e7c272",
+            "hash": "922f70bee8a954a02cc3a28c8a6ebca81c40891e287968102173b2f685a5f8e2",
             "kind": "FUNCTION",
             "name": "Write Demo Tiff",
             "pure": false,
@@ -6953,7 +6765,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -6961,7 +6772,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -6983,10 +6793,8 @@
             "collections": [],
             "description": "Write Demo Tiff\n\nWrites a small synthetic two-cell field to disk and returns its path, so the\nother actions have something to read without a download.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "ec3423661780162b097b57aac4095b610574582071c5aa70bd8130e29f8767b6",
           "execution": "PLAIN",
@@ -7021,7 +6829,7 @@
           "key": "StagePosition",
           "interface": "StagePosition",
           "definition": {
-            "hash": "b2811846de367921f2565799a2350797b3fef412b5dc073e234edd2800ee5c22",
+            "hash": "075fb9ca591d828553636748cffd605af9dc76d06a9c2aaaf93cbe28fe653c84",
             "name": "StagePosition",
             "ports": [
               {
@@ -7030,7 +6838,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7046,7 +6853,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7062,7 +6868,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7078,7 +6883,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7106,7 +6910,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -7124,7 +6927,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -7142,7 +6944,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 0.0,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -7154,7 +6955,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "197869c5ef905352b24d7200b8e99b6936f33af25d29449c89b9341afeb4a7c9",
+            "hash": "557f0f9fedec86a2549cde3ee2b47fe3e6ed8bc98c9e240ed8434d31cf9d5761",
             "kind": "FUNCTION",
             "name": "Move To",
             "pure": false,
@@ -7209,7 +7010,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -7217,7 +7017,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7239,10 +7038,8 @@
             "collections": [],
             "description": "Move To\n\nDrives the stage there in 20 steps and returns the distance travelled.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "3f7730d24b9f14bf990629079fc46e19432041bf448ba1aa880b87fd3929efe6",
           "execution": "PLAIN",
@@ -7278,7 +7075,7 @@
           "action": {
             "key": "list_images",
             "args": [],
-            "hash": "7d54fe6ce4ecc0bd3af21a7739f81fb430f86cc49b70ec02ccd4502cca73c404",
+            "hash": "fb727b2528179feee6903fc6078983d3a0b6ef327c44a78b856b97d1878b2e0f",
             "kind": "FUNCTION",
             "name": "List Images",
             "pure": false,
@@ -7309,7 +7106,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -7317,7 +7113,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": [
                   {
                     "key": "...",
@@ -7325,7 +7120,6 @@
                     "label": null,
                     "widget": null,
                     "choices": null,
-                    "effects": [],
                     "children": null,
                     "nullable": false,
                     "provides": null,
@@ -7356,10 +7150,8 @@
             "collections": [],
             "description": "List Images\n\nThe TIFFs in this installation's image directory.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "d636a46dabbe4f1ed9325b47bee0dc32d7a9b3c1cf1266a2e04e26e80278a651",
           "execution": "PLAIN",
@@ -7383,7 +7175,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -7395,7 +7186,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "b9307479f25b418b9e8fa693a572f12a9d7e95c2e13e0455e62d07fdf6319816",
+            "hash": "321e678b538525438d2be6cd503575241a0f20e1b28ec135f783839c3bb321fd",
             "kind": "FUNCTION",
             "name": "Physical Size",
             "pure": false,
@@ -7426,7 +7217,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -7434,7 +7224,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7456,10 +7245,8 @@
             "collections": [],
             "description": "Physical Size\n\nThe width of an image in micrometers, using this installation's pixel size.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "a32bd0d29f05b4e74969290aa99791464c2b54d87bcff481b6d55e726d2493c7",
           "execution": "PLAIN",
@@ -7502,7 +7289,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -7525,7 +7311,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "677924b9525bf6b6dea1058b60c055a0fc54365fdc7619b033ebb8b031a2a6c3",
+            "hash": "b39c874bb00059e0c54ba44d349ecd98912a1d2fdeb1467c94073522eca98ac6",
             "kind": "FUNCTION",
             "name": "Count Cells",
             "pure": false,
@@ -7556,7 +7342,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -7564,7 +7349,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7586,10 +7370,8 @@
             "collections": [],
             "description": "Count Cells\n\nReads the image and counts the objects in it. Changes nothing, so if its agent\ndies, it is simply run again (AT_LEAST_ONCE) unless the caller says otherwise.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "NONE",
           "code_hash": "cde018bdd916f1e7b7af876d6551773436425719845bdf8af9d90ba0ea49f830",
           "execution": "PLAIN",
@@ -7615,7 +7397,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -7638,7 +7419,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "e9c2b7368e1a6aecc1dbb0c64263a49164e0ce2d64375054b73970ad326928d8",
+            "hash": "ec834fe13c8bf4c76d1ca7053c8f5b73a08212481d92d033c3ac14e4af84e952",
             "kind": "FUNCTION",
             "name": "Segment",
             "pure": false,
@@ -7669,7 +7450,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -7677,7 +7457,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": [
@@ -7705,10 +7484,8 @@
             "collections": [],
             "description": "Segment\n\nStores a new label dataset next to the image. No claim (UNKNOWN), and honestly\nso: a re-run stores a *second* dataset. By default a lost run fails; a caller\nwho'd rather clean up a duplicate than lose the run asks for AT_LEAST_ONCE.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "61d0150e063e745348d39f1a6eb00ebab2ec5449337fef50c7977dad417d9aca",
           "execution": "PLAIN",
@@ -7745,7 +7522,7 @@
           "key": "plate",
           "interface": "plate",
           "definition": {
-            "hash": "1336622b4647e16b1d2758ca7af38bb8ba011e4bd1602579d0a9ded6572ba7f4",
+            "hash": "ad202ce9ad4c7585d4b8cda5f705cba1504e86b345a07ed123e700fc8416488c",
             "name": "plate",
             "ports": [
               {
@@ -7754,7 +7531,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7770,7 +7546,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": [
                   {
                     "key": "...",
@@ -7778,7 +7553,6 @@
                     "label": null,
                     "widget": null,
                     "choices": null,
-                    "effects": [],
                     "children": null,
                     "nullable": false,
                     "provides": null,
@@ -7815,7 +7589,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -7833,7 +7606,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -7845,7 +7617,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "cae157647434b5003ccd76bb53d78deb61b4dd86c9fc6559562d5c6d803fc645",
+            "hash": "c286c0f6e45f522a7f18bc4e38aa2a784fe35fee27eba21c910cc6db9eec51c2",
             "kind": "FUNCTION",
             "name": "Dispense",
             "pure": false,
@@ -7888,7 +7660,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -7896,7 +7667,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -7918,10 +7688,8 @@
             "collections": [],
             "description": "Dispense\n\nMoves liquid into a well. Running it again puts twice the volume in the well.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "IRREVERSIBLE",
           "code_hash": "ffe9af9aa7f59d87385c036dda5d8e2f77d4c277d5c26fb5e8bc3d02fe41735c",
           "execution": "PLAIN",
@@ -7945,7 +7713,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -7957,7 +7724,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "0b900f02c8dde8bb63857cee00c7bfb4695f2315905e53aecc1269bed0bcef0b",
+            "hash": "94e814c9071fd23af398bf8741813bb8cdf34e53abdeaf9a8c4489d53031c828",
             "kind": "FUNCTION",
             "name": "Load Plate",
             "pure": false,
@@ -7988,7 +7755,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -7996,7 +7762,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -8018,10 +7783,8 @@
             "collections": [],
             "description": "Load Plate\n\nRecords a new plate on the deck. Any guard on the old plate now fails.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "IRREVERSIBLE",
           "code_hash": "2a132dde69fd7b47052e40205540786d0f2afdf3c137433dca111f3d83840ad7",
           "execution": "PLAIN",
@@ -8045,7 +7808,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -8057,7 +7819,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "98deb4512f4550b77dc832ebfb76605e7741054a3ca3943f4c49a495af9ef2a9",
+            "hash": "6f7b42ba782323b19fa759cb83048515b077cf31b89d7b1d4f46cc01b289cb19",
             "kind": "FUNCTION",
             "name": "Read Absorbance",
             "pure": false,
@@ -8088,7 +7850,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -8096,7 +7857,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -8118,10 +7878,8 @@
             "collections": [],
             "description": "Read Absorbance\n\nReads the plate reader. Moves nothing, so it overrides the app's default.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "NONE",
           "code_hash": "9ba1f2cce6d90850730d09d3e435bec43cd63bb4611e8ec6b36111eaef191686",
           "execution": "PLAIN",
@@ -8164,7 +7922,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -8193,7 +7950,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -8205,7 +7961,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "d47f07f45a3c0d002cca67c982314293447396c889c6775aebc611e8c21909f4",
+            "hash": "cdf359da3719bdce007d184469a436ba4965cba49eb8eb368cd7f28a31d6fea5",
             "kind": "FUNCTION",
             "name": "Stain And Measure",
             "pure": false,
@@ -8248,7 +8004,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -8256,7 +8011,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -8278,10 +8032,8 @@
             "collections": [],
             "description": "Stain And Measure\n\nCounts the cells in the well's image, doses dye in proportion, then reads the well.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "bd73a73c7599449e5bacb2980a4fd025a09229a67cfd75c14319ddbe13999ca2",
           "execution": "WORKFLOW",
@@ -8448,7 +8200,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             },
@@ -8554,7 +8305,6 @@
               ],
               "version_filter": null,
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -8894,7 +8644,6 @@
                 },
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -8912,7 +8661,6 @@
                 "widget": null,
                 "choices": null,
                 "default": 32,
-                "effects": [],
                 "children": null,
                 "nullable": true,
                 "requires": null,
@@ -8924,7 +8672,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "3642df28f6eefc89acececd7dc7fb6c26ed420bbb878ed29f19f6ec754416659",
+            "hash": "7af8d66512aae19a38ea1e64962190283a255ddfd160ba41fceb07522f876a29",
             "kind": "FUNCTION",
             "name": "Intensity Histogram",
             "pure": false,
@@ -9003,7 +8751,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "histogram",
@@ -9011,7 +8758,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": [
                   {
                     "key": "...",
@@ -9019,7 +8765,6 @@
                     "label": null,
                     "widget": null,
                     "choices": null,
-                    "effects": [],
                     "children": [
                       {
                         "key": "name",
@@ -9027,7 +8772,6 @@
                         "label": null,
                         "widget": null,
                         "choices": null,
-                        "effects": [],
                         "children": null,
                         "nullable": false,
                         "provides": null,
@@ -9043,7 +8787,6 @@
                         "label": null,
                         "widget": null,
                         "choices": null,
-                        "effects": [],
                         "children": null,
                         "nullable": false,
                         "provides": null,
@@ -9083,10 +8826,8 @@
             "collections": [],
             "description": "Intensity Histogram\n\nThe histogram of every value in the dataset, between its smallest and its\nlargest finite value.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "3ca3822a214a6a453802ff99b3a9f21ac1508f9b7b1e77cbe04079e823d9d154",
           "execution": "PLAIN",
@@ -9132,7 +8873,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -9144,7 +8884,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "b1e54382144b15ffd7053be59b28e5a643ccb3909b276431d5406d062d55f5d0",
+            "hash": "e80ab043478187c7ffc36da56f826af4c326a4d4b543007e20059e4e9bf37a33",
             "kind": "FUNCTION",
             "name": "Ask Twice",
             "pure": false,
@@ -9175,7 +8915,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "return0",
@@ -9183,7 +8922,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": [],
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -9205,10 +8943,8 @@
             "collections": [],
             "description": "Ask Twice\n\nAsks through its declared asks.",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": "353bf48fcabc1ef39be1dc7eafc189cf8b4023b16f38a8766c261996fff0cba5",
           "execution": "WORKFLOW",
@@ -9245,6 +8981,12 @@
           "code": "unknown_catalog",
           "message": "Definition segment: catalog 'not-registered' was not applied: it is not registered in this organization",
           "path": "Definition segment"
+        },
+        {
+          "level": "WARNING",
+          "code": "unknown_field",
+          "message": "Definition segment port threshold: this server does not know 'shininess'; it was ignored",
+          "path": "Definition segment port threshold"
         },
         {
           "level": "WARNING",
@@ -9409,7 +9151,7 @@
           "key": "position",
           "interface": "position",
           "definition": {
-            "hash": "784868a2a2eab48620915c07df0d6e50967882d8bee4138186eb672e670a4547",
+            "hash": "ea5bcb1deb7accbf007f8bb88a06b0d6f37b29eaa7bf8418cf027e71a5c5e975",
             "name": "Position",
             "ports": [
               {
@@ -9418,7 +9160,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -9434,7 +9175,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -9462,7 +9202,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -9499,7 +9238,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": [
                   {
                     "key": "...",
@@ -9508,7 +9246,6 @@
                     "widget": null,
                     "choices": null,
                     "default": null,
-                    "effects": null,
                     "children": null,
                     "nullable": false,
                     "requires": null,
@@ -9536,31 +9273,29 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [
-                  {
-                    "call": {
-                      "arguments": [],
-                      "operation": "made_up_operation"
-                    },
-                    "fade": true,
-                    "kind": "HIDE",
-                    "source": null,
-                    "message": null,
-                    "dependencies": []
-                  }
-                ],
                 "children": null,
                 "nullable": true,
                 "requires": null,
                 "dimension": null,
                 "identifier": null,
-                "validators": null,
+                "validators": [
+                  {
+                    "call": {
+                      "arguments": [],
+                      "operation": "made_up_operation"
+                    },
+                    "label": null,
+                    "source": null,
+                    "dependencies": [],
+                    "error_message": null
+                  }
+                ],
                 "description": null,
                 "proposed_units": null,
                 "reference_unit": null
               }
             ],
-            "hash": "81692e886dcaa64b81a0a304e750d1b86308a6463b8f343f421dec55fbe63183",
+            "hash": "7589f79fbc2dd7daad687821c301a35c86ce6f450275291dd5fd0139fdba1752",
             "kind": "FUNCTION",
             "name": "segment",
             "pure": false,
@@ -9627,7 +9362,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "labels",
@@ -9635,7 +9369,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "provides": [
@@ -9666,11 +9399,7 @@
             ],
             "description": "No description",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
-          },
-          "params": {
-            "gpu": true
           },
           "effects": "REPEATABLE",
           "code_hash": "abc",
@@ -9694,6 +9423,12 @@
               "path": "Definition segment",
               "level": "WARNING",
               "message": "Definition segment: catalog 'not-registered' was not applied: it is not registered in this organization"
+            },
+            {
+              "code": "unknown_field",
+              "path": "Definition segment port threshold",
+              "level": "WARNING",
+              "message": "Definition segment port threshold: this server does not know 'shininess'; it was ignored"
             }
           ],
           "manipulates": [],
@@ -9721,7 +9456,6 @@
               ],
               "version_filter": "2",
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -9736,13 +9470,12 @@
           "action": {
             "key": "segment_test",
             "args": [],
-            "hash": "3dcc096625b8d2f32f48f941698c42cb1d0f1bf67df013e88cd239ce16ebefa9",
+            "hash": "e8011df660b064e57495c2673db0f2254eaa70a3c7a08eb86976a334443fe7ec",
             "kind": "FUNCTION",
             "name": "Segment test",
             "pure": false,
             "ports": [],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [],
             "version": "1",
             "same_app": true,
@@ -9757,10 +9490,8 @@
             "is_test_for": [
               "segment@1"
             ],
-            "port_groups": [],
             "return_count": 0
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": null,
           "execution": "PLAIN",
@@ -9799,6 +9530,12 @@
           "code": "unknown_catalog",
           "message": "Definition segment: catalog 'not-registered' was not applied: it is not registered in this organization",
           "path": "Definition segment"
+        },
+        {
+          "level": "WARNING",
+          "code": "unknown_field",
+          "message": "Definition segment port threshold: this server does not know 'shininess'; it was ignored",
+          "path": "Definition segment port threshold"
         },
         {
           "level": "WARNING",
@@ -9946,7 +9683,7 @@
           "key": "position",
           "interface": "position",
           "definition": {
-            "hash": "784868a2a2eab48620915c07df0d6e50967882d8bee4138186eb672e670a4547",
+            "hash": "ea5bcb1deb7accbf007f8bb88a06b0d6f37b29eaa7bf8418cf027e71a5c5e975",
             "name": "Position",
             "ports": [
               {
@@ -9955,7 +9692,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -9971,7 +9707,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "provides": null,
@@ -9999,7 +9734,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -10036,7 +9770,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": [
                   {
                     "key": "...",
@@ -10045,7 +9778,6 @@
                     "widget": null,
                     "choices": null,
                     "default": null,
-                    "effects": null,
                     "children": null,
                     "nullable": false,
                     "requires": null,
@@ -10073,31 +9805,29 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [
-                  {
-                    "call": {
-                      "arguments": [],
-                      "operation": "made_up_operation"
-                    },
-                    "fade": true,
-                    "kind": "HIDE",
-                    "source": null,
-                    "message": null,
-                    "dependencies": []
-                  }
-                ],
                 "children": null,
                 "nullable": true,
                 "requires": null,
                 "dimension": null,
                 "identifier": null,
-                "validators": null,
+                "validators": [
+                  {
+                    "call": {
+                      "arguments": [],
+                      "operation": "made_up_operation"
+                    },
+                    "label": null,
+                    "source": null,
+                    "dependencies": [],
+                    "error_message": null
+                  }
+                ],
                 "description": null,
                 "proposed_units": null,
                 "reference_unit": null
               }
             ],
-            "hash": "bc8334a304c17290e8489ace3127c8ea153a9370648e8e81240ea0257dcaa25f",
+            "hash": "3ec7ac16650baaec3b52c9df9341794b6fae45da59bd6b462935cd4f241c730f",
             "kind": "FUNCTION",
             "name": "segment",
             "pure": false,
@@ -10164,7 +9894,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "labels",
@@ -10172,7 +9901,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "provides": [
@@ -10203,11 +9931,7 @@
             ],
             "description": "changed",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
-          },
-          "params": {
-            "gpu": true
           },
           "effects": "REPEATABLE",
           "code_hash": "abc",
@@ -10231,6 +9955,12 @@
               "path": "Definition segment",
               "level": "WARNING",
               "message": "Definition segment: catalog 'not-registered' was not applied: it is not registered in this organization"
+            },
+            {
+              "code": "unknown_field",
+              "path": "Definition segment port threshold",
+              "level": "WARNING",
+              "message": "Definition segment port threshold: this server does not know 'shininess'; it was ignored"
             }
           ],
           "manipulates": [
@@ -10260,7 +9990,6 @@
               ],
               "version_filter": "2",
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -10275,13 +10004,12 @@
           "action": {
             "key": "segment_test",
             "args": [],
-            "hash": "3dcc096625b8d2f32f48f941698c42cb1d0f1bf67df013e88cd239ce16ebefa9",
+            "hash": "e8011df660b064e57495c2673db0f2254eaa70a3c7a08eb86976a334443fe7ec",
             "kind": "FUNCTION",
             "name": "Segment test",
             "pure": false,
             "ports": [],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [],
             "version": "1",
             "same_app": true,
@@ -10296,10 +10024,8 @@
             "is_test_for": [
               "segment@1"
             ],
-            "port_groups": [],
             "return_count": 0
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": null,
           "execution": "PLAIN",
@@ -10338,6 +10064,12 @@
           "code": "unknown_catalog",
           "message": "Definition segment_v2: catalog 'not-registered' was not applied: it is not registered in this organization",
           "path": "Definition segment_v2"
+        },
+        {
+          "level": "WARNING",
+          "code": "unknown_field",
+          "message": "Definition segment_v2 port threshold: this server does not know 'shininess'; it was ignored",
+          "path": "Definition segment_v2 port threshold"
         },
         {
           "level": "WARNING",
@@ -10493,7 +10225,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -10530,7 +10261,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": [
                   {
                     "key": "...",
@@ -10539,7 +10269,6 @@
                     "widget": null,
                     "choices": null,
                     "default": null,
-                    "effects": null,
                     "children": null,
                     "nullable": false,
                     "requires": null,
@@ -10567,31 +10296,29 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": [
-                  {
-                    "call": {
-                      "arguments": [],
-                      "operation": "made_up_operation"
-                    },
-                    "fade": true,
-                    "kind": "HIDE",
-                    "source": null,
-                    "message": null,
-                    "dependencies": []
-                  }
-                ],
                 "children": null,
                 "nullable": true,
                 "requires": null,
                 "dimension": null,
                 "identifier": null,
-                "validators": null,
+                "validators": [
+                  {
+                    "call": {
+                      "arguments": [],
+                      "operation": "made_up_operation"
+                    },
+                    "label": null,
+                    "source": null,
+                    "dependencies": [],
+                    "error_message": null
+                  }
+                ],
                 "description": null,
                 "proposed_units": null,
                 "reference_unit": null
               }
             ],
-            "hash": "d0b53f40ee8d207e39edb42bf8c8ba0b2efb363527a659271d9e501b0c8f9aa2",
+            "hash": "50d99ae70cc93d4d51fde5d0692d5f656b9dbf73a20af04109d1b8750cd069c2",
             "kind": "FUNCTION",
             "name": "segment",
             "pure": false,
@@ -10658,7 +10385,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [
               {
                 "key": "labels",
@@ -10666,7 +10392,6 @@
                 "label": null,
                 "widget": null,
                 "choices": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "provides": [
@@ -10697,11 +10422,7 @@
             ],
             "description": "No description",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 1
-          },
-          "params": {
-            "gpu": true
           },
           "effects": "REPEATABLE",
           "code_hash": "abc",
@@ -10725,6 +10446,12 @@
               "path": "Definition segment_v2",
               "level": "WARNING",
               "message": "Definition segment_v2: catalog 'not-registered' was not applied: it is not registered in this organization"
+            },
+            {
+              "code": "unknown_field",
+              "path": "Definition segment_v2 port threshold",
+              "level": "WARNING",
+              "message": "Definition segment_v2 port threshold: this server does not know 'shininess'; it was ignored"
             }
           ],
           "manipulates": [],
@@ -10752,7 +10479,6 @@
               ],
               "version_filter": "2",
               "auto_resolvable": true,
-              "prefered_instances": null,
               "max_viable_instances": null,
               "min_viable_instances": 1
             }
@@ -10812,7 +10538,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -10830,7 +10555,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "20fa130d30a293d0bc8f02e91c88e753430206a974b88b842c55306dc8c80e8f",
+            "hash": "ddc52359fef1ea41bacfd52e3fc76f9095b5f5f92ffb6d8d90969ec04ab0d8e7",
             "kind": "FUNCTION",
             "name": "bad",
             "pure": false,
@@ -10849,7 +10574,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [],
             "version": "1",
             "same_app": true,
@@ -10865,10 +10589,8 @@
             ],
             "description": "No description",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 0
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": null,
           "execution": "PLAIN",
@@ -10932,7 +10654,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -10950,7 +10671,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "20fa130d30a293d0bc8f02e91c88e753430206a974b88b842c55306dc8c80e8f",
+            "hash": "ddc52359fef1ea41bacfd52e3fc76f9095b5f5f92ffb6d8d90969ec04ab0d8e7",
             "kind": "FUNCTION",
             "name": "bad",
             "pure": false,
@@ -10969,7 +10690,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [],
             "version": "1",
             "same_app": true,
@@ -10985,10 +10705,8 @@
             ],
             "description": "No description",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 0
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": null,
           "execution": "PLAIN",
@@ -11052,7 +10770,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "requires": [
@@ -11070,7 +10787,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "20fa130d30a293d0bc8f02e91c88e753430206a974b88b842c55306dc8c80e8f",
+            "hash": "ddc52359fef1ea41bacfd52e3fc76f9095b5f5f92ffb6d8d90969ec04ab0d8e7",
             "kind": "FUNCTION",
             "name": "bad",
             "pure": false,
@@ -11089,7 +10806,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [],
             "version": "1",
             "same_app": true,
@@ -11105,10 +10821,8 @@
             ],
             "description": "No description",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 0
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": null,
           "execution": "PLAIN",
@@ -11185,7 +10899,6 @@
                 "widget": null,
                 "choices": null,
                 "default": null,
-                "effects": null,
                 "children": null,
                 "nullable": false,
                 "requires": null,
@@ -11218,7 +10931,7 @@
                 "reference_unit": null
               }
             ],
-            "hash": "97e06790f4140cd27d548129182318f26e02dc378c820ced9837a2c0acb950e1",
+            "hash": "abf45919174bc08bcb0138f18633ecc513a3afc6185eb93899cb4afd8046b908",
             "kind": "FUNCTION",
             "name": "wrong",
             "pure": false,
@@ -11237,7 +10950,6 @@
               }
             ],
             "scope": "GLOBAL",
-            "is_dev": false,
             "returns": [],
             "version": "1",
             "same_app": true,
@@ -11250,10 +10962,8 @@
             "collections": [],
             "description": "No description",
             "is_test_for": [],
-            "port_groups": [],
             "return_count": 0
           },
-          "params": {},
           "effects": "UNKNOWN",
           "code_hash": null,
           "execution": "PLAIN",

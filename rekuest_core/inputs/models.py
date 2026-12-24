@@ -507,52 +507,6 @@ class FitsInputModel(BaseModel):
     )
 
 
-class EffectInputModel(BaseModel):
-    call: "UtilCallInputModel" = Field(
-        description="The pure blok UtilCall, evaluated client-side against the catalog, that decides whether the effect applies. It must return a boolean. Argument value_paths may only reference names listed in `dependencies`, plus `value` for the port's own value."
-    )
-    dependencies: list[str] | None = Field(
-        default_factory=list,
-        description="The form-field subscription list of the effect: the keys of the other ports whose values the call may reference. This list is authoritative: a value_path in the call may only reference these names (plus `value` for the port's own value). Use the .. syntax to traverse the tree of ports, e.g. 'foo..bar' for the child 'bar' of port 'foo'.",
-    )
-    message: str | None = Field(
-        default=None,
-        description="The message to display when the effect is applied (if it is a message effect)",
-    )
-    kind: enums.EffectKind = Field(
-        description="The kind of the effect. Can be either message, hide or custom"
-    )
-    fade: bool = Field(
-        default=True,
-        description="Whether to fade out the port when the effect is applied (if it is a hide effect)",
-    )
-    source: str | None = Field(
-        default=None,
-        description="The authoring expression the call was compiled from (informational; never parsed or validated by the server).",
-    )
-
-    model_config = ConfigDict(extra="forbid")
-
-    @model_validator(mode="after")
-    def check_call_is_pure(self) -> "EffectInputModel":
-        """Reject impure calls and value_paths outside the declared dependencies."""
-        _check_pure_call(
-            self.call,
-            self.dependencies,
-            f"Effect {self.kind.value} ({self.call.operation})",
-        )
-        return self
-
-    @model_validator(mode="after")
-    def check_kind_fields(self) -> "EffectInputModel":
-        """A MESSAGE effect needs its message; `fade` only means something on HIDE."""
-        if self.kind == enums.EffectKind.MESSAGE and not self.message:
-            raise ValueError("MESSAGE effect requires a message")
-        if self.kind != enums.EffectKind.HIDE and "fade" in self.model_fields_set:
-            raise ValueError(f"{self.kind.value} effect must not set fade (HIDE only)")
-        return self
-
-
 class ChoiceInputModel(BaseModel):
     value: JsonValue = Field(
         description="The value of the choice (any JSON value); must fit the port's kind. This is the value that is returned when the choice is selected"
@@ -1352,9 +1306,6 @@ class PortInputModel(BaseModel):
         default=False,
         description="Whether the port is nullable or not. If the port is nullable, it can be set to null. If the port is not nullable, it cannot be set to null",
     )
-    effects: list[EffectInputModel] | None = Field(
-        default=None, description="The effects of the port"
-    )
     choices: list[ChoiceInputModel] | None = Field(
         default=None,
         description="The values the port accepts (required for ENUM; optional for INT, FLOAT, STRING). Rendered by CHOICE widgets.",
@@ -1376,7 +1327,24 @@ class PortInputModel(BaseModel):
         description="The child ports: the item type of a LIST or DICT, the variants of a UNION, the fields of a MODEL.",
     )
 
-    model_config = ConfigDict(extra="forbid")
+    # A field this server does not know is ignored, as takt ignores it (with a warning).
+    model_config = ConfigDict(extra="ignore")
+
+    @property
+    def shape(self) -> dict[str, JsonValue]:
+        """What a value of the port may be, as the definition's hash counts it."""
+        return _filled(
+            {
+                "key": self.key,
+                "kind": self.kind.value,
+                "identifier": self.identifier,
+                "nullable": self.nullable,
+                "dimension": self.dimension,
+                "reference_unit": self.reference_unit,
+                "choices": [choice.value for choice in self.choices or []],
+                "children": [child.shape for child in self.children or []],
+            }
+        )
 
     @model_validator(mode="after")
     def check_kind_specific_fields(self) -> "PortInputModel":
@@ -1419,6 +1387,11 @@ class PortInputModel(BaseModel):
         return self
 
 
+def _filled(fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """The fields that say something: no None, False, empty text or empty list."""
+    return {key: value for key, value in fields.items() if value}
+
+
 class ArgPortInputModel(PortInputModel):
     validators: list[ValidatorInputModel] | None = Field(
         default=None, description="The validators for the port"
@@ -1439,6 +1412,12 @@ class ArgPortInputModel(PortInputModel):
         default=None,
         description="The child ports (used for list, dict, union and model ports).",
     )
+
+    @property
+    def shape(self) -> dict[str, JsonValue]:
+        return super().shape | _filled(
+            {"requires": [d.model_dump(mode="json") for d in self.requires or []]}
+        )
 
     @field_validator("widget", mode="before")
     @classmethod
@@ -1472,6 +1451,12 @@ class ReturnPortInputModel(PortInputModel):
         description="The child ports (used for list, dict, union and model ports).",
     )
 
+    @property
+    def shape(self) -> dict[str, JsonValue]:
+        return super().shape | _filled(
+            {"provides": [d.model_dump(mode="json") for d in self.provides or []]}
+        )
+
     @field_validator("widget", mode="before")
     @classmethod
     def _plain_widget(cls, value: object) -> object:
@@ -1489,30 +1474,6 @@ class ReturnPortInputModel(PortInputModel):
                 f"Port {self.key!r}: a CHOICE return widget needs the port to declare `choices`"
             )
         return self
-
-
-class PortGroupInputModel(BaseModel):
-    key: str = Field(
-        min_length=1,
-        description="The key of the port group. This is used to uniquely identify the port group",
-    )
-    title: str | None = Field(
-        default=None,
-        description="The title of the port group. This is the text that is displayed in the UI",
-    )
-    description: str | None = Field(
-        default=None,
-        description="The description of the port group. This is the text that is displayed in the UI",
-    )
-    effects: list[EffectInputModel] | None = Field(
-        default=None, description="The effects applied to the port group as a whole."
-    )
-    ports: list[str] = Field(
-        default_factory=list,
-        description="The keys of the root arg ports that belong to this group; a port belongs to at most one group.",
-    )
-
-    model_config = ConfigDict(extra="forbid")
 
 
 class DescriptorInputModel(BaseModel):
@@ -1833,10 +1794,6 @@ class AgentDependencyInputModel(BaseModel):
         default=None,
         description="The maximum amount of viable instances for the agent. This is used to identify the demand in the system.",
     )
-    prefered_instances: int | None = Field(
-        default=None,
-        description="The prefered amount of instances for the agent. This is used to identify the demand in the system.",
-    )
     manual: bool | None = Field(
         default=None,
         description="False: never done by a person. Unset allows it.",
@@ -1907,10 +1864,6 @@ class DefinitionInputModel(BaseModel):
         default=False,
         description="Whether the action may be invoked as a probe: zero persistence, redis-held state, no history/replay/recovery. Only actions declaring this are callable via the call mutation.",
     )
-    port_groups: list[PortGroupInputModel] = Field(
-        default_factory=list,
-        description="The port groups of the definition. This is used to group ports together in the UI",
-    )
     args: list[ArgPortInputModel] = Field(
         default_factory=list,
         description="The args of the definition. This is the input ports of the definition",
@@ -1926,14 +1879,10 @@ class DefinitionInputModel(BaseModel):
         default_factory=list,
         description="The actions this definition is a test for, each identified by hash or by (app, key, version).",
     )
-    is_dev: bool = Field(
-        default=False,
-        description="Whether the definition is a dev definition or not. If the definition is a dev definition, it can be used to create a dev action. If the definition is not a dev definition, it cannot be used to create a dev action",
-    )
 
     catalogs: list[str] | None = Field(
         default_factory=list,
-        description="Names of the UI catalogs (in the registering agent's organization) that extend the base catalog for this definition's effect and validator calls. The base catalog (`base@1`) is always applied and may be named explicitly; naming another base version or a catalog that does not exist yields an unknown_catalog warning. Two catalogs defining the same operation differently is a registration error. An operation no catalog provides is stored as a warning on the implementation.",
+        description="Names of the UI catalogs (in the registering agent's organization) that extend the base catalog for this definition's validator calls. The base catalog (`base@1`) is always applied and may be named explicitly; naming another base version or a catalog that does not exist yields an unknown_catalog warning. Two catalogs defining the same operation differently is a registration error. An operation no catalog provides is stored as a warning on the implementation.",
     )
     protocols: list[str] = Field(
         default_factory=list,
@@ -1947,7 +1896,8 @@ class DefinitionInputModel(BaseModel):
         description="The action's own bloks, at most one per context: how a client shows a run of it (`html` in a task panel, `overlay` drawn into the space that hosts the run). They name devices only by the action's dependency keys. Stored with the action, never listed on their own, and not part of the action's hash.",
     )
 
-    model_config = ConfigDict(extra="forbid")
+    # A field this server does not know is ignored, as takt ignores it (with a warning).
+    model_config = ConfigDict(extra="ignore")
 
     @model_validator(mode="after")
     def check_bloks(self) -> "DefinitionInputModel":
@@ -2002,27 +1952,8 @@ class DefinitionInputModel(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def check_port_groups(self) -> "DefinitionInputModel":
-        """Group keys are unique, every member is a root arg, and no port sits in two groups."""
-        _check_unique(self.port_groups, "key", f"Definition {self.key} port_groups")
-        arg_keys = {port.key for port in self.args}
-        seen: dict[str, str] = {}
-        for group in self.port_groups:
-            for key in group.ports or []:
-                if key not in arg_keys:
-                    raise ValueError(
-                        f"Definition {self.key}: port group {group.key!r} lists unknown arg {key!r}"
-                    )
-                if key in seen:
-                    raise ValueError(
-                        f"Definition {self.key}: arg {key!r} is in both port groups {seen[key]!r} and {group.key!r}"
-                    )
-                seen[key] = group.key
-        return self
-
-    @model_validator(mode="after")
     def check_dependencies(self) -> "DefinitionInputModel":
-        """Every dependency of every validator, effect and widget (args, returns, nested children, port groups) is a resolvable port path."""
+        """Every dependency of every validator and widget (args, returns, nested children) is a resolvable port path."""
         roots: list[PortInputModel] = [*self.args, *self.returns]
 
         def check(dependencies: list[str] | None, owner: str) -> None:
@@ -2038,11 +1969,6 @@ class DefinitionInputModel(BaseModel):
                         validator.dependencies,
                         f"Validator {validator.label or validator.call.operation} in port {path}",
                     )
-                for effect in port.effects or []:
-                    check(
-                        effect.dependencies,
-                        f"Effect {effect.kind.value} ({effect.call.operation}) in port {path}",
-                    )
                 for depth, widget in enumerate(
                     iter_widget_chain(getattr(port, "widget", None))
                 ):
@@ -2057,38 +1983,24 @@ class DefinitionInputModel(BaseModel):
 
         walk(self.args)
         walk(self.returns)
-        for group in self.port_groups or []:
-            for effect in group.effects or []:
-                check(
-                    effect.dependencies,
-                    f"Effect {effect.kind.value} ({effect.call.operation}) in port group {group.key}",
-                )
 
         return self
 
     @property
     def unique_hash(self) -> str:
-        """Stable sha256 over the identity-bearing subset of the definition (stored as Action.hash)."""
-        hashable_definition = {
-            key: value
-            for key, value in dict(self.model_dump()).items()
-            if key
-            in [
-                "name",
-                "description",
-                "args",
-                "returns",
-                "stateful",
-                "is_test_for",
-                "collections",
-                "key",
-                "version",
-                "kind",
-                "port_groups",
-            ]
+        """What the action is to its callers (stored as ``Action.hash``): key, version, kind,
+        statefulness and the shape of its ports. Its texts, widgets, defaults and validators are
+        not in it, and an empty value is left out. takt computes the same."""
+        identity = {
+            "key": self.key,
+            "version": self.version,
+            "kind": self.kind.value,
+            "stateful": self.stateful,
+            "args": [port.shape for port in self.args],
+            "returns": [port.shape for port in self.returns],
         }
         return hashlib.sha256(
-            json.dumps(hashable_definition, sort_keys=True).encode()
+            json.dumps(_filled(identity), sort_keys=True).encode()
         ).hexdigest()
 
 
@@ -2119,14 +2031,6 @@ class ImplementationInputModel(BaseModel):
     )
     interface: str = Field(
         description="The interface of the implementation. This is used to group implementations together in the UI"
-    )
-    params: dict[str, JsonValue] | None = Field(
-        default=None,
-        description="The params of the implementation. This is used to pass parameters to the implementation",
-    )
-    instance_id: str | None = Field(
-        default=None,
-        description="The instance id of the agent this implementation is bound to.",
     )
     locks: list[str] | None = Field(
         default=None,
@@ -2646,9 +2550,6 @@ class BlokLocalInputModel(BaseModel):
         description="The structure (or model, enum) identifier of what it holds.",
     )
     nullable: bool = Field(default=False, description="Whether it may hold null.")
-    effects: list[EffectInputModel] | None = Field(
-        default=None, description="Its effects."
-    )
     choices: list[ChoiceInputModel] | None = Field(
         default=None, description="The values it takes (an ENUM's)."
     )

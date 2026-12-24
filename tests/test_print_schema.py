@@ -61,10 +61,6 @@ def test_sdl_has_base_catalog_and_diagnostics() -> None:
     validator = validator[: validator.index("}")]
     assert "callJson: JSONSerializable!" in validator
     assert "source: String" in validator
-    for effect in ("HideEffect", "MessageEffect", "CustomEffect"):
-        block = sdl[sdl.index(f"type {effect} implements Effect") :]
-        block = block[: block.index("}")]
-        assert "callJson: JSONSerializable!" in block, effect
 
 
 #: The types that publish their stored vector as an `Embedding` string.

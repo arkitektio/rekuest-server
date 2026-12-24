@@ -97,7 +97,7 @@ Implementations are written by takt: an agent's registration reconciles them, an
 
 **`Dependency`** declares what an implementation *needs* to run (other actions/states), with
 `app_filter`/`version_filter`, viability counts (`min_viable_instances` /
-`max_viable_instances` / `prefered_instances`) and an `auto_resolvable` flag.
+`max_viable_instances`) and an `auto_resolvable` flag.
 
 **`Resolution` + `ResolvedDependency`** are a **binding tree**: a `Resolution` configures an
 implementation's dependencies, each `ResolvedDependency` picks a concrete `Implementation` to

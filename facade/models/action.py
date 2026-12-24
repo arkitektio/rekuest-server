@@ -65,11 +65,6 @@ class Action(EmbeddedDescriptionMixin, models.Model):
         help_text="Function, generator? Will this function generate multiple results?",
         db_default="FUNCTION",
     )
-    port_groups = models.JSONField(
-        default=list,
-        help_text="Intercae that we use to interpret the meta data",
-        db_default=[],
-    )
     name = models.CharField(
         max_length=1000,
         help_text="The cleartext name of this Action (e.g. 'Segment Image')",
@@ -95,9 +90,6 @@ class Action(EmbeddedDescriptionMixin, models.Model):
         related_name="actions",
         blank=True,
         help_text="The protocols this Action implements (e.g. Predicate)",
-    )
-    is_dev = models.BooleanField(
-        default=False, help_text="Is this Action a development Action", db_default=False
     )
 
     hash = models.CharField(

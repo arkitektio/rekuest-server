@@ -116,9 +116,6 @@ class Implementation:
     teaches: rscalars.AnyDefault | None = strawberry_django.field(
         description="Set: it teaches its agent a route (RFC-2): {port, requires}. Its `port` argument takes the two slots; recorded when the task completes."
     )
-    params: rscalars.AnyDefault = strawberry_django.field(
-        description="Arbitrary parameters for the implementation."
-    )
     locks: list[Lock] = strawberry_django.field(
         field_name="required_locks",
         description="The agent's locks this implementation takes while it runs.",

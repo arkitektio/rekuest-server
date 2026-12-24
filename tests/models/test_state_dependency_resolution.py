@@ -59,7 +59,6 @@ def _orchestrator_input(state_port_kind: str = "INT") -> ImplementationInputMode
                             "demand": {"matches": [{"kind": state_port_kind}]},
                         }
                     ],
-                    "prefered_instances": 1,
                 }
             ],
         }
@@ -145,14 +144,12 @@ def test_state_demands_persist_on_both_write_paths(setup: Setup) -> None:
     # Create path (regression: it used to drop state_demands entirely).
     dependency = setup.main_impl.dependencies.get(key="snap")
     assert dependency.state_demands, "create path dropped state_demands"
-    assert dependency.prefered_instances == 1
 
     # Update path (same hash → skip-unchanged fast path, but dependencies still sync).
     agent = setup.main_impl.agent
     again = _create_implementation(_orchestrator_input(), agent)
     dependency = again.dependencies.get(key="snap")
     assert dependency.state_demands
-    assert dependency.prefered_instances == 1
 
     demands = dependency.get_state_dependencies()
     assert len(demands) == 1

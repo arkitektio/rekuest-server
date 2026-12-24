@@ -68,9 +68,6 @@ type Action {
   """Actions for which this is a test."""
   isTestFor(filters: ActionFilter, ordering: [ActionOrder!]! = [], pagination: OffsetPaginationInput): [Action!]!
 
-  """Marks whether the action is in development."""
-  isDev: Boolean!
-
   """List of tests associated with the action."""
   tests(filters: ActionFilter, ordering: [ActionOrder!]! = [], pagination: OffsetPaginationInput): [Action!]!
 
@@ -156,9 +153,6 @@ type Action {
 
   """Output values (ports) returned by the action."""
   returns: [ReturnPort!]!
-
-  """Port groups used in the action for organizing ports."""
-  portGroups: [PortGroup!]!
 }
 
 """
@@ -982,11 +976,6 @@ input AgentDependencyInput {
   """
   maxViableInstances: Int = null
 
-  """
-  The prefered amount of instances for the agent. This is used to identify the demand in the system.
-  """
-  preferedInstances: Int = null
-
   """False: never done by a person. Unset allows it."""
   manual: Boolean = null
 }
@@ -1375,7 +1364,6 @@ type ArgPort {
   description: String
   identifier: Identifier
   nullable: Boolean!
-  effects: [Effect!]
   children: [ArgPort!]
   choices: [Choice!]
   referenceUnit: String
@@ -1416,9 +1404,6 @@ input ArgPortInput {
   Whether the port is nullable or not. If the port is nullable, it can be set to null. If the port is not nullable, it cannot be set to null
   """
   nullable: Boolean! = false
-
-  """The effects of the port"""
-  effects: [EffectInput!] = null
 
   """
   The values the port accepts (required for ENUM; optional for INT, FLOAT, STRING). Rendered by CHOICE widgets.
@@ -3571,18 +3556,6 @@ input CustomAssignWidgetInput @unionElementOf(union: "AssignWidgetInput", discri
   fallback: AssignWidgetInput = null
 }
 
-"""An effect whose behaviour is entirely defined by its call."""
-type CustomEffect implements Effect {
-  """
-  The full call tree as raw JSON, so deep trees are not truncated by fragment depth.
-  """
-  callJson: JSONSerializable!
-  kind: EffectKind!
-  call: UtilCall!
-  dependencies: [String!]!
-  source: String
-}
-
 """A catalog component rendered for a returned value."""
 type CustomReturnWidget implements ReturnWidget {
   kind: ReturnWidgetKind!
@@ -3689,7 +3662,7 @@ input DefinitionInput {
   allowProbe: Boolean! = false
 
   """
-  Names of the UI catalogs that extend the base catalog (`base@1`, always applied) for this definition's effect and validator calls. Unknown names yield an unknown_catalog warning; conflicting operation definitions across catalogs are a registration error.
+  Names of the UI catalogs that extend the base catalog (`base@1`, always applied) for this definition's validator calls. Unknown names yield an unknown_catalog warning; conflicting operation definitions across catalogs are a registration error.
   """
   catalogs: [String!] = []
 
@@ -3702,11 +3675,6 @@ input DefinitionInput {
   The action's own bloks, at most one per context: how a client shows a run of it (PANEL in a task panel, SCENE a 3D view, as a `Space` placing the run's dependencies). They name devices only by the action's dependency keys. Not part of the action's hash.
   """
   bloks: [ActionBlokInput!]! = []
-
-  """
-  The port groups of the definition. This is used to group ports together in the UI
-  """
-  portGroups: [PortGroupInput!]! = []
 
   """The args of the definition. This is the input ports of the definition"""
   args: [ArgPortInput!]! = []
@@ -3725,11 +3693,6 @@ input DefinitionInput {
   The actions this definition is a test for, each identified by hash or by (app, key, version).
   """
   isTestFor: [TestTargetInput!]! = []
-
-  """
-  Whether the definition is a dev definition or not. If the definition is a dev definition, it can be used to create a dev action. If the definition is not a dev definition, it cannot be used to create a dev action
-  """
-  isDev: Boolean! = false
 }
 
 input DeleteAgentInput {
@@ -4066,55 +4029,6 @@ input EditBlokInput {
   dryRun: Boolean = null
 }
 
-interface Effect {
-  """
-  The full call tree as raw JSON, so deep trees are not truncated by fragment depth.
-  """
-  callJson: JSONSerializable!
-  kind: EffectKind!
-  call: UtilCall!
-  dependencies: [String!]!
-  source: String
-}
-
-"\n    An effect is a way to modify a port based on a condition. For example,\n    you could have an effect that hides the port if another port meets a condition,\n    e.g. when the user selects a certain option in a dropdown, another port is hidden.\n\n    The condition is a pure blok UtilCall (`call`) evaluated client-side against the\n    catalog; it must return a boolean deciding whether the effect applies. `dependencies`\n    is the authoritative list of other ports the call may reference (plus `value` for the\n    port's own value).\n    "
-input EffectInput {
-  """
-  The pure blok UtilCall, evaluated client-side against the catalog, that decides whether the effect applies. It must return a boolean. Argument value_paths may only reference names listed in `dependencies`, plus `value` for the port's own value.
-  """
-  call: UtilCallInput!
-
-  """
-  The form-field subscription list of the effect: the keys of the other ports whose values the call may reference. This list is authoritative: a value_path in the call may only reference these names (plus `value` for the port's own value). Use the .. syntax to traverse the tree of ports, e.g. 'foo..bar' for the child 'bar' of port 'foo'.
-  """
-  dependencies: [String!] = []
-
-  """
-  The message to display when the effect is applied (if it is a message effect)
-  """
-  message: String = null
-
-  """The kind of the effect. Can be either message, hide or custom"""
-  kind: EffectKind!
-
-  """
-  Whether to fade out the port when the effect is applied (if it is a hide effect)
-  """
-  fade: Boolean = true
-
-  """
-  The authoring expression the call was compiled from (informational; never parsed or validated by the server).
-  """
-  source: String = null
-}
-
-"""The kind of effect."""
-enum EffectKind {
-  MESSAGE
-  HIDE
-  CUSTOM
-}
-
 """
 What running an implementation again would do to the world. Purely informational: shown to whoever decides about a lost task.
 """
@@ -4335,18 +4249,6 @@ enum Granularity {
   YEAR
 }
 
-type HideEffect implements Effect {
-  """
-  The full call tree as raw JSON, so deep trees are not truncated by fragment depth.
-  """
-  callJson: JSONSerializable!
-  kind: EffectKind!
-  call: UtilCall!
-  dependencies: [String!]!
-  source: String
-  fade: Boolean!
-}
-
 """
 What an approval is remembered as: the allowance it leaves on the user's auto list. RUN: this action, whoever asks, for the rest of this run. ASKER: this action whenever the action that asked now asks again, in every run of the user. ALWAYS: this action, whoever asks, in every run of the user.
 """
@@ -4534,9 +4436,6 @@ type Implementation {
   Set: it teaches its agent a route (RFC-2): {port, requires}. Its `port` argument takes the two slots; recorded when the task completes.
   """
   teaches: AnyDefault
-
-  """Arbitrary parameters for the implementation."""
-  params: AnyDefault!
 
   """The agent's locks this implementation takes while it runs."""
   locks: [Lock!]!
@@ -4746,7 +4645,7 @@ type ImplementationFit {
 }
 
 """
-A implementation is a blueprint for a action. It is composed of a definition, a list of dependencies, and a list of params.
+A implementation is a blueprint for a action. It is composed of a definition and a list of dependencies.
 """
 input ImplementationInput {
   """
@@ -4761,14 +4660,6 @@ input ImplementationInput {
   The interface of the implementation. This is used to group implementations together in the UI
   """
   interface: String!
-
-  """
-  The params of the implementation. This is used to pass parameters to the implementation
-  """
-  params: AnyDefault = null
-
-  """The instance id of the agent this implementation is bound to."""
-  instanceId: String = null
 
   """
   The locks of the implementation. This is used to specify which resources the implementation needs to run
@@ -5633,18 +5524,6 @@ input MemoryShelveOrder @oneOf {
   name: Ordering
 }
 
-type MessageEffect implements Effect {
-  """
-  The full call tree as raw JSON, so deep trees are not truncated by fragment depth.
-  """
-  callJson: JSONSerializable!
-  kind: EffectKind!
-  call: UtilCall!
-  dependencies: [String!]!
-  source: String
-  message: String!
-}
-
 """The limits a 3D model is held to when it is added to the store."""
 type ModelPolicy {
   """Largest file, in bytes."""
@@ -6454,38 +6333,6 @@ input PortDemandInput {
   Require that the action has a specific number of structure ports. This is used to identify the demand in the system.
   """
   forceStructureLength: Int = null
-}
-
-type PortGroup {
-  key: String!
-  title: String
-  description: String
-  effects: [Effect!]
-  ports: [String!]!
-}
-
-"""
-A Port Group is a group of ports that are related to each other. It is used to group ports together in the UI and provide a better user experience.
-"""
-input PortGroupInput {
-  """
-  The key of the port group. This is used to uniquely identify the port group
-  """
-  key: String!
-
-  """The title of the port group, displayed in the UI"""
-  title: String = null
-
-  """The description of the port group, displayed in the UI"""
-  description: String = null
-
-  """The effects applied to the port group as a whole"""
-  effects: [EffectInput!] = []
-
-  """
-  The keys of the root arg ports in this group; a port belongs to at most one group
-  """
-  ports: [String!]! = []
 }
 
 """
@@ -7403,7 +7250,6 @@ type ResolvedBlokLocal {
   description: String
   identifier: Identifier
   nullable: Boolean!
-  effects: [Effect!]
   children: [ArgPort!]
   choices: [Choice!]
   referenceUnit: String
@@ -7593,7 +7439,6 @@ type ReturnPort {
   description: String
   identifier: Identifier
   nullable: Boolean!
-  effects: [Effect!]
   children: [ReturnPort!]
   choices: [Choice!]
   referenceUnit: String
@@ -7632,9 +7477,6 @@ input ReturnPortInput {
   Whether the port is nullable or not. If the port is nullable, it can be set to null. If the port is not nullable, it cannot be set to null
   """
   nullable: Boolean! = false
-
-  """The effects of the port"""
-  effects: [EffectInput!] = null
 
   """
   The values the port accepts (required for ENUM; optional for INT, FLOAT, STRING). Rendered by CHOICE widgets.

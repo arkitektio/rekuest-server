@@ -108,11 +108,6 @@ class Dependency(models.Model):
         help_text="The maximal viable instance count for this dependency",
     )
 
-    prefered_instances = models.IntegerField(
-        null=True,
-        help_text="The prefered instance count for this dependency",
-    )
-
     def get_action_dependencies(self) -> list[ActionDependencyInputModel]:
         return [ActionDependencyInputModel(**demand) for demand in self.action_demands]
 
@@ -241,9 +236,6 @@ class Implementation(models.Model):
             "key -> source), ``return_map`` (lower return key -> wrapper return key)."
         ),
         db_default={},
-    )
-    params = models.JSONField(
-        default=dict, help_text="Params for this Implementation", db_default={}
     )
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
     updated_at = models.DateTimeField(auto_now=True, db_default=Now())

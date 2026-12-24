@@ -79,29 +79,12 @@ def test_validator_checks_value_paths_nested_in_util_calls() -> None:
     imodels.ValidatorInputModel(call=_call(nested), dependencies=["hidden"])
 
 
-def test_effect_rejects_value_path_outside_dependencies() -> None:
-    """Effect rejects value path outside dependencies."""
-    with pytest.raises(ValidationError, match="Effect HIDE"):
-        imodels.EffectInputModel(
-            kind="HIDE",
-            call=_call({"key": "a", "value_path": "/other"}),
-            dependencies=[],
-        )
-
-
-def test_effect_round_trips_through_arg_port_models() -> None:
-    """Effect round trips through arg port models."""
+def test_validator_round_trips_through_arg_port_models() -> None:
+    """Validator round trips through arg port models."""
     port = imodels.ArgPortInputModel(
         key="foo",
         kind="STRING",
         nullable=False,
-        effects=[
-            imodels.EffectInputModel(
-                kind="HIDE",
-                call=_call({"key": "a", "value_path": "/other"}),
-                dependencies=["other"],
-            )
-        ],
         validators=[
             imodels.ValidatorInputModel(
                 call=_call({"key": "a", "value_path": "value"}), label="positive"
@@ -111,34 +94,15 @@ def test_effect_round_trips_through_arg_port_models() -> None:
 
     read_back = omodels.ArgPortModel(**port.model_dump())
 
-    assert read_back.effects[0].kind == "HIDE"
-    assert read_back.effects[0].call.operation == "gt"
-    assert read_back.effects[0].call.arguments[0].value_path == "/other"
     assert read_back.validators[0].call.operation == "gt"
     assert read_back.validators[0].label == "positive"
 
 
 def test_definition_rejects_dependency_on_unknown_port() -> None:
     """Definition rejects dependency on unknown port."""
+    validator = {"call": _call(), "dependencies": ["missing"]}
     with pytest.raises(ValidationError, match="invalid dependency: missing"):
-        imodels.DefinitionInputModel(
-            key="x",
-            name="x",
-            kind="FUNCTION",
-            args=[
-                imodels.ArgPortInputModel(
-                    key="foo",
-                    kind="STRING",
-                    nullable=False,
-                    effects=[
-                        imodels.EffectInputModel(
-                            kind="HIDE", call=_call(), dependencies=["missing"]
-                        )
-                    ],
-                )
-            ],
-            returns=[],
-        )
+        _definition(args=[_port("foo", validators=[validator])])
 
 
 def _port(key: str, **extra: object) -> dict:
@@ -175,29 +139,6 @@ def test_unresolvable_nested_dependency_path_is_rejected() -> None:
         )
 
 
-def test_return_port_and_port_group_effects_are_checked() -> None:
-    """Return port and port group effects are checked."""
-    effect = imodels.EffectInputModel(
-        kind="HIDE", call=_call(), dependencies=["missing"]
-    )
-    with pytest.raises(ValidationError, match="invalid dependency: missing"):
-        _definition(returns=[_port("out", effects=[effect])])
-    with pytest.raises(
-        ValidationError, match="port group grp has invalid dependency: missing"
-    ):
-        _definition(
-            port_groups=[
-                {
-                    "key": "grp",
-                    "title": None,
-                    "description": None,
-                    "effects": [effect],
-                    "ports": [],
-                }
-            ]
-        )
-
-
 def test_dependency_inside_child_port_is_checked() -> None:
     """Dependency inside child port is checked."""
     validator = imodels.ValidatorInputModel(call=_call(), dependencies=["missing"])
@@ -229,7 +170,3 @@ def test_source_rides_along_without_being_interpreted() -> None:
         omodels.ValidatorModel(**validator.model_dump()).source
         == "value > 3  # anything goes"
     )
-    effect = imodels.EffectInputModel(
-        kind="HIDE", call=_call({"key": "a", "value_path": "/value"}), dependencies=[]
-    )
-    assert omodels.EffectModel(**effect.model_dump()).source is None

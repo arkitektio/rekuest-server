@@ -196,8 +196,15 @@ inferred from its ports (`predicate`, `hook`, `agent`); a declared name an infer
 writes keeps the inference's description. They are not part of `unique_hash`, so the action
 keeps its hash, and its protocol rows are rewritten on every registration that reconciles, not
 only when the definition changed. The agent's own hash covers them, so a change to the hints
-alone does reconcile. An agent that hints nothing sends no `protocols` field: a takt that
-predates hints refuses the field (`deny_unknown_fields`, 3003), so hints need this takt.
+alone does reconcile.
+
+`unique_hash` (`Action.hash`) is the action's contract: its key, version, kind, whether it is
+stateful, and the shape of its ports (kinds, identifiers, choices, descriptors), empty values
+left out. Names, descriptions, widgets, validators and defaults are stored, not hashed.
+
+A field of a definition or a port this server does not know is ignored, never refused: apps of
+an older or newer spec keep registering. One that says something is an `unknown_field` warning
+on the implementation.
 
 Shelving is never answered. The agent mints the `resource_id` itself and keeps the value:
 `Shelve{identifier, resource_id, label, description, task}` records it, and `Unshelve{drawer}`
