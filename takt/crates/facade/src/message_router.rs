@@ -406,7 +406,7 @@ async fn pass_over(
 
 /// Keep the answer to a numbered request for its agent, in the transaction that counts the
 /// request. A child found again (`created = false`) made its events for an earlier process:
-/// they follow the answer, as the same mirrors, and the caller drops the ones it has.
+/// they all follow the answer, as the same mirrors, and the caller goes by those.
 async fn answer_as_command(
     conn: &mut PgConnection,
     agent: i64,
@@ -423,7 +423,7 @@ async fn answer_as_command(
     let command = agent_queue::NewCommand::of(crate::transport::frame_text(answer));
     agent_queue::push(&mut *conn, agent, &command).await?;
     if let Some(task) = found_again {
-        agent_queue::push_events_of(&mut *conn, agent, task).await?;
+        agent_queue::replay_events_of(&mut *conn, agent, task).await?;
     }
     Ok(())
 }

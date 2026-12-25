@@ -119,9 +119,47 @@ pub async fn push_event(
     Ok(())
 }
 
-/// Keep every event a task has so far for an agent, in order: for a caller that found a child
-/// again, or that asks about one that ended without it hearing. An event already waiting for
-/// that agent is not kept twice.
+/// Keep every event a task has so far for an agent again, in order, behind what was sent: for a
+/// caller that found a child again, which goes by what follows the answer. One already sent may
+/// have reached a process that did not know the task yet, or not have been acknowledged by it,
+/// so it is no reason to leave it out. One not sent yet is taken back, to keep the order.
+///
+/// In the transaction that keeps the answer: the task is held still, so an event recorded
+/// meanwhile comes behind these.
+pub async fn replay_events_of(
+    conn: &mut sqlx::PgConnection,
+    agent: i64,
+    task: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT 1 FROM facade_task WHERE id = $1 FOR SHARE")
+        .bind(task)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "DELETE FROM facade_command
+          WHERE agent_id = $1 AND task = $2 AND kind = 'EVENT' AND pos IS NULL",
+    )
+    .bind(agent)
+    .bind(task)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO facade_command (agent_id, kind, task, event)
+         SELECT $1, 'EVENT', e.task_id, e.id
+           FROM facade_taskevent e
+          WHERE e.task_id = $2 AND e.kind = ANY($3)
+          ORDER BY e.id",
+    )
+    .bind(agent)
+    .bind(task)
+    .bind(crate::caller_events::MIRRORED_KINDS)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Keep every event a task has so far for an agent, in order: for a caller that asks about one
+/// that ended without it hearing. An event already waiting for that agent is not kept twice.
 pub async fn push_events_of(
     executor: impl sqlx::PgExecutor<'_>,
     agent: i64,

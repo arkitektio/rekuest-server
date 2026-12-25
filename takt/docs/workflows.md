@@ -85,7 +85,9 @@ again with `resume`:
 - Each call is re-issued with the same key and finds its child. A **duplicate `AssignRequest`
   (`created: false`) is followed by the child's stored events** as mirrors: a finished child's
   result comes back without it running again; a running child's events so far come first, live
-  ones after. The caller drops duplicates by `seq`.
+  ones after. All of them follow the answer, also those sent before it, which may have reached a
+  process that did not know the task yet: the caller drops what it had of this task when the
+  answer comes, and duplicates by `seq`.
 - A call key found again must name the same call; if the resumed run names another action, the
   request is refused as `Nondeterministic workflow: …`.
 - New reports continue after `last_step`.

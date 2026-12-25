@@ -1637,6 +1637,81 @@ async fn an_assign_request_answers_and_a_resend_is_not_created_again() {
     );
 }
 
+/// The child ended between two calls of a resumed workflow: its events were sent already, to a
+/// process that waited for no task yet, and are not acknowledged. They follow the answer anyway.
+#[tokio::test]
+async fn a_child_found_again_is_told_whole_whatever_was_sent_before() {
+    use facade::consumers::agent_queue;
+    let Some(ctx) = context().await else { return };
+    let caller = agent(&ctx, None).await;
+    let executor = agent(&ctx, None).await;
+    let (_, parent_implementation) = action(&ctx, caller).await;
+    action(&ctx, executor).await;
+    let parent = backend::assign_with_status(
+        &ctx,
+        &principal(&ctx, caller).await,
+        &AssignInput {
+            policy: Some("AUTO".into()),
+            ..echo(parent_implementation, 1, None)
+        },
+        AssignOrigin::default(),
+    )
+    .await
+    .unwrap()
+    .task;
+    let request = json!({
+        "type": "ASSIGN_REQUEST", "reference": "child-1", "parent": parent.to_string(),
+        "agent": executor.to_string(), "interface": "echo", "args": {"x": 5},
+    });
+    let Some(ToAgent::AssignResponse {
+        task: Some(task), ..
+    }) = route(&ctx, caller, &frame(request.clone()), None)
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    agent_queue::resume(&ctx.db, caller, 0).await.unwrap();
+    let report = async |body: Value| {
+        route(&ctx, executor, &frame(body), None).await.unwrap();
+    };
+    report(json!({"type": "STARTED", "task": task})).await;
+    report(json!({"type": "YIELD", "task": task, "returns": {"return0": 12}})).await;
+    // Sent up to here, and not acknowledged; the end is still to be sent.
+    agent_queue::number(&ctx.db, caller).await.unwrap();
+    let sent = agent_queue::read(&ctx.db, caller, 0).await.unwrap();
+    report(json!({"type": "COMPLETED", "task": task})).await;
+
+    // The resumed workflow makes the call again, as an agent does: numbered.
+    let mut again = request;
+    again["pos"] = json!(1);
+    again["journal_session"] = json!(format!("js-{}", uuid::Uuid::new_v4()));
+    facade::message_router::route_socket(&ctx, caller, &frame(again), None)
+        .await
+        .expect("the request is answered");
+    agent_queue::number(&ctx.db, caller).await.unwrap();
+    let after = agent_queue::read(&ctx.db, caller, sent.last().unwrap().pos)
+        .await
+        .unwrap();
+    let kinds: Vec<String> = after
+        .into_iter()
+        .filter_map(|stored| stored.frame)
+        .map(|frame| {
+            let frame: Value = serde_json::from_str(&frame).unwrap();
+            frame["type"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "ASSIGN_RESPONSE",
+            "STARTED_EVENT",
+            "YIELD_EVENT",
+            "COMPLETED_EVENT"
+        ]
+    );
+}
+
 #[tokio::test]
 async fn only_the_caller_controls_and_the_deadlines_are_columns() {
     let Some(ctx) = context().await else { return };
