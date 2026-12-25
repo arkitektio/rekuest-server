@@ -10,9 +10,7 @@ repository = "https://github.com/jhnnsrs/rekuest-server-next"
 
 [workspace.dependencies]
 # The wire types, shared with the agents (arkirust).
-# LOCAL DEVELOPMENT: until arkirust is released with `INIT.limits` and the close codes; then its
-# version again (the image cannot be built from a path outside this repository).
-rekuest-protocol = { path = "../../../../../rust/arkirust/crates/rekuest-protocol" }
+rekuest-protocol = "0.30"
 facade = { path = "crates/facade", package = "rekuest-server-facade" }
 authentikate = { path = "crates/authentikate" }
 rekuest-core = { path = "crates/rekuest-server-core", package = "rekuest-server-core" }
