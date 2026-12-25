@@ -304,6 +304,17 @@ jobs:
           echo "The images were built for '${{ needs.images.outputs.version }}' (released: ${{ needs.images.outputs.released }}), but this commit now releases '${{ steps.decided.outputs.version }}' (released: ${{ steps.decided.outputs.released }}). Run the workflow again." >&2
           exit 1
 
+      # Before the tag: what renders the schema below must not fail once the release is cut,
+      # or it is left without its images.
+      - name: Install uv and set the python version
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+          python-version: "3.12"
+
+      - name: Install the project
+        run: uv sync --all-extras --dev
+
       - name: Python Semantic Release
         id: release
         uses: python-semantic-release/python-semantic-release@v10
