@@ -7,11 +7,11 @@ from __future__ import annotations
 import strawberry
 import strawberry_django
 from django.db.models import Exists, OuterRef, Q, QuerySet
-from strawberry import UNSET, auto
+from strawberry import auto
 from strawberry.types import Info
 from strawberry_django.fields.filter_order import filter_field
 
-from facade import callers, enums, liveness, managers, models
+from facade import answering, callers, enums, liveness, managers, models
 from facade.extent import placeable_q
 from rekuest_core import enums as rcenums
 from rekuest_core.inputs import types as ritypes
@@ -253,6 +253,25 @@ class AgentFilter:
             | Q(**{f"{prefix}display_name__icontains": value})
         ), Q()
 
+    @filter_field(
+        description="The agents this word leads to: it is in their name, their app's identifier, or the name or key of one of their actions."
+    )
+    def mentions(
+        self, info: Info, queryset: QuerySet[models.Agent], value: str, prefix: str
+    ) -> tuple[QuerySet[models.Agent], Q]:
+        if value == "":
+            return queryset, Q()
+        offered = models.Implementation.objects.filter(
+            Q(action__name__icontains=value) | Q(action__key__icontains=value),
+            agent=OuterRef(f"{prefix}pk"),
+        )
+        return queryset, (
+            Q(**{f"{prefix}name__icontains": value})
+            | Q(**{f"{prefix}display_name__icontains": value})
+            | Q(**{f"{prefix}app__identifier__icontains": value})
+            | Q(Exists(offered))
+        )
+
     @filter_field
     def dependency(
         self,
@@ -262,12 +281,27 @@ class AgentFilter:
         prefix: str,
     ) -> tuple[QuerySet[models.Agent], Q]:
         dep = models.Dependency.objects.get(id=value)
-        if dep.app_filter is not UNSET and dep.app_filter is not None:
+        if dep.app_filter:
             return queryset.filter(**{f"{prefix}app__identifier": dep.app_filter}), Q()
-        else:
-            raise ValueError(
-                "Filtering by dependency currently only allowed when the dependency declared an app filter, sorry :( This is coming"
-            )
+        # It names no app: whoever has the actions and states it names.
+        organization = info.context.request.organization.id
+        return queryset, answering.agents(dep, organization, prefix, loose=False)
+
+    @filter_field(
+        description="The agents that could serve this dependency by other names, of any app: with actions that take and return what it demands, and states with the fields. A pin says what each name means (`actions`, `states`)."
+    )
+    def loosened_dependency(
+        self,
+        info: Info,
+        queryset: QuerySet[models.Agent],
+        value: strawberry.ID,
+        prefix: str,
+    ) -> tuple[QuerySet[models.Agent], Q]:
+        organization = info.context.request.organization.id
+        dep = models.Dependency.objects.get(
+            id=value, implementation__agent__organization_id=organization
+        )
+        return queryset, answering.agents(dep, organization, prefix, loose=True)
 
     @filter_field
     def blok_dependency(
@@ -278,12 +312,11 @@ class AgentFilter:
         prefix: str,
     ) -> tuple[QuerySet[models.Agent], Q]:
         dep = models.BlokDependency.objects.get(id=value)
-        if dep.app_filter is not UNSET and dep.app_filter is not None:
+        if dep.app_filter:
             return queryset.filter(**{f"{prefix}app__identifier": dep.app_filter}), Q()
-        else:
-            raise ValueError(
-                "Filtering by blok_dependency currently only allowed when the blok_dependency declared an app filter, sorry :( This is coming"
-            )
+        # It names no app: whoever has the actions and states it names.
+        organization = info.context.request.organization.id
+        return queryset, answering.agents(dep, organization, prefix, loose=False)
 
     @filter_field
     def distinct(

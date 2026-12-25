@@ -10,7 +10,7 @@ import strawberry_django
 from django.db.models import QuerySet
 from kante.types import Info
 
-from facade import filters, loaders, models, route_checks, things
+from facade import answering, filters, loaders, models, route_checks, things
 from facade.takt_api import (
     BoundAgent,
     BoundImplementation,
@@ -90,6 +90,16 @@ class StateName:
 class LockName:
     name: str = strawberry.field(description="The implementation's name.")
     lock: str = strawberry.field(description="The agent's lock, by key.")
+
+
+@strawberry.type(
+    description="A method an implementation calls, and which actions of an agent it could mean."
+)
+class FittingActions:
+    name: str = strawberry.field(description="The method the implementation calls.")
+    actions: list[str] = strawberry.field(
+        description="The agent's actions that take and return what it demands, by key."
+    )
 
 
 def _named(place: object, key: str) -> tuple[str, bool] | None:
@@ -213,6 +223,15 @@ class Dependency:
     def locks(self) -> list[str]:
         locks = row_of(self, models.Dependency).locks
         return [key for key in locks or [] if isinstance(key, str)]
+
+    @strawberry_django.field(
+        description="Per method of this dependency, the actions of `agent` a pin may let it mean, whatever they are called."
+    )
+    def fitting(self, info: Info, agent: strawberry.ID) -> list[FittingActions]:
+        found = answering.actions(
+            row_of(self, models.Dependency), agent, info.context.request.organization.id
+        )
+        return [FittingActions(name=n, actions=a) for n, a in found.items()]
 
     @strawberry_django.field(
         description="A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded)."

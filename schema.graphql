@@ -1057,7 +1057,17 @@ input AgentFilter {
 
   """Filter by name of the agents"""
   search: String
+
+  """
+  The agents this word leads to: it is in their name, their app's identifier, or the name or key of one of their actions.
+  """
+  mentions: String
   dependency: ID
+
+  """
+  The agents that could serve this dependency by other names, of any app: with actions that take and return what it demands, and states with the fields. A pin says what each name means (`actions`, `states`).
+  """
+  loosenedDependency: ID
   blokDependency: ID
   distinct: Boolean
   actionDemands: [ActionDemandInput!]
@@ -3787,6 +3797,11 @@ type Dependency {
   locks: [String!]!
 
   """
+  Per method of this dependency, the actions of `agent` a pin may let it mean, whatever they are called.
+  """
+  fitting(agent: ID!): [FittingActions!]!
+
+  """
   A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded).
   """
   thing: ThingDesign
@@ -4203,6 +4218,17 @@ input FitsInput {
 
   """The formula as its author wrote it (informational)."""
   source: String = null
+}
+
+"""
+A method an implementation calls, and which actions of an agent it could mean.
+"""
+type FittingActions {
+  """The method the implementation calls."""
+  name: String!
+
+  """The agent's actions that take and return what it demands, by key."""
+  actions: [String!]!
 }
 
 """Drop something you took on."""
