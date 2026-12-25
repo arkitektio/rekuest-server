@@ -203,6 +203,8 @@ pub async fn serve(ctx: Context, socket: WebSocket) {
         };
         while let Some(outbound) = out_rx.recv().await {
             // Never back under the limit once it was reached: that connection is closing.
+            // Newer Rust calls it `try_update`, which the 1.93 the image is built with does not know.
+            #[allow(deprecated)]
             let _ = waiting.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |waiting| {
                 (1..=QUEUE_MAX).contains(&waiting).then(|| waiting - 1)
             });

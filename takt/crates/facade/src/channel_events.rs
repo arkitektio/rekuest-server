@@ -139,22 +139,6 @@ impl CrudEvent {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::TimeZone;
-
-    #[test]
-    fn datetimes_are_written_as_pydantic_writes_them() {
-        let at = Utc.with_ymd_and_hms(2026, 9, 30, 9, 44, 8).unwrap();
-        assert_eq!(pydantic_datetime(&at), "2026-09-30T09:44:08Z");
-        let micro = at + chrono::Duration::microseconds(500);
-        assert_eq!(pydantic_datetime(&micro), "2026-09-30T09:44:08.000500Z");
-        let precise = at + chrono::Duration::microseconds(960_420);
-        assert_eq!(pydantic_datetime(&precise), "2026-09-30T09:44:08.960420Z");
-    }
-}
-
 /// `SignalFeedEvent`: a signal arrived (`create`) or was matched against the triggers (`update`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SignalFeedEvent {
@@ -169,4 +153,20 @@ pub struct RuleFeedEvent {
     pub schedule: Option<i64>,
     pub trigger: Option<i64>,
     pub change: &'static str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn datetimes_are_written_as_pydantic_writes_them() {
+        let at = Utc.with_ymd_and_hms(2026, 9, 30, 9, 44, 8).unwrap();
+        assert_eq!(pydantic_datetime(&at), "2026-09-30T09:44:08Z");
+        let micro = at + chrono::Duration::microseconds(500);
+        assert_eq!(pydantic_datetime(&micro), "2026-09-30T09:44:08.000500Z");
+        let precise = at + chrono::Duration::microseconds(960_420);
+        assert_eq!(pydantic_datetime(&precise), "2026-09-30T09:44:08.960420Z");
+    }
 }

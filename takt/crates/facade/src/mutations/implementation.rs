@@ -747,7 +747,7 @@ fn checked_routes(input: &ImplementationInputModel) -> Result<Option<Value>, Ref
             )));
         }
         for place in [&route.source, &route.target] {
-            checked_place(input, place).map_err(&refuse)?;
+            checked_place(input, place).map_err(refuse)?;
         }
         if route.multi != (route.source.contains("[*]") || route.target.contains("[*]")) {
             return Err(refuse(
