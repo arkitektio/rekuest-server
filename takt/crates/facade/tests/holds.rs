@@ -1690,39 +1690,50 @@ async fn a_carry_waits_for_its_route_and_its_mover_says_where_the_thing_is() {
     assert!(taken(&ctx, arm).await.is_empty());
     assert_eq!(placed(&ctx, holder).await, None);
 
+    // Taught, but the arm is not as it was then, or the holder is too big: it waits on. Other
+    // tests sweep this database too, so one reason is there before the other goes.
+    let waits_on = async |why: &str| {
+        facade::persist::reconcile::release_met(&ctx, 100)
+            .await
+            .unwrap();
+        assert!(taken(&ctx, arm).await.is_empty(), "{why}");
+    };
     sqlx::query(
-        "INSERT INTO facade_taughtroute (handle, mover_id, from_slot_id, to_slot_id)
-         VALUES ('left to right', $1, $2, $3)",
+        "INSERT INTO facade_taughtroute (handle, mover_id, from_slot_id, to_slot_id, conditions)
+         VALUES ('left to right', $1, $2, $3, $4)",
     )
     .bind(arm)
     .bind(slots[0])
     .bind(slots[1])
+    .bind(json!({"state": [{"state": "Arm", "path": "/gripper", "operator": "EQUALS", "value": true}]}))
     .execute(&ctx.db)
     .await
     .unwrap();
-    // Taught, but the arm is not as it was then, or the holder is too big: it waits on.
-    for (unready, ready) in [
-        (
-            "UPDATE facade_taughtroute SET conditions = '{\"state\": [{\"state\": \"Arm\", \"path\": \"/gripper\", \"operator\": \"EQUALS\", \"value\": true}]}' WHERE mover_id = $1 AND $2 > 0",
-            "UPDATE facade_taughtroute SET conditions = NULL WHERE mover_id = $1 AND $2 > 0",
-        ),
-        (
-            "WITH s AS (UPDATE facade_slot SET extent = '[0.1, 0.1, 0.1]' WHERE $1 > 0 AND id = $2)
-             UPDATE facade_agent SET extent = '[0.2, 0.1, 0.1]' WHERE id = (SELECT max(id) FROM facade_agent WHERE kind = 'THING')",
-            "UPDATE facade_slot SET extent = NULL WHERE $1 > 0 AND id = $2",
-        ),
+    waits_on("the arm is not as it was").await;
+    for (table, id, extent) in [
+        ("facade_agent", holder, "[0.2, 0.1, 0.1]"),
+        ("facade_slot", slots[1], "[0.1, 0.1, 0.1]"),
     ] {
-        let set = async |sql: &'static str| {
-            let set = sqlx::query(sql).bind(arm).bind(slots[1]);
-            set.execute(&ctx.db).await.unwrap();
-        };
-        set(unready).await;
-        facade::persist::reconcile::release_met(&ctx, 100)
-            .await
-            .unwrap();
-        assert!(taken(&ctx, arm).await.is_empty(), "{unready}");
-        set(ready).await;
+        sqlx::query(&format!(
+            "UPDATE {table} SET extent = $2::jsonb WHERE id = $1"
+        ))
+        .bind(id)
+        .bind(extent)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
     }
+    sqlx::query("UPDATE facade_taughtroute SET conditions = NULL WHERE mover_id = $1")
+        .bind(arm)
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    waits_on("the holder is too big").await;
+    sqlx::query("UPDATE facade_slot SET extent = NULL WHERE id = $1")
+        .bind(slots[1])
+        .execute(&ctx.db)
+        .await
+        .unwrap();
     facade::persist::reconcile::release_met(&ctx, 100)
         .await
         .unwrap();

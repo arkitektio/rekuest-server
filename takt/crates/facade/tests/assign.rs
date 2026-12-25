@@ -1430,7 +1430,11 @@ async fn a_dependency_passes_over_who_cannot_and_calls_the_least_busy() {
     let root = backend::assign_with_status(
         &ctx,
         &principal,
-        &echo(workflow, 1, None),
+        // Under ASK the calls would wait for a decision, and what waits is no load.
+        &AssignInput {
+            policy: Some("AUTO".into()),
+            ..echo(workflow, 1, None)
+        },
         AssignOrigin::default(),
     )
     .await
