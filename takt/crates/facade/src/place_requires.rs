@@ -66,6 +66,9 @@ pub struct Names {
     pub states: HashMap<String, String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub locks: HashMap<String, String>,
+    /// Per method, its arguments: the implementation's name → the action's.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub args: HashMap<String, HashMap<String, String>>,
 }
 
 impl Names {
@@ -74,6 +77,7 @@ impl Names {
             && self.actions.is_empty()
             && self.states.is_empty()
             && self.locks.is_empty()
+            && self.args.is_empty()
     }
 
     /// The names a frozen binding entry gives its agent.

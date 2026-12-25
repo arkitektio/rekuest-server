@@ -9,6 +9,8 @@
 //! The rule is `_build_match_exists` (the action search) and `arkitekt_spec.declare.demands`
 //! (the offline check): the three say the same.
 
+use std::collections::{HashMap, HashSet};
+
 use serde_json::Value;
 
 use rekuest_core::inputs::{ActionDemandInputModel, PortMatchInputModel, StateDemandInputModel};
@@ -172,6 +174,27 @@ pub fn unmet_action_demand(
     None
 }
 
+/// `demand` with its arguments under the action's own names (`names`: the demand's → the action's).
+/// Called by name, their order does not count. `Err`: two of them would be the same argument.
+pub fn with_arg_names(
+    demand: &ActionDemandInputModel,
+    names: &HashMap<String, String>,
+) -> Result<ActionDemandInputModel, String> {
+    let mut demand = demand.clone();
+    let mut taken = HashSet::new();
+    for port in demand.arg_matches.iter_mut().flatten() {
+        port.at = None;
+        let Some(key) = &mut port.key else { continue };
+        if let Some(arg) = names.get(key) {
+            key.clone_from(arg);
+        }
+        if !taken.insert(key.clone()) {
+            return Err(format!("two arguments would be '{key}'"));
+        }
+    }
+    Ok(demand)
+}
+
 /// Why a state with these `fields` does not meet `demand`, or `None`.
 pub fn unmet_state_demand(demand: &StateDemandInputModel, fields: &Value) -> Option<String> {
     if demand.hash.as_deref().is_some_and(|hash| !hash.is_empty()) {
@@ -209,6 +232,21 @@ mod tests {
                           {"key": "speed", "kind": "FLOAT", "nullable": true}]);
         let returns = json!([{"key": "return0", "kind": "BOOL", "nullable": false}]);
         assert_eq!(unmet_action_demand(&wanted, "Move", &args, &returns), None);
+    }
+
+    #[test]
+    fn an_argument_goes_by_the_name_a_binding_gives_it_wherever_it_stands() {
+        let wanted = demand(json!({"key": "blur", "arg_matches": [
+            {"at": 0, "key": "image", "kind": "STRUCTURE"}, {"at": 1, "key": "sigma", "kind": "FLOAT"}]}));
+        let args =
+            json!([{"key": "radius", "kind": "FLOAT"}, {"key": "picture", "kind": "STRUCTURE"}]);
+        let named =
+            |names: Value| with_arg_names(&wanted, &serde_json::from_value(names).expect("names"));
+        let met = named(json!({"image": "picture", "sigma": "radius"})).expect("two arguments");
+        assert_eq!(unmet_action_demand(&met, "Blur", &args, &json!([])), None);
+        let half = named(json!({"image": "picture"})).expect("two arguments");
+        assert!(unmet_action_demand(&half, "Blur", &args, &json!([])).is_some());
+        assert!(named(json!({"image": "sigma"})).is_err());
     }
 
     #[test]

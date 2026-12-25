@@ -33,6 +33,16 @@ class LockNameInputModel(BaseModel):
     lock: str = Field(description="The agent's lock it means, by key: 'axes'.")
 
 
+class ArgNameInputModel(BaseModel):
+    method: str = Field(description="The method the implementation calls: 'acquire'.")
+    name: str = Field(
+        description="The argument as the implementation passes it: 'exposure'."
+    )
+    arg: str = Field(
+        description="The argument of the agent's action it means, by key: 'exposure_ms'."
+    )
+
+
 class MappedAgentInputModel(BaseModel):
     key: str = Field(
         description="The key of the agent to map. This is used to identify the agent in the system."
@@ -60,6 +70,10 @@ class MappedAgentInputModel(BaseModel):
     locks: list[LockNameInputModel] | None = Field(
         default=None,
         description="Its locks for names the implementation asks for otherwise. A name left out means the lock of that key.",
+    )
+    args: list[ArgNameInputModel] | None = Field(
+        default=None,
+        description="The arguments of its actions, where they are called otherwise than the implementation passes them. The value goes over as it is. A name left out means the argument of that key.",
     )
 
 
@@ -116,6 +130,16 @@ class LockNameInput:
 
 
 @pydantic.input(
+    ArgNameInputModel,
+    description="An argument of the bound agent's action, for one the implementation passes by another name.",
+)
+class ArgNameInput:
+    method: str
+    name: str
+    arg: str
+
+
+@pydantic.input(
     MappedAgentInputModel,
     description="The input for mapping actions to implementations in a agent.",
 )
@@ -134,6 +158,7 @@ class MappedAgentInput:
     actions: list[ActionNameInput] | None = None
     states: list[StateNameInput] | None = None
     locks: list[LockNameInput] | None = None
+    args: list[ArgNameInput] | None = None
 
 
 @pydantic.input(

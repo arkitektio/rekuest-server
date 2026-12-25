@@ -3,15 +3,19 @@
 //! (`dependencies`); who stepped in is beside it (`taken_over`), and read first when a child is
 //! called or a route's mover is named.
 
-use serde_json::{json, Value};
+use std::collections::HashMap;
+
+use serde_json::{json, Map, Value};
+use sqlx::types::Json;
 use sqlx::PgPool;
 
-use crate::backend::{coordinates, target, BackendError, BackendResult, Target};
+use crate::backend::{coordinates, target, with_names, BackendError, BackendResult, Target};
 use crate::caller_context::CallerContext;
 use crate::context::Context;
 use crate::human::{implementations_for, manual_refusal};
 use crate::mutations::agent::add_implementations;
 use crate::persist::transitions::{insert_event, NewEvent};
+use crate::place_requires::Names;
 use crate::signals;
 
 /// The agent that took `dependency` of a run over, read off its `taken_over`.
@@ -82,6 +86,26 @@ struct Move {
     action_demands: Value,
     state_demands: Value,
     slots: Option<Value>,
+    /// What the run's dependencies are bound to.
+    bound: Option<Value>,
+}
+
+impl Move {
+    /// The arguments its agent was given other names for: the agent's name → the workflow's.
+    fn arg_names(&self) -> HashMap<String, String> {
+        let agent = self.agent.to_string();
+        self.bound
+            .as_ref()
+            .and_then(|bound| bound.get(&self.dependency)?.as_array())
+            .into_iter()
+            .flatten()
+            .find(|entry| entry.get("agent").and_then(Value::as_str) == Some(&agent))
+            .and_then(|entry| Names::of_entry(entry).args.remove(&self.method))
+            .into_iter()
+            .flatten()
+            .map(|(name, arg)| (arg, name))
+            .collect()
+    }
 }
 
 /// `principal` (a person, as their own agent) does the held carry `task` by hand, and with
@@ -100,7 +124,8 @@ pub async fn take_over(
         "SELECT t.parent_id AS parent, t.dependency, t.dependency_method AS method,
                 a.organization_id AS organization, rc.user_id AS root_user, a.id AS agent,
                 a.name AS agent_name, a.kind = 'THING' AS is_thing,
-                d.manual, d.action_demands, d.state_demands, COALESCE(d.slots, d.locks) AS slots
+                d.manual, d.action_demands, d.state_demands, COALESCE(d.slots, d.locks) AS slots,
+                p.dependencies AS bound
            FROM facade_task t
            JOIN facade_agent a ON a.id = t.agent_id
            JOIN facade_task p ON p.id = t.parent_id
@@ -182,8 +207,22 @@ pub async fn take_over(
     if !moves.contains(&task) {
         return refuse("The move does not wait any more.".into());
     }
+    // A person is asked for it as the workflow names it, not by the names its agent was given.
+    let given = held.arg_names();
     let mut events = vec![];
     for &id in &moves {
+        if !given.is_empty() {
+            let args: Json<Map<String, Value>> =
+                sqlx::query_scalar("SELECT args FROM facade_task WHERE id = $1")
+                    .bind(id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            sqlx::query("UPDATE facade_task SET args = $2 WHERE id = $1")
+                .bind(id)
+                .bind(Json(with_names(&args, &given)?))
+                .execute(&mut *tx)
+                .await?;
+        }
         sqlx::query(
             "UPDATE facade_task
                 SET agent_id = $2, implementation_id = $3, action_id = $4, code_hash = $5,

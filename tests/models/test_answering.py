@@ -13,7 +13,10 @@ from tests.models.test_action_matching import action_demand, make_action, pm
 def test_a_loosened_dependency_is_met_by_other_names_but_not_by_other_ports() -> None:
     user, _, org, caller = create_registry_bundle("loosen")
     agent = create_agent_for_registry(caller, user, org, "loosen")
-    ports = [{"key": "protocol", "kind": "STRING", "nullable": False}]
+    ports = [
+        {"key": "dry", "kind": "BOOL", "nullable": True},
+        {"key": "script", "kind": "STRING", "nullable": False},
+    ]
     same = make_action(org, "loosen-start", args=ports)
     other = make_action(org, "loosen-home", args=[])
     for action in (same, other):
@@ -35,4 +38,6 @@ def test_a_loosened_dependency_is_met_by_other_names_but_not_by_other_ports() ->
 
     assert serving(loose=False) == []
     assert serving(loose=True) == [agent]
-    assert answering.actions(dependency, agent.pk, org.pk) == {"run": [same.key]}
+    assert answering.actions(dependency, agent.pk, org.pk) == {
+        "run": [answering.Fitting(same.key, {"protocol": ["script"]})]
+    }

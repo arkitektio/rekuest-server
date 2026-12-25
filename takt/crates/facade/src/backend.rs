@@ -26,7 +26,7 @@ use rekuest_core::values::validate_assignment_args;
 
 use crate::caller_context::CallerContext;
 use crate::context::Context;
-use crate::demands::{unmet_action_demand, unmet_state_demand};
+use crate::demands::{unmet_action_demand, unmet_state_demand, with_arg_names};
 use crate::higher_order::{build_lower_args, build_lower_dependencies};
 use crate::holds::{self, HeldChild};
 use crate::messages::{Assign, AssignPrompt, StateRequirement, ToAgent};
@@ -103,6 +103,9 @@ pub struct MappedAgentInput {
     pub states: Vec<StateNameInput>,
     #[serde(default, deserialize_with = "null_as_empty")]
     pub locks: Vec<LockNameInput>,
+    /// The arguments of its actions under other names than the implementation passes.
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub args: Vec<ArgNameInput>,
 }
 
 /// A slot of the bound agent under the name the implementation uses (`left` → `tray_a`).
@@ -133,6 +136,14 @@ pub struct LockNameInput {
     pub lock: String,
 }
 
+/// An argument of the action bound to `method`, for the name the implementation passes it by.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArgNameInput {
+    pub method: String,
+    pub name: String,
+    pub arg: String,
+}
+
 fn null_as_empty<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Vec<T>, D::Error> {
@@ -158,7 +169,14 @@ fn names_of(overwrite: Option<&ResolvedDependencyInput>, agent: i64) -> Names {
             .map(|(name, to)| (name.clone(), to.clone()))
             .collect()
     };
+    let mut args: HashMap<String, HashMap<String, String>> = HashMap::new();
+    for given in &mapped.args {
+        args.entry(given.method.clone())
+            .or_default()
+            .insert(given.name.clone(), given.arg.clone());
+    }
     Names {
+        args,
         slots: pairs(mapped.slots.iter().map(|n| (&n.name, &n.slot)).collect()),
         actions: pairs(
             mapped
@@ -212,7 +230,41 @@ fn names_declared(dependency: &DependencyRow, names: &Names, agent: i64) -> Back
             )));
         }
     }
+    for (method, args) in &names.args {
+        let known = dependency
+            .action_demands
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|demand| demand.get("key").and_then(Value::as_str) == Some(method))
+            .and_then(|demand| demand.pointer("/demand/arg_matches"))
+            .map(|matches| declared(matches, Some("key")))
+            .unwrap_or_default();
+        if let Some(name) = args.keys().find(|name| !known.contains(name)) {
+            return Err(BackendError::Refused(format!(
+                "Dependency {}: {method:?} is passed no argument {name:?}, so agent {agent} cannot be given one by that name",
+                dependency.key
+            )));
+        }
+    }
     Ok(())
+}
+
+/// `args`, each under the name `names` gives it.
+pub(crate) fn with_names(
+    args: &Map<String, Value>,
+    names: &HashMap<String, String>,
+) -> BackendResult<Map<String, Value>> {
+    let mut named = Map::new();
+    for (key, value) in args {
+        let key = names.get(key).unwrap_or(key);
+        if named.insert(key.clone(), value.clone()).is_some() {
+            return Err(BackendError::Refused(format!(
+                "Two arguments of this call would both be {key:?} for the agent it goes to."
+            )));
+        }
+    }
+    Ok(named)
 }
 
 /// The caller's resolution of one dependency (`ResolvedDependencyInputModel`).
@@ -904,7 +956,7 @@ async fn parent_row(db: &PgPool, parent: i64) -> Result<Option<ParentRow>, sqlx:
 /// The target and its dependencies from the parent's frozen dependency snapshot
 /// (`resolve_dependency_target`): a dependency keeps hitting the agents bound when the parent
 /// was assigned, each call the first by `turn` of those that can receive work right now. Only `holder` can be given what is
-/// in its memory.
+/// in its memory. With it, the names the binding gives the call's arguments.
 async fn resolve_dependency_target(
     ctx: &Context,
     parent: Option<&ParentRow>,
@@ -912,7 +964,7 @@ async fn resolve_dependency_target(
     method: Option<&str>,
     holder: Option<i64>,
     turn: &str,
-) -> BackendResult<(Target, Value)> {
+) -> BackendResult<(Target, Value, HashMap<String, String>)> {
     let Some(method) = method.filter(|m| !m.is_empty()) else {
         return Err(BackendError::Refused(
             "Method key must be provided when assigning to a dependency".into(),
@@ -929,7 +981,8 @@ async fn resolve_dependency_target(
     if let Some(person) = taken.and_then(|t| crate::takeover::agent_for(t, dependency)) {
         let implementation =
             crate::takeover::implementation(&ctx.db, parent.id, dependency, method, person).await?;
-        return Ok((target(ctx, implementation).await?, json!({})));
+        let target = target(ctx, implementation).await?;
+        return Ok((target, json!({}), HashMap::new()));
     }
     let Some(entries) = dependencies.get(dependency) else {
         let bound: Vec<&String> = dependencies
@@ -1022,7 +1075,8 @@ async fn resolve_dependency_target(
         .get("dependencies")
         .cloned()
         .unwrap_or(Value::Null);
-    Ok((target, nested))
+    let args = Names::of_entry(chosen).args.remove(method);
+    Ok((target, nested, args.unwrap_or_default()))
 }
 
 /// `str(value)` of the Python object `json.loads` would build.
@@ -1823,12 +1877,21 @@ impl<'a> Resolve<'a> {
                     key == action_key && (renamed.is_none() || demanding == slot)
                 };
                 for (_, demanding, demand) in demanded.iter().filter(applies) {
-                    if let Some(reason) = unmet_action_demand(
-                        demand,
-                        name,
-                        args.as_ref().unwrap_or(&Value::Null),
-                        returns.as_ref().unwrap_or(&Value::Null),
-                    ) {
+                    let unmet = |demand: &ActionDemandInputModel| {
+                        unmet_action_demand(
+                            demand,
+                            name,
+                            args.as_ref().unwrap_or(&Value::Null),
+                            returns.as_ref().unwrap_or(&Value::Null),
+                        )
+                    };
+                    let reason = match names.args.get(demanding) {
+                        Some(names) => {
+                            with_arg_names(demand, names).map_or_else(Some, |demand| unmet(&demand))
+                        }
+                        None => unmet(demand),
+                    };
+                    if let Some(reason) = reason {
                         return Err(BackendError::Refused(format!(
                             "Dependency {}: {action_key} on agent {agent} is not what {demanding} demands: {reason}",
                             dependency.key
@@ -2629,34 +2692,48 @@ async fn assign_traced(
         return Err(does_not_exist("Task"));
     }
     let turn = turn(input.balance.as_deref())?;
-    let (target, mut dependency_dict) = match input.dependency.as_deref().filter(|d| !d.is_empty())
-    {
-        Some(dependency) => {
-            let holder = holder_of(ctx, organization, &input.args).await?;
-            let (target, nested) = resolve_dependency_target(
-                ctx,
-                under.as_ref(),
-                dependency,
-                input.method.as_deref(),
-                holder,
-                &turn,
-            )
-            .await?;
-            (target, Some(nested))
-        }
-        None => (
-            resolve_direct_target(ctx, input, organization, &turn).await?,
-            None,
-        ),
-    };
+    let (target, mut dependency_dict, arg_names) =
+        match input.dependency.as_deref().filter(|d| !d.is_empty()) {
+            Some(dependency) => {
+                let holder = holder_of(ctx, organization, &input.args).await?;
+                let (target, nested, names) = resolve_dependency_target(
+                    ctx,
+                    under.as_ref(),
+                    dependency,
+                    input.method.as_deref(),
+                    holder,
+                    &turn,
+                )
+                .await?;
+                (target, Some(nested), names)
+            }
+            None => (
+                resolve_direct_target(ctx, input, organization, &turn).await?,
+                None,
+                HashMap::new(),
+            ),
+        };
     let Target {
         action,
         implementation,
     } = target;
 
+    // From here on the call is the action's own: its arguments by the action's names. The same
+    // assign is still told by what it was called with.
+    let called = input;
+    let called_with = args_hash(&called.args);
+    let named_input = if arg_names.is_empty() {
+        None
+    } else {
+        Some(AssignInput {
+            args: with_names(&input.args, &arg_names)?,
+            ..input.clone()
+        })
+    };
+    let input = named_input.as_ref().unwrap_or(input);
+
     // What moves a thing is given it and its route as the workflow names them: bound here.
     let carry = crate::carry::ports(&action.args);
-    let called_with = args_hash(&input.args);
     let mut bound_input = None;
     if let Some(ports) = &carry {
         if implementation.higher_order_for_id.is_some() {
@@ -2677,7 +2754,6 @@ async fn assign_traced(
             ..input.clone()
         });
     }
-    let called = input;
     let input = bound_input.as_ref().unwrap_or(input);
 
     // The args must fit the action's ports; an action without ports accepts anything.
@@ -2852,6 +2928,7 @@ async fn assign_traced(
             caller,
             under.as_ref(),
             Settled {
+                called,
                 policy,
                 held,
                 allowance,
@@ -3158,7 +3235,9 @@ async fn lost_reference_race(
 }
 
 /// What an assign settled before it turned out to be a higher-order one.
-struct Settled {
+struct Settled<'a> {
+    /// The assign as it was called, before its arguments were named.
+    called: &'a AssignInput,
     policy: &'static str,
     held: bool,
     allowance: Option<holds::Allowance>,
@@ -3210,10 +3289,11 @@ async fn assign_higher_order(
     higher: &ImplementationRow,
     caller: i64,
     under: Option<&ParentRow>,
-    settled: Settled,
+    settled: Settled<'_>,
     started: Instant,
 ) -> BackendResult<Assigned> {
     let Settled {
+        called,
         policy,
         held,
         allowance,
@@ -3262,6 +3342,7 @@ async fn assign_higher_order(
 
     let wrapper = NewTask {
         args: input.args.clone(),
+        args_hash: Some(args_hash(&called.args)),
         parent,
         parent_step: parent.and(input.parent_step),
         call_key: parent.and(input.call_key.clone()),
@@ -3290,7 +3371,7 @@ async fn assign_higher_order(
         Ok(saved) => saved,
         Err(e) if is_unique_violation(&e) => {
             drop(tx);
-            return lost_reference_race(ctx, caller, input, &reference, e).await;
+            return lost_reference_race(ctx, caller, called, &reference, e).await;
         }
         Err(e) => return Err(e.into()),
     };

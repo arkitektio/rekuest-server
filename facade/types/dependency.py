@@ -93,12 +93,43 @@ class LockName:
 
 
 @strawberry.type(
+    description="The argument of the agent's action one of the implementation's means, when they differ."
+)
+class ArgName:
+    method: str = strawberry.field(description="The method the implementation calls.")
+    name: str = strawberry.field(
+        description="The argument as the implementation passes it."
+    )
+    arg: str = strawberry.field(description="The action's argument, by key.")
+
+
+@strawberry.type(
+    description="An argument an implementation passes, and which of an action's it could be."
+)
+class FittingArgs:
+    name: str = strawberry.field(
+        description="The argument as the implementation passes it."
+    )
+    args: list[str] = strawberry.field(
+        description="The action's arguments of that kind, by key."
+    )
+
+
+@strawberry.type(description="An action of an agent that a method could mean.")
+class FittingAction:
+    action: str = strawberry.field(description="The action, by key.")
+    args: list[FittingArgs] = strawberry.field(
+        description="Which of its arguments each one the implementation passes could be."
+    )
+
+
+@strawberry.type(
     description="A method an implementation calls, and which actions of an agent it could mean."
 )
 class FittingActions:
     name: str = strawberry.field(description="The method the implementation calls.")
-    actions: list[str] = strawberry.field(
-        description="The agent's actions that take and return what it demands, by key."
+    actions: list[FittingAction] = strawberry.field(
+        description="The agent's actions that take and return what it demands."
     )
 
 
@@ -231,7 +262,19 @@ class Dependency:
         found = answering.actions(
             row_of(self, models.Dependency), agent, info.context.request.organization.id
         )
-        return [FittingActions(name=n, actions=a) for n, a in found.items()]
+        return [
+            FittingActions(
+                name=name,
+                actions=[
+                    FittingAction(
+                        action=fit.action,
+                        args=[FittingArgs(name=n, args=a) for n, a in fit.args.items()],
+                    )
+                    for fit in fits
+                ],
+            )
+            for name, fits in found.items()
+        ]
 
     @strawberry_django.field(
         description="A thing (kind THING) is depended on: its design, what must hold of it (its slots are demanded)."
@@ -452,6 +495,16 @@ class AgentMapping:
         return [
             LockName(name=name, lock=lock)
             for name, lock in self._value.names.locks.items()
+        ]
+
+    @strawberry_django.field(
+        description="The arguments of its actions the implementation passes by other names."
+    )
+    def args(self) -> list[ArgName]:
+        return [
+            ArgName(method=method, name=name, arg=arg)
+            for method, args in self._value.names.args.items()
+            for name, arg in args.items()
         ]
 
     @strawberry_django.field(description="Get a specific argument by key.")

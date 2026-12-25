@@ -1162,6 +1162,9 @@ type AgentMapping {
   """Its locks for names the implementation asks for otherwise."""
   locks: [LockName!]!
 
+  """The arguments of its actions the implementation passes by other names."""
+  args: [ArgName!]!
+
   """Get a specific argument by key."""
   mappedImplementations: [ImplementationMapping!]!
 }
@@ -1361,6 +1364,34 @@ type App {
 
 """The `Arg` scalar type represents a an Argument in a Action assignment"""
 scalar Arg
+
+"""
+The argument of the agent's action one of the implementation's means, when they differ.
+"""
+type ArgName {
+  """The method the implementation calls."""
+  method: String!
+
+  """The argument as the implementation passes it."""
+  name: String!
+
+  """The action's argument, by key."""
+  arg: String!
+}
+
+"""
+An argument of the bound agent's action, for one the implementation passes by another name.
+"""
+input ArgNameInput {
+  """The method the implementation calls: 'acquire'."""
+  method: String!
+
+  """The argument as the implementation passes it: 'exposure'."""
+  name: String!
+
+  """The argument of the agent's action it means, by key: 'exposure_ms'."""
+  arg: String!
+}
 
 type ArgPort {
   key: String!
@@ -4220,6 +4251,15 @@ input FitsInput {
   source: String = null
 }
 
+"""An action of an agent that a method could mean."""
+type FittingAction {
+  """The action, by key."""
+  action: String!
+
+  """Which of its arguments each one the implementation passes could be."""
+  args: [FittingArgs!]!
+}
+
 """
 A method an implementation calls, and which actions of an agent it could mean.
 """
@@ -4227,8 +4267,19 @@ type FittingActions {
   """The method the implementation calls."""
   name: String!
 
-  """The agent's actions that take and return what it demands, by key."""
-  actions: [String!]!
+  """The agent's actions that take and return what it demands."""
+  actions: [FittingAction!]!
+}
+
+"""
+An argument an implementation passes, and which of an action's it could be.
+"""
+type FittingArgs {
+  """The argument as the implementation passes it."""
+  name: String!
+
+  """The action's arguments of that kind, by key."""
+  args: [String!]!
 }
 
 """Drop something you took on."""
@@ -5247,6 +5298,11 @@ input MappedAgentInput {
   Its locks for names the implementation asks for otherwise. A name left out means the lock of that key.
   """
   locks: [LockNameInput!] = null
+
+  """
+  The arguments of its actions, where they are called otherwise than the implementation passes them. The value goes over as it is. A name left out means the argument of that key.
+  """
+  args: [ArgNameInput!] = null
 }
 
 """

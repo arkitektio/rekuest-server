@@ -233,6 +233,8 @@ class BoundNames(Answer):
     actions: dict[str, str] = {}
     states: dict[str, str] = {}
     locks: dict[str, str] = {}
+    # Per method, its arguments.
+    args: dict[str, dict[str, str]] = {}
 
 
 class BoundAgent(Answer):

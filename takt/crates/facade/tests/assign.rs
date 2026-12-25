@@ -2347,6 +2347,7 @@ async fn a_binding_names_the_agents_action_state_and_lock_the_implementation_cal
     let runner = agent(&ctx, Some(&organization)).await;
     let (_, flow) = action(&ctx, runner).await;
     // The stage calls it `transport`, `stage_position` and `axes`; the flow `carry`, `position`, `motion`.
+    // The flow carries a `distance`, which is the `x` of `transport`.
     let stage = agent(&ctx, Some(&organization)).await;
     let (transport, on_stage) = action(&ctx, stage).await;
     sqlx::query("UPDATE facade_action SET key = 'transport' WHERE id = $1")
@@ -2379,7 +2380,7 @@ async fn a_binding_names_the_agents_action_state_and_lock_the_implementation_cal
     sqlx::query(
         "INSERT INTO facade_dependency (key, action_demands, state_demands, locks, auto_resolvable,
                                         optional, implementation_id)
-         VALUES ('stage', '[{\"key\": \"carry\"}]', '[{\"key\": \"position\"}]', '[\"motion\"]',
+         VALUES ('stage', '[{\"key\": \"carry\", \"demand\": {\"arg_matches\": [{\"at\": 0, \"key\": \"distance\", \"kind\": \"INT\"}]}}]', '[{\"key\": \"position\"}]', '[\"motion\"]',
                  false, false, $1)",
     )
     .bind(flow)
@@ -2402,6 +2403,11 @@ async fn a_binding_names_the_agents_action_state_and_lock_the_implementation_cal
         mapped.locks = vec![backend::LockNameInput {
             name: "motion".into(),
             lock: "axes".into(),
+        }];
+        mapped.args = vec![backend::ArgNameInput {
+            method: "carry".into(),
+            name: "distance".into(),
+            arg: "x".into(),
         }];
         pinned
     };
@@ -2432,8 +2438,29 @@ async fn a_binding_names_the_agents_action_state_and_lock_the_implementation_cal
                           "actions": {"carry": {"implementation": on_stage.to_string(), "dependencies": {}}},
                           "names": {"actions": {"carry": "transport"},
                                     "states": {"position": "stage_position"},
-                                    "locks": {"motion": "axes"}}}]})
+                                    "locks": {"motion": "axes"},
+                                    "args": {"carry": {"distance": "x"}}}}]})
     );
+
+    // The call goes over with the stage's own argument, and is still the same call when it is
+    // sent again.
+    let call = AssignInput {
+        dependency: Some("stage".into()),
+        method: Some("carry".into()),
+        parent: Some(assigned.task.to_string()),
+        reference: Some("the-carry".into()),
+        args: json!({"distance": 5}).as_object().unwrap().clone(),
+        ..AssignInput::default()
+    };
+    let send = || backend::assign_with_status(&ctx, &principal, &call, AssignOrigin::default());
+    let carried = send().await.unwrap();
+    let args: Value = sqlx::query_scalar("SELECT args FROM facade_task WHERE id = $1")
+        .bind(carried.task)
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+    assert_eq!(args, json!({"x": 5}));
+    assert_eq!(send().await.unwrap().task, carried.task);
 
     // At run time the flow's guard and lock go to the stage's own.
     let task = assigned.task.to_string();
