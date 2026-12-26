@@ -1,7 +1,7 @@
 //! Canonical args encoding and hash (`facade/provenance/canonical.py`).
 //!
-//! The provenance token carries `ahs` rather than the inline args, which binds the cleartext
-//! args travelling alongside it to the signature. The canonical form is a versioned contract:
+//! The provenance token carries `ahs`, which binds the cleartext args travelling alongside it to
+//! the signature, also when they are too large to be in it. The canonical form is a versioned contract:
 //! a downstream verifier must reproduce exactly these bytes, so a change here is breaking and
 //! must bump [`CANONICALIZATION_VERSION`].
 //!

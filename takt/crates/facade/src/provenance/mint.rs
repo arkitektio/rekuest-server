@@ -14,6 +14,7 @@
 //! | `rcb` | root caused by: the human at the root of the tree |
 //! | `org` | the organization the task runs in, `"<iss>#<org>"` |
 //! | `ahs`, `aha` | the args hash (`canonical`) and how it was computed |
+//! | `arg` | the args themselves, absent past [`MAX_ARGS_BYTES`] (`ahs` still binds them) |
 //! | `aid`, `ach`, `anm` | the action that ran: its id here, its hash (the same function on any instance), its name when assigned |
 
 use serde_json::{json, Map, Value};
@@ -22,6 +23,10 @@ use sqlx::PgConnection;
 use crate::caller_context::CallerContext;
 use crate::provenance::{canonical, keys, principal};
 use crate::settings::{ProvenanceSettings, Settings};
+
+/// The most the `arg` claim may hold, in bytes of canonical args. The token travels in a request
+/// header, which proxies cap at about 8 KB; base64 adds a third.
+pub const MAX_ARGS_BYTES: usize = 4096;
 
 /// `WITH ... root AS (...)`: the root of the tree of task `$1` and who called it, as a [`Root`]
 /// reads them. The depth guards against a corrupt parent cycle (`_MAX_LINEAGE_DEPTH`).
@@ -188,7 +193,7 @@ pub fn mint_token(
         Some(services @ Value::Array(_)) => services.clone(),
         _ => json!([]),
     };
-    let claims = json!({
+    let mut claims = json!({
         "iss": provenance.issuer,
         "aud": audience,
         "sub": sub,
@@ -207,6 +212,9 @@ pub fn mint_token(
         "ach": executor.action_hash,
         "anm": executor.action_name,
     });
+    if canonical::canonicalize_args(task.args).len() <= MAX_ARGS_BYTES {
+        claims["arg"] = Value::Object(task.args.clone());
+    }
     let header = json!({"alg": keys::ALGORITHM, "kid": key.kid(), "typ": "JWT"});
     Ok(Some(key.sign_jwt(&header, &claims)))
 }

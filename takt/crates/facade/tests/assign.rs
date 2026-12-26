@@ -474,6 +474,7 @@ async fn an_assign_is_persisted_dispatched_once_and_deduped() {
     assert_eq!(claims["rtk"], first.task.to_string());
     assert_eq!(claims["aud"], json!(["mikro"]));
     assert_eq!(claims["ahs"], json!(task.args_hash));
+    assert_eq!(claims["arg"], json!({"x": 3}));
     // The action that ran, so a service can say which function made what without asking.
     assert_eq!(claims["aid"], task.action_id.to_string());
     assert!(claims["ach"].as_str().is_some_and(|hash| !hash.is_empty()));

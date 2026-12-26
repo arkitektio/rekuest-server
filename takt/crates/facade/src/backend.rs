@@ -1087,6 +1087,24 @@ fn py_str(value: &Value) -> String {
     }
 }
 
+/// The args with the declared default of every port left empty: what the call runs with, as its
+/// agent reads an empty arg. An empty arg without a default stays as it was given.
+fn with_defaults(args: &Map<String, Value>, ports: &Value) -> Map<String, Value> {
+    let mut filled = args.clone();
+    for port in ports.as_array().into_iter().flatten() {
+        let (Some(key), Some(default)) = (
+            port.get("key").and_then(Value::as_str),
+            port.get("default").filter(|default| !default.is_null()),
+        ) else {
+            continue;
+        };
+        if filled.get(key).is_none_or(Value::is_null) {
+            filled.insert(key.to_owned(), default.clone());
+        }
+    }
+    filled
+}
+
 /// The structures an assignment acts on: `identifier:object` for each STRUCTURE arg, and each
 /// item of a LIST of them; an open port (`*`) by the identifier its value names
 /// (`acted_on_from_args`).
@@ -2208,7 +2226,7 @@ fn check_it_is_the_same_call(existing: &ExistingRow, input: &AssignInput) -> Bac
 struct NewTask {
     action: i64,
     args: Map<String, Value>,
-    /// Of the args as they were called with, where those differ (a carry's).
+    /// Of the args as they were called with, where those differ (a carry's, a default filled in).
     args_hash: Option<String>,
     reference: String,
     parent: Option<i64>,
@@ -2766,6 +2784,12 @@ async fn assign_traced(
             .map_err(|e| BackendError::Refused(format!("The action's ports do not parse: {e}")))?;
         validate_assignment_args(&ports, &input.args).map_err(BackendError::Refused)?;
     }
+    // Kept, signed and handed over with its defaults: the action may declare others tomorrow.
+    let filled_input = AssignInput {
+        args: with_defaults(&input.args, &action.args),
+        ..input.clone()
+    };
+    let input = &filled_input;
     let state_requires = input.state_requires.clone().unwrap_or_default();
     if !state_requires.is_empty() && implementation.higher_order_for_id.is_some() {
         return Err(BackendError::Refused(
@@ -3334,6 +3358,8 @@ async fn assign_higher_order(
     )
     .await?;
     let lower_args = build_lower_args(config, &input.args).map_err(BackendError::Refused)?;
+    let lower_called_with = args_hash(&lower_args);
+    let lower_args = with_defaults(&lower_args, &lower_action.args);
     let lower_dependencies =
         build_lower_dependencies(config, &higher_dependencies).map_err(BackendError::Refused)?;
     let reference = input
@@ -3379,6 +3405,7 @@ async fn assign_higher_order(
     let lower_root = root.unwrap_or(higher_task);
     let child = NewTask {
         args: lower_args.clone(),
+        args_hash: Some(lower_called_with),
         reference: uuid::Uuid::new_v4().to_string(),
         parent: Some(higher_task),
         root: Some(lower_root),
@@ -4027,6 +4054,21 @@ mod tests {
         assert_eq!(
             acted_on_from_args(args.as_object().unwrap(), &ports),
             vec!["@mikro/image:1", "@mikro/entity:2"]
+        );
+    }
+
+    #[test]
+    fn an_empty_arg_runs_with_its_default() {
+        let ports = json!([
+            {"key": "threshold", "kind": "FLOAT", "nullable": true, "default": 0.4},
+            {"key": "left_out", "kind": "INT", "nullable": true, "default": 3},
+            {"key": "given", "kind": "BOOL", "nullable": true, "default": true},
+            {"key": "diameter", "kind": "FLOAT", "nullable": true, "default": null},
+        ]);
+        let args = json!({"threshold": null, "given": false, "diameter": null});
+        assert_eq!(
+            Value::Object(with_defaults(args.as_object().unwrap(), &ports)),
+            json!({"threshold": 0.4, "left_out": 3, "given": false, "diameter": null})
         );
     }
 

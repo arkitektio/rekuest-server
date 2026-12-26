@@ -97,10 +97,9 @@ invariant is opt-in, so dispatch keeps working until an operator declares the po
 
 ## Token vocabulary
 
-One token is minted per assignment (not per output). It stays **flat and fixed-size** — short
-claims, two id pointers (parent + root) rather than the full chain, and a 32-byte args hash rather
-than inline args — so it never approaches the ~8 KB `Authorization` / gRPC-metadata ceilings, and the
-only way it could grow is if a claim started scaling with payload or tree depth. None does.
+One token is minted per assignment (not per output). It stays **flat and bounded** — short
+claims, two id pointers (parent + root) rather than the full chain, and the args only up to 4 KB
+(`MAX_ARGS_BYTES`) — so it stays under the ~8 KB `Authorization` / gRPC-metadata ceilings.
 
 Standard **RFC-registered** claims keep their canonical names for interoperability. Rekuest's **own**
 claims use compact three-letter symbols.
@@ -131,6 +130,7 @@ is the verifier's job, not Rekuest's.
 | `rcb` | root caused by | the **human** principal at the root of the tree (invariant: always human) |
 | `ahs` | args hash | SHA-256 of the canonicalized args |
 | `aha` | args hash alg | the canonicalization algorithm/version, so a verifier can recompute `ahs` |
+| `arg` | args | the args themselves, as an object; absent when their canonical form is over 4 KB |
 
 **`sub` vs `rcb`.** For a top-level assignment they coincide (both the initiating human). For a
 sub-assignment, `sub` is whatever caused this hop (possibly an agent/service) while `rcb` still points
@@ -141,9 +141,15 @@ accountable* party.
 and tree root. The complete lineage is reconstructed downstream from recorded facts, so token size is
 independent of tree depth.
 
-**`ahs` + `aha`, not inline args.** The args travel in the clear alongside the token (the agent needs
-them to execute); the hash binds them to the signature. `aha` (currently `sha256-canonical-v1`) names
-the canonical form so any verifier reproduces the exact bytes before hashing — see *Canonicalization*.
+**`arg`, bound by `ahs` + `aha`.** A service records what a task was called with, so what it made can
+be found by it ("every mask with a flow threshold under 0.4"). They are the args the task **runs**
+with: an arg left empty has the default its action declares, so the record still holds when the
+action declares another. (`Task.args_hash` in the database is of the args as they were *called* with:
+it tells a repeated assign.) Args over 4 KB are left out; `ahs` binds them all the same, so a service
+that gets them another way can still check them. `aha` (currently `sha256-canonical-v1`) names the
+canonical form, so any verifier reproduces the exact bytes before hashing — see *Canonicalization*.
+
+The token is signed, not encrypted: whoever it is presented to reads the args.
 
 ### Example payload
 
@@ -163,7 +169,8 @@ the canonical form so any verifier reproduces the exact bytes before hashing —
   "rtk": "9b1a…",                   // root == self
   "rcb": "user-42",                 // accountable human at the root
   "ahs": "e3b0c44298fc1c14…",       // sha256 of canonicalized args
-  "aha": "sha256-canonical-v1"
+  "aha": "sha256-canonical-v1",
+  "arg": { "image": { "__identifier": "@mikro/image", "object": "7" }, "flow_threshold": 0.4 }
 }
 ```
 
