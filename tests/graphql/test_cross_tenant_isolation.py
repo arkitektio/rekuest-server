@@ -32,6 +32,8 @@ from facade.schema import schema
 from tests.factories import (
     TEST_TOKEN,
     _build_state_for_agent,
+    build_task_event,
+    build_task_for_agent_caller,
     create_action_for_organization,
     create_agent_for_registry,
 )
@@ -177,6 +179,25 @@ class TestCrossTenantIsolation:
         assert result.errors or result.data.get("state") is None, (
             "org A fetched org B's State by id"
         )
+
+    async def test_single_event_lookup_is_scoped(
+        self, authenticated_context: HttpContext
+    ) -> None:
+        """event(id) fetched by bare id: org A could read what org B's tasks recorded."""
+        t = await _seed_two_tenants("xt-event-by-id")
+        read = "query Q($id: ID!) { event(id: $id) { id } }"
+        answers = {}
+        for side in ("a", "b"):
+            task = await build_task_for_agent_caller(t[side].agent.pk, f"xt-ev-{side}")
+            event = await build_task_event(task.pk, kind="LOG", message="private")
+            answers[side] = await schema.execute(
+                read,
+                context_value=t["a"].context,
+                variable_values={"id": str(event.pk)},
+            )
+
+        assert not answers["a"].errors, answers["a"].errors
+        assert answers["b"].errors, "org A read org B's event"
 
     async def test_states_are_scoped_to_the_callers_organization(
         self, authenticated_context: HttpContext
