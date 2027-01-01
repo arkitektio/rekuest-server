@@ -20,7 +20,7 @@ ports are part of it.
 
 ``@rekuest/agent`` is declared in the contract (actions take agents as structures) but not bound
 here: an agent is never put in a collaboration, so a guest reads a shared task's ``agent`` as
-null. rekuest does not mount its own manifest (``service.urls``): it catalogues itself.
+null. Nor is ``@rekuest/mediastore``: its pictures are the organization's. rekuest does not mount its own manifest (``service.urls``): it catalogues itself.
 """
 
 from collections.abc import Iterable
