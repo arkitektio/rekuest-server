@@ -349,6 +349,9 @@ class Query:
     scripts: list[types.Script] = field(
         description="The scripts the organization keeps: Python that calls actions, run by an agent."
     )
+    staged_bloks: list[types.StagedBlok] = field(
+        description="The drafts of bloks staged to be looked at, last changed first."
+    )
     wiregrams: list[types.Wiregram] = field(
         description="The automation documents the organization imported."
     )
@@ -679,6 +682,10 @@ class Query:
             scoped_get(models.ScriptRevision, info, id, field="script__organization"),
         )
 
+    @field(description="Fetch a staged blok by ID.")
+    def staged_blok(self, info: Info, id: strawberry.ID) -> types.StagedBlok:
+        return cast(types.StagedBlok, scoped_get(models.StagedBlok, info, id))
+
     @field(description="Fetch a wiregram by ID.")
     def wiregram(self, info: Info, id: strawberry.ID) -> types.Wiregram:
         return cast(types.Wiregram, scoped_get(models.Wiregram, info, id))
@@ -916,6 +923,16 @@ class Mutation:
         scope="rekuest_write",
         resolver=mutations.delete_script,
         description="Delete a script and all its revisions.",
+    )
+    stage_blok = mutation(
+        scope="rekuest_write",
+        resolver=mutations.stage_blok,
+        description="Keep a draft of a blok and the picture of it, in place of the caller's draft of the same name. The picture before it is deleted. Nothing is checked, and no blok is made.",
+    )
+    delete_staged_blok = mutation(
+        scope="rekuest_write",
+        resolver=mutations.delete_staged_blok,
+        description="Delete a staged blok and its picture.",
     )
     import_wiregram = automation(
         resolver=mutations.import_wiregram,

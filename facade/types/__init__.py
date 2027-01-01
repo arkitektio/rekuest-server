@@ -24,6 +24,7 @@ from . import (
     script,
     session,
     shelve,
+    staged_blok,
     state,
     structure,
     task,
@@ -81,6 +82,7 @@ from .schedule import Schedule
 from .script import Script, ScriptDependency, ScriptFunction, ScriptRevision
 from .session import Session, SessionBoundary, TaskBoundary
 from .shelve import MemoryDrawer, MemoryShelve
+from .staged_blok import StagedBlok
 from .state import (
     JSONPatch,
     Patch,
@@ -148,6 +150,7 @@ __all__ = [
     "ScriptDependency",
     "ScriptFunction",
     "ScriptRevision",
+    "StagedBlok",
     "SignalDeclaration",
     "Trigger",
     "Collection",
@@ -245,6 +248,7 @@ _SUBMODULES = (
     implementation,
     session,
     shelve,
+    staged_blok,
     state,
     structure,
     testcase,

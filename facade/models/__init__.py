@@ -52,11 +52,13 @@ from .implementation import (
     Resolution,
     ResolvedDependency,
 )
+from .live_blok import LiveBlok
 from .resource import Resource, ResourceBlock, Thing
 from .schedule import Schedule
 from .script import Script, ScriptRevision
 from .session import CallerSession, SweepBeat
 from .signal import Firing, ObjectDescriptors, Signal, SignalDeclaration, Trigger
+from .staged_blok import StagedBlok
 from .state import (
     Patch,
     Session,
@@ -103,6 +105,8 @@ __all__ = [
     # scripts
     "Script",
     "ScriptRevision",
+    # drafts
+    "StagedBlok",
     # structures
     "Service",
     "StructureDeclaration",
@@ -157,6 +161,7 @@ __all__ = [
     "BlokAgentMapping",
     "BlokArgPort",
     "BlokRevision",
+    "LiveBlok",
     # threed
     "Asset",
     "AgentAsset",

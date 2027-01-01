@@ -45,3 +45,12 @@ class TaskBlokStatus(str, Enum):
     DISMISSED = "DISMISSED"
     GONE = "GONE"
     SHOWN = "SHOWN"
+
+
+@strawberry.enum(
+    description="How a live inform ended: DONE, FAILED (what showed it failed) or STOPPED (it was cancelled)."
+)
+class TaskBlokEnd(str, Enum):
+    DONE = "DONE"
+    FAILED = "FAILED"
+    STOPPED = "STOPPED"

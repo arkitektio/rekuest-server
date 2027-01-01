@@ -982,7 +982,10 @@ impl Session {
                     watch.rows.clear();
                 }
                 let rows = snapshot["rows"].as_array().into_iter().flatten();
-                for row in rows.chain(snapshot.get("latest")) {
+                for row in rows
+                    .chain(snapshot.get("latest"))
+                    .chain(snapshot.get("blok"))
+                {
                     self.note_row(name, row);
                 }
                 self.resync(name, why, snapshot, cursor)
@@ -1056,6 +1059,11 @@ impl Session {
             Topic::AgentTasks(_) => {
                 if let Some(payload) = kante::channel::payload_of(&message, channels::AGENT_TASK) {
                     self.list_item(name, payload.clone());
+                }
+            }
+            Topic::Blok(_) => {
+                if let Some(blok) = kante::channel::payload_of(&message, channels::LIVE_BLOK) {
+                    self.list_item(name, json!({ "update": blok }));
                 }
             }
             Topic::AgentsOrg => {

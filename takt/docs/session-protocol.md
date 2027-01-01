@@ -129,6 +129,7 @@ session and topic, the window never sees it. Each topic has **one** cursor kind,
 | `state:{agent}/{interface}` | patches of one state | `(agent_session, global_rev)` | `facade_patch`, `facade_snapshot` |
 | `states:{agent}` | patches of all its states | `(agent_session, global_rev)` | as above |
 | `latest:{agent}/{interface}` | the task the agent's action last ran as, and what changes it | none: snapshot on (re)watch | `facade_task`, `facade_taskevent` |
+| `blok:{materialization}` | a live inform as it is now (`{blok: …}`, then `{update: …}`), whole at every change: `args`, the `blok` it draws, `ended`; the highest `revision` wins | none: snapshot on (re)watch | `facade_liveblok`, `facade_materializedblok` |
 
 Lists (`tasks:*`, `agents:org`, `agent:*/tasks`) carry no cursor on purpose: what a list needs
 after a gap is its **current** rows, not every change it missed. A resume sends the window's

@@ -86,7 +86,7 @@ SCOPES = [
 ALL = "rekuest_all"
 
 #: What rekuest itself hosts: its agents, as something an action can take, its tasks, which a
-#: collaboration can hold (``rekuest.service``), and the pictures an action returns. It catalogues this beside its peers'
+#: collaboration can hold (``rekuest.service``), and the drafts of bloks. It catalogues this beside its peers'
 #: declarations (``facade.service_catalog.catalogue_self``).
 HOSTS = Hosts(
     structures=[
@@ -108,9 +108,9 @@ HOSTS = Hosts(
             description="One run of an action on an agent, with its progress, logs and results. A root task is a workflow someone started; the tasks it caused are its children. What can be shared with a guest through a collaboration.",
         ),
         Structure(
-            identifier="@rekuest/mediastore",
-            label="Picture",
-            description="The stored bytes of a picture a task made of its own work, such as a blok drawn to be looked at.",
+            identifier="@rekuest/stagedblok",
+            label="Staged blok",
+            description="A draft of a blok and the one picture of it. Staging it again replaces both.",
         ),
     ]
 )

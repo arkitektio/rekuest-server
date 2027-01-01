@@ -157,6 +157,7 @@ pub fn reply_for_duplicate(frame: &AgentFrame) -> Option<Answer> {
         | FromAgent::Paused { .. }
         | FromAgent::Held { .. }
         | FromAgent::Inform { .. }
+        | FromAgent::InformUpdate { .. }
         | FromAgent::Resumed { .. }
         | FromAgent::Effect { .. } => Some((200, json!({}))),
         _ => Some((200, json!({"duplicate": true}))),

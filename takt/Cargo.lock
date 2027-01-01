@@ -57,9 +57,9 @@ dependencies = [
 
 [[package]]
 name = "arkitekt-spec"
-version = "0.30.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec476b377d54fdd95f9ff44f7d7b9a935449c6aa1446d3e4e30eeb0baa623dd4"
+checksum = "c429ad237d6388d74e97cfdd66782620a72c635d613e85a9e5cb4b360ed9a099"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2104,9 +2104,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "rekuest-protocol"
-version = "0.30.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e956c5cc006a8d0952af5e476b045dbdefe1e754a82932a9d5d3473eae5d653"
+checksum = "f62695dbc66b1d226b7c7ff6196152d0e8d1ed90bcbebacb1dfa870c72b5c7cf"
 dependencies = [
  "arkitekt-spec",
  "serde",

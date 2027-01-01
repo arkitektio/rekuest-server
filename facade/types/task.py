@@ -55,6 +55,12 @@ class TaskBlok:
     created_at: datetime.datetime = strawberry.field(
         description="When the task showed it."
     )
+    live: bool = strawberry.field(
+        description="Whether the task keeps changing it: follow takt's `blok:<materializedBlok>` session topic while it has not `ended`."
+    )
+    ended: enums.TaskBlokEnd | None = strawberry.field(
+        description="How a live inform ended: as its task said, else as the task itself did. Null while it is live, and for a blok that never was."
+    )
 
 
 @strawberry.type(
@@ -126,11 +132,30 @@ def _agents_of(
     ]
 
 
+_STOPPED_KINDS = ("CANCELLED", "INTERRUPTED")
+
+
+def _live_end(
+    task: models.Task, said: list[dict[str, object]]
+) -> enums.TaskBlokEnd | None:
+    """How the live inform ``said`` is about ended: by its newest event, else with its task."""
+    ended = said[-1].get("ended") if said else None
+    if ended is not None:
+        return enums.TaskBlokEnd(str(ended))
+    if not task.is_done:
+        return None
+    if task.latest_event_kind == "COMPLETED":
+        return enums.TaskBlokEnd.DONE
+    if task.latest_event_kind in _STOPPED_KINDS:
+        return enums.TaskBlokEnd.STOPPED
+    return enums.TaskBlokEnd.FAILED
+
+
 def task_bloks(task: models.Task, info: Info | None = None) -> list[TaskBlok]:
     """The bloks ``task`` showed, oldest first, each with where it stands (read off its events).
 
     An ask's ``HELD`` event names its materialization; the ``DECIDED`` that follows it is its
-    answer. An inform's ``INFORM`` event names it.
+    answer. An inform's ``INFORM`` event names it; a live one has another when it ends.
 
     For a guest (``info`` of their request), only the materializations in their collaborations:
     those of the bloks the task made from its BSX come with a shared task, those of a blok an
@@ -162,6 +187,12 @@ def task_bloks(task: models.Task, info: Info | None = None) -> list[TaskBlok]:
         event = events[named] if named is not None else None
         role = enums.TaskBlokRole(materialized.task_role or "INFORM")
         values, decided_by = None, None
+        said = [
+            e["value"]
+            for e in events
+            if e["kind"] == "INFORM" and (e["value"] or {}).get("blok") == key
+        ]
+        live = any(value.get("live") for value in said)
         if role == enums.TaskBlokRole.INFORM:
             status = enums.TaskBlokStatus.SHOWN
         else:
@@ -194,6 +225,8 @@ def task_bloks(task: models.Task, info: Info | None = None) -> list[TaskBlok]:
                 values=cast("scalars.Args | None", values),
                 decided_by=decided_by,
                 created_at=event["created_at"] if event else materialized.created_at,
+                live=live,
+                ended=_live_end(task, said) if live else None,
             )
         )
     return bloks

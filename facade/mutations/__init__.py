@@ -86,6 +86,7 @@ from .schedule import (
 from .script import create_script, delete_script, revise_script, update_script
 from .shortcut import bind_shortcut, create_shortcut, delete_shortcut, unbind_shortcut
 from .space import create_space, reset_placement, save_placement, set_range
+from .staged_blok import delete_staged_blok, stage_blok
 from .test import create_test_case, create_test_result
 from .trigger import create_trigger, delete_trigger, fire_trigger, update_trigger
 from .wiregram import delete_wiregram, export_wiregram, import_wiregram
@@ -132,6 +133,8 @@ __all__ = [
     "revise_script",
     "update_script",
     "delete_script",
+    "stage_blok",
+    "delete_staged_blok",
     "import_wiregram",
     "delete_wiregram",
     "export_wiregram",

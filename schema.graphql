@@ -3814,6 +3814,11 @@ input DeleteShortcutInput {
   id: ID!
 }
 
+"""Input for deleting a staged blok."""
+input DeleteStagedBlokInput {
+  id: ID!
+}
+
 enum DemandKind {
   ARGS
   RETURNS
@@ -5891,6 +5896,14 @@ type Mutation {
   deleteScript(input: DeleteScriptInput!): ID! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
 
   """
+  Keep a draft of a blok and the picture of it, in place of the caller's draft of the same name. The picture before it is deleted. Nothing is checked, and no blok is made.
+  """
+  stageBlok(input: StageBlokInput!): StagedBlok! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """Delete a staged blok and its picture."""
+  deleteStagedBlok(input: DeleteStagedBlokInput!): ID! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """
   Import a wiregram: one document of schedules and triggers. All or nothing; importing the same key again updates what it created and removes what it no longer lists.
   """
   importWiregram(input: WiregramInput!): Wiregram! @auth(required_scopes: ["rekuest_automate"], any_role_of: ["rekuest_automator"])
@@ -6724,6 +6737,9 @@ type Query {
   """
   scripts(pagination: OffsetPaginationInput): [Script!]! @auth(required_scopes: ["rekuest_read"])
 
+  """The drafts of bloks staged to be looked at, last changed first."""
+  stagedBloks(pagination: OffsetPaginationInput): [StagedBlok!]! @auth(required_scopes: ["rekuest_read"])
+
   """The automation documents the organization imported."""
   wiregrams(pagination: OffsetPaginationInput): [Wiregram!]! @auth(required_scopes: ["rekuest_read"])
 
@@ -7005,6 +7021,9 @@ type Query {
 
   """Fetch one revision of a script by ID."""
   scriptRevision(id: ID!): ScriptRevision! @auth(required_scopes: ["rekuest_read"])
+
+  """Fetch a staged blok by ID."""
+  stagedBlok(id: ID!): StagedBlok! @auth(required_scopes: ["rekuest_read"])
 
   """Fetch a wiregram by ID."""
   wiregram(id: ID!): Wiregram! @auth(required_scopes: ["rekuest_read"])
@@ -8730,6 +8749,55 @@ input SpaceOrder @oneOf {
   name: Ordering
 }
 
+"""A draft of a blok and its picture."""
+input StageBlokInput {
+  """
+  What the draft is called. Staging under a name again replaces the caller's draft of that name, its picture included.
+  """
+  name: String!
+
+  """
+  The draft as BSX. It is kept as it is: one that would not save can be staged too.
+  """
+  source: String!
+
+  """
+  The media store holding its picture, uploaded by the caller for this draft.
+  """
+  preview: ID!
+
+  """The sample values it was drawn with."""
+  demo: AnyDefault = null
+
+  """The width it was drawn at, in CSS pixels."""
+  width: Int = null
+}
+
+"""
+A draft of a blok, staged to be looked at, and the one picture of it. Staging it again replaces both; nothing of it is a blok until it is created as one.
+"""
+type StagedBlok {
+  id: ID!
+  name: String!
+
+  """The user whose draft it is."""
+  creator: User!
+
+  """The draft as BSX, kept as sent: it may not check."""
+  source: String!
+
+  """The sample values it was drawn with."""
+  demo: AnyDefault!
+
+  """The width it was drawn at, in CSS pixels."""
+  width: Int
+
+  """What it looks like."""
+  preview: MediaStore!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
 """
 A state an agent keeps up to date and shares, such as a stage's position.
 """
@@ -9634,6 +9702,25 @@ type TaskBlok {
 
   """When the task showed it."""
   createdAt: DateTime!
+
+  """
+  Whether the task keeps changing it: follow takt's `blok:<materializedBlok>` session topic while it has not `ended`.
+  """
+  live: Boolean!
+
+  """
+  How a live inform ended: as its task said, else as the task itself did. Null while it is live, and for a blok that never was.
+  """
+  ended: TaskBlokEnd
+}
+
+"""
+How a live inform ended: DONE, FAILED (what showed it failed) or STOPPED (it was cancelled).
+"""
+enum TaskBlokEnd {
+  DONE
+  FAILED
+  STOPPED
 }
 
 """

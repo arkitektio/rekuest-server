@@ -160,13 +160,18 @@ async fn delete_task_bloks(conn: &mut PgConnection, tasks: &[i64]) -> Result<(),
     shown.sort_unstable();
     shown.dedup();
     delete_materialized_bloks(conn, &shown).await?;
+    delete_owned_bloks(conn, &owned).await
+}
+
+/// Bloks tasks made from their BSX, which nothing shows any more, with everything below them.
+pub async fn delete_owned_bloks(conn: &mut PgConnection, owned: &[i64]) -> Result<(), sqlx::Error> {
     if owned.is_empty() {
         return Ok(());
     }
     let dependencies = ids(
         conn,
         "SELECT id FROM facade_blokdependency WHERE blok_id = ANY($1)",
-        &owned,
+        owned,
     )
     .await?;
     delete_blok_dependencies(conn, &dependencies).await?;
@@ -176,7 +181,7 @@ async fn delete_task_bloks(conn: &mut PgConnection, tasks: &[i64]) -> Result<(),
         "DELETE FROM facade_blokargport WHERE blok_id = ANY($1)",
         "DELETE FROM facade_blok WHERE id = ANY($1)",
     ] {
-        exec(conn, statement, &owned).await?;
+        exec(conn, statement, owned).await?;
     }
     Ok(())
 }

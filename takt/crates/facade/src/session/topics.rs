@@ -43,6 +43,8 @@ pub enum Topic {
     States(i64),
     /// The task an agent's action last ran as, kept current (`latestTask`).
     Latest { agent: i64, interface: String },
+    /// A live inform a task shows, by its materialization: as it is now, whole at every change.
+    Blok(i64),
 }
 
 impl Topic {
@@ -56,6 +58,7 @@ impl Topic {
             Some(("task", rest)) => id(rest).map(Topic::Task),
             Some(("children", rest)) => id(rest).map(Topic::Children),
             Some(("states", rest)) => id(rest).map(Topic::States),
+            Some(("blok", rest)) => id(rest).map(Topic::Blok),
             Some(("agent", rest)) => rest
                 .strip_suffix("/tasks")
                 .and_then(id)
@@ -91,6 +94,7 @@ impl Topic {
             Topic::State { agent, interface } => format!("state:{agent}/{interface}"),
             Topic::States(id) => format!("states:{id}"),
             Topic::Latest { agent, interface } => format!("latest:{agent}/{interface}"),
+            Topic::Blok(id) => format!("blok:{id}"),
         }
     }
 
@@ -105,6 +109,7 @@ impl Topic {
             Topic::AgentsOrg => &[channels::AGENT_UPDATED],
             Topic::State { .. } => &[channels::PATCH, channels::STATE_UPDATE],
             Topic::States(_) => &[channels::PATCH],
+            Topic::Blok(_) => &[channels::LIVE_BLOK],
         }
     }
 }
@@ -162,6 +167,21 @@ pub async fn bind(ctx: &Context, who: &Who, topic: Topic) -> Result<Bound, Watch
                 _ => format!("child_tasks_{task}"),
             };
             (None, vec![group])
+        }
+        Topic::Blok(materialized) => {
+            let visible: Option<bool> = sqlx::query_scalar(
+                "SELECT a.organization_id = $2 FROM facade_materializedblok m
+                   JOIN facade_task t ON t.id = m.owner_task_id
+                   JOIN facade_agent a ON a.id = t.agent_id WHERE m.id = $1",
+            )
+            .bind(materialized)
+            .bind(org)
+            .fetch_optional(&ctx.db)
+            .await?;
+            if visible != Some(true) {
+                return Err(not_visible("blok of a task", materialized));
+            }
+            (None, vec![crate::signals::live_blok(*materialized)])
         }
         Topic::AgentTasks(agent) | Topic::States(agent) => {
             agent_visible(ctx, *agent, org).await?;
@@ -517,6 +537,10 @@ pub async fn list_snapshot(ctx: &Context, who: &Who, bound: &Bound) -> Result<Va
         }
         Topic::AgentsOrg => agent_rows(ctx, who.organization, limit).await?,
         Topic::Latest { .. } => return Ok(latest_snapshot(ctx, bound.implementation).await?),
+        Topic::Blok(materialized) => {
+            let blok = crate::task_bloks::live_blok(&ctx.db, *materialized).await?;
+            return Ok(json!({ "blok": blok }));
+        }
         _ => vec![],
     };
     Ok(json!({ "rows": rows }))
@@ -565,6 +589,13 @@ pub async fn list_changes(
             )
         }
         Topic::AgentsOrg => return agent_rows(ctx, who.organization, limit).await,
+        Topic::Blok(materialized) => {
+            let blok = crate::task_bloks::live_blok(&ctx.db, *materialized).await?;
+            return Ok(blok
+                .and_then(|blok| serde_json::to_value(blok).ok())
+                .into_iter()
+                .collect());
+        }
         _ => return Ok(vec![]),
     };
     let rows: Vec<TaskRow> = sqlx::query_as(&format!(

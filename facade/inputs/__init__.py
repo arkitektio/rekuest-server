@@ -100,6 +100,11 @@ from .script import (
     ScriptFunctionInput,
     UpdateScriptInput,
 )
+from .staged_blok import (
+    DeleteStagedBlokInput,
+    StageBlokInput,
+    StageBlokInputModel,
+)
 from .task import (
     AddTaskTriggerInput,
     AddTaskTriggerInputModel,
@@ -184,6 +189,9 @@ __all__ = [
     "CreateTriggerInput",
     "TriggerIdInput",
     "FireTriggerInput",
+    "DeleteStagedBlokInput",
+    "StageBlokInput",
+    "StageBlokInputModel",
     "CreateScriptInput",
     "CreateScriptInputModel",
     "DeleteScriptInput",

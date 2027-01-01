@@ -31,8 +31,8 @@ use crate::consumers::connections::Control;
 use crate::context::Context;
 use crate::message_router;
 use crate::messages::{
-    AgentFrame, Diagnostic, FromAgent, Limits, ToAgent, ToAgentFrame, FEATURE_LOCKS, FEATURE_POSE,
-    FEATURE_PROTOCOL_2,
+    AgentFrame, Diagnostic, FromAgent, Limits, ToAgent, ToAgentFrame, FEATURE_LIVE_INFORM,
+    FEATURE_LOCKS, FEATURE_POSE, FEATURE_PROTOCOL_2,
 };
 use crate::persist::positions;
 use crate::persist::{caller_ops, leases, reconcile};
@@ -532,7 +532,11 @@ async fn register(
         agent: agent.to_string(),
         hash: Some(hash).filter(|hash| !hash.is_empty()),
         diagnostics,
-        features: vec![FEATURE_POSE.into(), FEATURE_LOCKS.into()],
+        features: vec![
+            FEATURE_POSE.into(),
+            FEATURE_LOCKS.into(),
+            FEATURE_LIVE_INFORM.into(),
+        ],
         limits: Some(Limits {
             max_frame_bytes: MAX_FRAME_BYTES as u64,
             send_window: SEND_WINDOW,

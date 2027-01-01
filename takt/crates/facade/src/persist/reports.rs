@@ -498,6 +498,7 @@ pub async fn on_report(ctx: &Context, agent: i64, frame: &AgentFrame) -> Persist
             task,
             message,
             blok,
+            inform,
         } => {
             // Shown while the task carries on: the blok, then the event naming it.
             let Some(row) = agent_task(ctx, agent, task).await? else {
@@ -506,18 +507,66 @@ pub async fn on_report(ctx: &Context, agent: i64, frame: &AgentFrame) -> Persist
             if row.is_done {
                 return Ok(true);
             }
-            let Some(materialized) =
-                crate::task_bloks::shown(ctx, agent, row.id, crate::task_bloks::INFORM, blok)
-                    .await?
-            else {
-                return Ok(true);
+            let value = if let Some(name) = inform {
+                let Some(shown) =
+                    crate::task_bloks::shown_live(ctx, agent, row.id, name, blok).await?
+                else {
+                    return Ok(true);
+                };
+                if !shown.news {
+                    return Ok(true); // it goes on where it was
+                }
+                serde_json::json!({"blok": shown.materialized.to_string(), "live": true})
+            } else {
+                let Some(materialized) =
+                    crate::task_bloks::shown(ctx, agent, row.id, crate::task_bloks::INFORM, blok)
+                        .await?
+                else {
+                    return Ok(true);
+                };
+                serde_json::json!({"blok": materialized.to_string()})
             };
             let event = NewEvent {
                 message: message.clone().filter(|m| !m.is_empty()),
-                value: Some(serde_json::json!({"blok": materialized.to_string()})),
+                value: Some(value),
                 ..NewEvent::stamped(stamp)
             };
             record_event(ctx, agent, task, "INFORM", event).await?;
+        }
+        FromAgent::InformUpdate {
+            task,
+            inform,
+            args,
+            source,
+            ended,
+        } => {
+            // Only its end is for the record: what changed meanwhile is the blok's own.
+            let Some(row) = agent_task(ctx, agent, task).await? else {
+                return Ok(true);
+            };
+            if row.is_done {
+                return Ok(true);
+            }
+            let over = crate::task_bloks::updated(
+                ctx,
+                agent,
+                row.id,
+                inform,
+                args,
+                source.as_deref(),
+                *ended,
+            )
+            .await?;
+            if let Some((materialized, end)) = over.zip(*ended) {
+                let event = NewEvent {
+                    value: Some(serde_json::json!({
+                        "blok": materialized.to_string(),
+                        "ended": crate::task_bloks::end_name(end),
+                    })),
+                    ..NewEvent::stamped(stamp)
+                };
+                record_event(ctx, agent, task, "INFORM", event).await?;
+            }
         }
         FromAgent::Completed { task } => {
             finalize_from_agent(ctx, agent, frame, task, "COMPLETED", None).await?

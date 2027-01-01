@@ -20,6 +20,7 @@ from .agent import (
 from .blok import (
     MaterializationScope,
     MaterializationScopeChoices,
+    TaskBlokEnd,
     TaskBlokRole,
     TaskBlokRoleChoices,
     TaskBlokStatus,
@@ -69,6 +70,7 @@ __all__ = [
     # blok
     "MaterializationScope",
     "MaterializationScopeChoices",
+    "TaskBlokEnd",
     "TaskBlokRole",
     "TaskBlokRoleChoices",
     "TaskBlokStatus",

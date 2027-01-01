@@ -138,6 +138,28 @@ pub fn task_events(task: i64) -> String {
     format!("task_events_{task}")
 }
 
+/// The group of one live inform (`blok:<id>` of a caller session).
+pub fn live_blok(materialized: i64) -> String {
+    format!("live_blok_{materialized}")
+}
+
+/// A live inform changed: whoever follows it is sent it whole.
+pub async fn live_blok_changed(ctx: &Context, materialized: i64) {
+    match crate::task_bloks::live_blok(&ctx.db, materialized).await {
+        Ok(Some(blok)) => {
+            publish(
+                ctx,
+                channels::LIVE_BLOK,
+                &blok,
+                vec![live_blok(materialized)],
+            )
+            .await
+        }
+        Ok(None) => {}
+        Err(e) => tracing::error!(materialized, "live blok fan-out failed: {e}"),
+    }
+}
+
 /// The event kinds a task's record is made of (progress, results, the end): what the
 /// implementation's feed carries. Logs and lifecycle chatter change nothing a viewer shows.
 fn is_reported(kind: &str) -> bool {

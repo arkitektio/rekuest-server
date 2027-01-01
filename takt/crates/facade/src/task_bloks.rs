@@ -28,7 +28,7 @@ use rekuest_core::values::validate_assignment_args;
 use crate::catalog_validation::{
     dump_diagnostics, validate_blok_against_catalog, Catalog, Diagnostic,
 };
-use crate::messages::TaskBlok;
+use crate::messages::{InformEnd, TaskBlok};
 use crate::mutations::blok::sync_blok_dependencies;
 use crate::registration::{stored_components, stored_demo};
 
@@ -459,19 +459,338 @@ pub async fn shown(
         }
         Err(TaskBlokError::Refused(reason)) => {
             tx.rollback().await?;
-            tracing::info!(agent, task, role, "refused a task's blok: {reason}");
-            crate::transport::broadcast(
-                ctx,
-                agent,
-                crate::messages::ToAgent::BlokRefused {
-                    task: task.to_string(),
-                    reason,
-                },
-                false,
-            )
-            .await;
+            tell_refused(ctx, agent, task, None, reason).await;
             Ok(None)
         }
         Err(TaskBlokError::Db(e)) => Err(e.into()),
+    }
+}
+
+async fn tell_refused(
+    ctx: &crate::context::Context,
+    agent: i64,
+    task: i64,
+    inform: Option<&str>,
+    reason: String,
+) {
+    tracing::info!(agent, task, inform, "refused a task's blok: {reason}");
+    crate::transport::broadcast(
+        ctx,
+        agent,
+        crate::messages::ToAgent::BlokRefused {
+            task: task.to_string(),
+            reason,
+            inform: inform.map(str::to_owned),
+        },
+        false,
+    )
+    .await;
+}
+
+// ---------------------------------------------------------------------------------------------
+// live informs: shown once, then changed in place (`facade_liveblok`)
+
+/// A live inform as it is now: what its followers are sent, whole each time. `revision` orders
+/// them, as the channel layer does not.
+#[derive(Debug, Clone, sqlx::FromRow, serde::Serialize)]
+pub struct LiveBlok {
+    /// The materialization.
+    #[serde(serialize_with = "as_string")]
+    pub id: i64,
+    /// The blok it draws: another one once it was redrawn.
+    #[serde(serialize_with = "as_string")]
+    pub blok: i64,
+    pub args: Value,
+    pub revision: i64,
+    pub ended: Option<String>,
+}
+
+fn as_string<S: serde::Serializer>(id: &i64, s: S) -> Result<S::Ok, S::Error> {
+    s.collect_str(id)
+}
+
+/// The live inform `materialized` is; `None` for any other materialization.
+pub async fn live_blok(
+    db: impl sqlx::PgExecutor<'_>,
+    materialized: i64,
+) -> Result<Option<LiveBlok>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT m.id, m.blok_id AS blok, m.args, l.revision, l.ended
+           FROM facade_liveblok l JOIN facade_materializedblok m ON m.id = l.materialized_blok_id
+          WHERE m.id = $1",
+    )
+    .bind(materialized)
+    .fetch_optional(db)
+    .await
+}
+
+/// What became of showing a live inform.
+pub struct LiveShown {
+    pub materialized: i64,
+    /// Whether it is news to the task's record: shown for the first time, or again after it ended.
+    pub news: bool,
+}
+
+/// Show `sent` as the live inform `name` of `task`. A name the task showed already (a resumed
+/// run, a frame sent again) goes on as the same materialization, as `sent` says it is now.
+/// `None` when it was refused, after telling the agent.
+pub async fn shown_live(
+    ctx: &crate::context::Context,
+    agent: i64,
+    task: i64,
+    name: &str,
+    sent: &TaskBlok,
+) -> crate::persist::PersistResult<Option<LiveShown>> {
+    let mut tx = ctx.db.begin().await?;
+    match show_live(&mut tx, agent, task, name, sent).await {
+        Ok(shown) => {
+            tx.commit().await?;
+            crate::signals::live_blok_changed(ctx, shown.materialized).await;
+            Ok(Some(shown))
+        }
+        Err(TaskBlokError::Refused(reason)) => {
+            tx.rollback().await?;
+            tell_refused(ctx, agent, task, Some(name), reason).await;
+            Ok(None)
+        }
+        Err(TaskBlokError::Db(e)) => Err(e.into()),
+    }
+}
+
+async fn show_live(
+    conn: &mut PgConnection,
+    agent: i64,
+    task: i64,
+    name: &str,
+    sent: &TaskBlok,
+) -> Result<LiveShown, TaskBlokError> {
+    let before: Option<(i64, Option<String>)> = sqlx::query_as(
+        "SELECT materialized_blok_id, ended FROM facade_liveblok
+          WHERE task_id = $1 AND name = $2 FOR UPDATE",
+    )
+    .bind(task)
+    .bind(name)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let made = make_task_blok(conn, agent, task, INFORM, sent).await?;
+    // Its args are the materialization's.
+    let kept = serde_json::to_value(TaskBlok {
+        args: None,
+        ..sent.clone()
+    })
+    .expect("a task's blok serializes");
+    let Some((materialized, ended)) = before else {
+        sqlx::query(
+            "INSERT INTO facade_liveblok (task_id, name, materialized_blok_id, sent) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(task)
+        .bind(name)
+        .bind(made)
+        .bind(kept)
+        .execute(&mut *conn)
+        .await?;
+        return Ok(LiveShown {
+            materialized: made,
+            news: true,
+        });
+    };
+    put_in_place(conn, materialized, made).await?;
+    sqlx::query(
+        "UPDATE facade_liveblok SET sent = $2, ended = NULL, revision = revision + 1, updated_at = now()
+          WHERE materialized_blok_id = $1",
+    )
+    .bind(materialized)
+    .bind(kept)
+    .execute(&mut *conn)
+    .await?;
+    Ok(LiveShown {
+        materialized,
+        news: ended.is_some(),
+    })
+}
+
+/// `materialized` shows what `made` was made to: its blok, args and agents. `made` goes, and so
+/// does the blok `materialized` showed, when the task owns it.
+async fn put_in_place(
+    conn: &mut PgConnection,
+    materialized: i64,
+    made: i64,
+) -> Result<(), sqlx::Error> {
+    let old: i64 =
+        sqlx::query_scalar("SELECT blok_id FROM facade_materializedblok WHERE id = $1 FOR UPDATE")
+            .bind(materialized)
+            .fetch_one(&mut *conn)
+            .await?;
+    sqlx::query(
+        "UPDATE facade_materializedblok m
+            SET blok_id = made.blok_id, name = made.name, args = made.args, updated_at = now()
+           FROM facade_materializedblok made WHERE m.id = $1 AND made.id = $2",
+    )
+    .bind(materialized)
+    .bind(made)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM facade_blokagentmapping WHERE materialized_blok_id = $1")
+        .bind(materialized)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE facade_blokagentmapping SET materialized_blok_id = $1 WHERE materialized_blok_id = $2",
+    )
+    .bind(materialized)
+    .bind(made)
+    .execute(&mut *conn)
+    .await?;
+    crate::deletion::delete_materialized_bloks(&mut *conn, &[made]).await?;
+    let owned: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM facade_blok WHERE id = $1 AND owner_task_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM facade_materializedblok WHERE blok_id = $1)",
+    )
+    .bind(old)
+    .fetch_all(&mut *conn)
+    .await?;
+    crate::deletion::delete_owned_bloks(conn, &owned).await
+}
+
+/// Change the live inform `name` of `task`, or end it: its materialization when this ended it.
+/// One that is not shown, or ended already, stays as it is. A change that cannot be made is
+/// refused to the agent and leaves what is shown, but an end counts all the same.
+pub async fn updated(
+    ctx: &crate::context::Context,
+    agent: i64,
+    task: i64,
+    name: &str,
+    args: &Map<String, Value>,
+    source: Option<&str>,
+    ended: Option<InformEnd>,
+) -> crate::persist::PersistResult<Option<i64>> {
+    let mut tx = ctx.db.begin().await?;
+    let changed = match change_live(&mut tx, agent, task, name, args, source, ended).await {
+        Ok(changed) => {
+            tx.commit().await?;
+            changed
+        }
+        Err(TaskBlokError::Refused(reason)) => {
+            tx.rollback().await?;
+            tell_refused(ctx, agent, task, Some(name), reason).await;
+            if ended.is_none() {
+                return Ok(None);
+            }
+            let mut tx = ctx.db.begin().await?;
+            let changed =
+                match change_live(&mut tx, agent, task, name, &Map::new(), None, ended).await {
+                    Ok(changed) => changed,
+                    Err(TaskBlokError::Db(e)) => return Err(e.into()),
+                    Err(TaskBlokError::Refused(_)) => None,
+                };
+            tx.commit().await?;
+            changed
+        }
+        Err(TaskBlokError::Db(e)) => return Err(e.into()),
+    };
+    if let Some(materialized) = changed {
+        crate::signals::live_blok_changed(ctx, materialized).await;
+    }
+    Ok(changed.filter(|_| ended.is_some()))
+}
+
+#[derive(sqlx::FromRow)]
+struct LiveRow {
+    materialized_blok_id: i64,
+    sent: Value,
+    args: Value,
+    ports: Value,
+}
+
+async fn change_live(
+    conn: &mut PgConnection,
+    agent: i64,
+    task: i64,
+    name: &str,
+    args: &Map<String, Value>,
+    source: Option<&str>,
+    ended: Option<InformEnd>,
+) -> Result<Option<i64>, TaskBlokError> {
+    let row: Option<LiveRow> = sqlx::query_as(
+        "SELECT l.materialized_blok_id, l.sent, m.args, b.args AS ports
+           FROM facade_liveblok l
+           JOIN facade_materializedblok m ON m.id = l.materialized_blok_id
+           JOIN facade_blok b ON b.id = m.blok_id
+          WHERE l.task_id = $1 AND l.name = $2 AND l.ended IS NULL
+            FOR UPDATE OF l",
+    )
+    .bind(task)
+    .bind(name)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        tracing::debug!(
+            task,
+            name,
+            "no such live inform (any more); dropping its update"
+        );
+        return Ok(None);
+    };
+    let materialized = row.materialized_blok_id;
+    let mut merged = row.args.as_object().cloned().unwrap_or_default();
+    merged.extend(args.clone());
+    let mut kept = None;
+    if let Some(source) = source {
+        let before: TaskBlok = serde_json::from_value(row.sent).unwrap_or_default();
+        if before.source.is_none() {
+            return Err(refused(format!(
+                "The inform {name:?} was not made from a source, so it cannot be redrawn."
+            )));
+        }
+        let sent = TaskBlok {
+            source: Some(source.to_owned()),
+            ..before
+        };
+        let made = make_task_blok(
+            conn,
+            agent,
+            task,
+            INFORM,
+            &TaskBlok {
+                args: Some(merged),
+                ..sent.clone()
+            },
+        )
+        .await?;
+        put_in_place(conn, materialized, made).await?;
+        kept = Some(serde_json::to_value(sent).expect("a task's blok serializes"));
+    } else if !args.is_empty() {
+        let ports: Vec<ArgPortInputModel> = serde_json::from_value(row.ports).unwrap_or_default();
+        if !ports.is_empty() {
+            validate_assignment_args(&ports, &merged)
+                .map_err(|e| refused(format!("The blok's args do not fit: {e}")))?;
+        }
+        sqlx::query(
+            "UPDATE facade_materializedblok SET args = $2, updated_at = now() WHERE id = $1",
+        )
+        .bind(materialized)
+        .bind(Value::Object(merged))
+        .execute(&mut *conn)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE facade_liveblok
+            SET sent = COALESCE($2, sent), ended = $3, revision = revision + 1, updated_at = now()
+          WHERE materialized_blok_id = $1",
+    )
+    .bind(materialized)
+    .bind(kept)
+    .bind(ended.map(end_name))
+    .execute(&mut *conn)
+    .await?;
+    Ok(Some(materialized))
+}
+
+/// An end as the row and the task's record say it.
+pub fn end_name(end: InformEnd) -> &'static str {
+    match end {
+        InformEnd::Done => "DONE",
+        InformEnd::Failed => "FAILED",
+        InformEnd::Stopped => "STOPPED",
     }
 }
