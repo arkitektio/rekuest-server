@@ -21,6 +21,7 @@ from . import (
     implementation,
     module,
     schedule,
+    script,
     session,
     shelve,
     state,
@@ -77,6 +78,7 @@ from .implementation import Implementation, ImplementationInteraction
 from .module import BaseCatalog, Module
 from .resource import Opening, Resource, ResourceBlock, Thing, ThingSource
 from .schedule import Schedule
+from .script import Script, ScriptDependency, ScriptFunction, ScriptRevision
 from .session import Session, SessionBoundary, TaskBoundary
 from .shelve import MemoryDrawer, MemoryShelve
 from .state import (
@@ -142,6 +144,10 @@ __all__ = [
     "Signal",
     "Firing",
     "Wiregram",
+    "Script",
+    "ScriptDependency",
+    "ScriptFunction",
+    "ScriptRevision",
     "SignalDeclaration",
     "Trigger",
     "Collection",
@@ -227,6 +233,7 @@ _SUBMODULES = (
     action,
     agent,
     schedule,
+    script,
     wiregram,
     trigger,
     task,

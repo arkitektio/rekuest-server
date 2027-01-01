@@ -54,6 +54,7 @@ from .implementation import (
 )
 from .resource import Resource, ResourceBlock, Thing
 from .schedule import Schedule
+from .script import Script, ScriptRevision
 from .session import CallerSession, SweepBeat
 from .signal import Firing, ObjectDescriptors, Signal, SignalDeclaration, Trigger
 from .state import (
@@ -99,6 +100,9 @@ __all__ = [
     "Wiregram",
     "SignalDeclaration",
     "Trigger",
+    # scripts
+    "Script",
+    "ScriptRevision",
     # structures
     "Service",
     "StructureDeclaration",

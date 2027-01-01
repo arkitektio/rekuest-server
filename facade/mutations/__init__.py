@@ -83,6 +83,7 @@ from .schedule import (
     trigger_schedule,
     update_schedule,
 )
+from .script import create_script, delete_script, revise_script, update_script
 from .shortcut import bind_shortcut, create_shortcut, delete_shortcut, unbind_shortcut
 from .space import create_space, reset_placement, save_placement, set_range
 from .test import create_test_case, create_test_result
@@ -127,6 +128,10 @@ __all__ = [
     "update_trigger",
     "delete_trigger",
     "fire_trigger",
+    "create_script",
+    "revise_script",
+    "update_script",
+    "delete_script",
     "import_wiregram",
     "delete_wiregram",
     "export_wiregram",

@@ -346,6 +346,9 @@ class Query:
     signals: list[types.Signal] = field(
         description="Signals services sent about the organization's objects, for inspection."
     )
+    scripts: list[types.Script] = field(
+        description="The scripts the organization keeps: Python that calls actions, run by an agent."
+    )
     wiregrams: list[types.Wiregram] = field(
         description="The automation documents the organization imported."
     )
@@ -665,6 +668,17 @@ class Query:
             info.context.request.organization.id, kind.value, identifier, [compiled]
         ).count()
 
+    @field(description="Fetch a script by ID.")
+    def script(self, info: Info, id: strawberry.ID) -> types.Script:
+        return cast(types.Script, scoped_get(models.Script, info, id))
+
+    @field(description="Fetch one revision of a script by ID.")
+    def script_revision(self, info: Info, id: strawberry.ID) -> types.ScriptRevision:
+        return cast(
+            types.ScriptRevision,
+            scoped_get(models.ScriptRevision, info, id, field="script__organization"),
+        )
+
     @field(description="Fetch a wiregram by ID.")
     def wiregram(self, info: Info, id: strawberry.ID) -> types.Wiregram:
         return cast(types.Wiregram, scoped_get(models.Wiregram, info, id))
@@ -882,6 +896,26 @@ class Mutation:
     fire_trigger = automation(
         resolver=mutations.fire_trigger,
         description="Fire a trigger on a stored signal by hand (a replay). The run is created whether or not the signal satisfies the trigger, and logged as a firing of its own.",
+    )
+    create_script = mutation(
+        scope="rekuest_write",
+        resolver=mutations.create_script,
+        description="Keep a script: Python that calls actions, with what it takes, returns and needs. Nothing is run.",
+    )
+    revise_script = mutation(
+        scope="rekuest_write",
+        resolver=mutations.revise_script,
+        description="Write a script's next revision, whole, on top of the head it was made from: refused when the script changed since. Content equal to the head's writes nothing.",
+    )
+    update_script = mutation(
+        scope="rekuest_write",
+        resolver=mutations.update_script,
+        description="Rename a script, or say anew what it is for.",
+    )
+    delete_script = mutation(
+        scope="rekuest_write",
+        resolver=mutations.delete_script,
+        description="Delete a script and all its revisions.",
     )
     import_wiregram = automation(
         resolver=mutations.import_wiregram,

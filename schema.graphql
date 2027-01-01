@@ -3379,6 +3379,45 @@ input CreateScheduleInput {
   policy: TaskPolicy! = ASK
 }
 
+"""A new script, with its first revision."""
+input CreateScriptInput {
+  """
+  The script: Python with an `async def main`. It is kept, never run here.
+  """
+  source: String!
+
+  """What it takes."""
+  args: [ArgPortInput!] = []
+
+  """What it returns."""
+  returns: [ReturnPortInput!] = []
+
+  """The agents it needs, as demands."""
+  dependencies: [AgentDependencyInput!] = []
+
+  """
+  The functions its source calls by name, each an action of a dependency.
+  """
+  functions: [ScriptFunctionInput!] = []
+
+  """
+  The bloks of the action it is deployed as, one per context and phase: how a client shows a run of it, and starts one. They name its dependencies by key.
+  """
+  bloks: [ActionBlokInput!] = []
+
+  """What changed and why, in a sentence; kept with the revision."""
+  message: String = null
+
+  """The task that writes this, one the calling client's agent runs."""
+  task: ID = null
+
+  """A human-readable name."""
+  name: String!
+
+  """What it is for."""
+  description: String = null
+}
+
 """The input for creating a shortcut."""
 input CreateShortcutInput {
   """
@@ -3759,6 +3798,11 @@ input DeleteImplementationInput {
 """Input for deleting a materialized blok."""
 input DeleteMaterializedBlokInput {
   """The ID of the materialized blok to delete."""
+  id: ID!
+}
+
+"""Input for deleting a script."""
+input DeleteScriptInput {
   id: ID!
 }
 
@@ -5831,6 +5875,22 @@ type Mutation {
   fireTrigger(input: FireTriggerInput!): Firing! @auth(required_scopes: ["rekuest_automate"], any_role_of: ["rekuest_automator"])
 
   """
+  Keep a script: Python that calls actions, with what it takes, returns and needs. Nothing is run.
+  """
+  createScript(input: CreateScriptInput!): Script! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """
+  Write a script's next revision, whole, on top of the head it was made from: refused when the script changed since. Content equal to the head's writes nothing.
+  """
+  reviseScript(input: ReviseScriptInput!): Script! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """Rename a script, or say anew what it is for."""
+  updateScript(input: UpdateScriptInput!): Script! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """Delete a script and all its revisions."""
+  deleteScript(input: DeleteScriptInput!): ID! @auth(required_scopes: ["rekuest_write"], any_role_of: ["rekuest_editor"])
+
+  """
   Import a wiregram: one document of schedules and triggers. All or nothing; importing the same key again updates what it created and removes what it no longer lists.
   """
   importWiregram(input: WiregramInput!): Wiregram! @auth(required_scopes: ["rekuest_automate"], any_role_of: ["rekuest_automator"])
@@ -6659,6 +6719,11 @@ type Query {
   """
   signals(filters: SignalFilter, ordering: [SignalOrder!]! = [], pagination: OffsetPaginationInput): [Signal!]! @auth(required_scopes: ["rekuest_read"])
 
+  """
+  The scripts the organization keeps: Python that calls actions, run by an agent.
+  """
+  scripts(pagination: OffsetPaginationInput): [Script!]! @auth(required_scopes: ["rekuest_read"])
+
   """The automation documents the organization imported."""
   wiregrams(pagination: OffsetPaginationInput): [Wiregram!]! @auth(required_scopes: ["rekuest_read"])
 
@@ -6934,6 +6999,12 @@ type Query {
   How many of the organization's stored signals of this kind and structure satisfy the conditions: the uncapped count behind `matchingSignals`. Fires nothing.
   """
   matchingSignalCount(kind: SignalKind!, identifier: String!, conditions: AnyDefault = null): Int! @auth(required_scopes: ["rekuest_read"])
+
+  """Fetch a script by ID."""
+  script(id: ID!): Script! @auth(required_scopes: ["rekuest_read"])
+
+  """Fetch one revision of a script by ID."""
+  scriptRevision(id: ID!): ScriptRevision! @auth(required_scopes: ["rekuest_read"])
 
   """Fetch a wiregram by ID."""
   wiregram(id: ID!): Wiregram! @auth(required_scopes: ["rekuest_read"])
@@ -7464,6 +7535,47 @@ input RevertBlokInput {
   task: ID = null
 }
 
+"""
+A new revision of a script, written whole, on top of the head it was made from.
+"""
+input ReviseScriptInput {
+  """
+  The script: Python with an `async def main`. It is kept, never run here.
+  """
+  source: String!
+
+  """What it takes."""
+  args: [ArgPortInput!] = []
+
+  """What it returns."""
+  returns: [ReturnPortInput!] = []
+
+  """The agents it needs, as demands."""
+  dependencies: [AgentDependencyInput!] = []
+
+  """
+  The functions its source calls by name, each an action of a dependency.
+  """
+  functions: [ScriptFunctionInput!] = []
+
+  """
+  The bloks of the action it is deployed as, one per context and phase: how a client shows a run of it, and starts one. They name its dependencies by key.
+  """
+  bloks: [ActionBlokInput!] = []
+
+  """What changed and why, in a sentence; kept with the revision."""
+  message: String = null
+
+  """The task that writes this, one the calling client's agent runs."""
+  task: ID = null
+
+  """The script to revise."""
+  script: ID!
+
+  """The revision this was made from. Refused unless it is still the head."""
+  base: ID!
+}
+
 """A dependency as a blok revision declares it."""
 type RevisionDependency {
   key: String!
@@ -7795,6 +7907,131 @@ What an assign does when what it books is taken. NOW_ONLY: refuse a task that sh
 enum SchedulePolicy {
   NOW_ONLY
   ALLOW_SCHEDULE
+}
+
+"""
+Python that calls actions, kept to run again: what it says is its head. It runs in an agent, never on the server.
+"""
+type Script {
+  id: ID!
+  name: String!
+
+  """What it is for."""
+  description: String
+
+  """The user it was first saved as."""
+  creator: User
+
+  """The latest revision."""
+  head: ScriptRevision
+
+  """Its history."""
+  revisions: [ScriptRevision!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+"""An agent a script needs, said as demands."""
+type ScriptDependency {
+  """
+  What the script calls it: a parameter of its `main`, or what its functions name.
+  """
+  key: String!
+
+  """Only agents of this app may be bound to it."""
+  app: String
+
+  """Only agents of this version may be bound to it."""
+  version: String
+  description: String
+  optional: Boolean!
+
+  """
+  Whether the server may pick the agent; otherwise whoever starts the script does.
+  """
+  autoResolvable: Boolean!
+  minViableInstances: Int
+  maxViableInstances: Int
+
+  """The actions the agent must have."""
+  actionDependencies: [ActionDependency!]!
+
+  """The states the agent must have."""
+  stateDependencies: [StateDependency!]!
+}
+
+"""
+A function a script's source calls by name, and the action of a dependency it is.
+"""
+type ScriptFunction {
+  name: String!
+
+  """The key of the dependency."""
+  dependency: String!
+
+  """The key of the action among the dependency's action dependencies."""
+  action: String!
+}
+
+"""
+A function a script's source calls by name, and the action of a dependency it is.
+"""
+input ScriptFunctionInput {
+  """What the source calls it."""
+  name: String!
+
+  """The key of the dependency whose agent runs it."""
+  dependency: String!
+
+  """The key of the action among that dependency's action dependencies."""
+  action: String!
+}
+
+"""One state of a script, never changed once written."""
+type ScriptRevision {
+  id: ID!
+
+  """The place of this revision in its script's history, from 1."""
+  number: Int!
+  script: Script!
+
+  """The revision this one was made from; null for the first."""
+  parent: ScriptRevision
+
+  """The script: Python with an `async def main`."""
+  source: String!
+
+  """
+  sha256 of everything this revision says: source, ports, dependencies, functions and bloks.
+  """
+  contentHash: String!
+
+  """The user it was written as."""
+  author: User
+
+  """The task that wrote it, e.g. the turn that ran it first."""
+  task: Task
+
+  """What changed and why, in a sentence."""
+  message: String
+  createdAt: DateTime!
+
+  """What it takes."""
+  args: [ArgPort!]!
+
+  """What it returns."""
+  returns: [ReturnPort!]!
+
+  """The agents it needs, as demands: what fits them runs it."""
+  dependencies: [ScriptDependency!]!
+
+  """The functions its source calls by name."""
+  functions: [ScriptFunction!]!
+
+  """
+  Its args, returns, dependencies, functions and bloks as one JSON value, in the wire spelling (snake_case keys, nulls left out): what an agent runs it from, and a deployment declares.
+  """
+  document: AnyDefault!
 }
 
 type SearchAssignWidget implements AssignWidget {
@@ -10459,6 +10696,13 @@ input UpdateScheduleInput {
   The policy of every run it creates: ASK (the default) holds a child an agent asks for until a person approves it; AUTO runs it unattended. A waiting run is re-planned with it.
   """
   policy: TaskPolicy = null
+}
+
+"""What to call a script; a part left out stays."""
+input UpdateScriptInput {
+  id: ID!
+  name: String = null
+  description: String = null
 }
 
 """Rename a thing, or change its label."""

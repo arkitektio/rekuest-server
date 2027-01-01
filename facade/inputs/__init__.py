@@ -90,6 +90,16 @@ from .resource import (
     UpdateThingInputModel,
 )
 from .schedule import CreateScheduleInput, ScheduleIdInput, UpdateScheduleInput
+from .script import (
+    CreateScriptInput,
+    CreateScriptInputModel,
+    DeleteScriptInput,
+    ReviseScriptInput,
+    ReviseScriptInputModel,
+    ScriptContentModel,
+    ScriptFunctionInput,
+    UpdateScriptInput,
+)
 from .task import (
     AddTaskTriggerInput,
     AddTaskTriggerInputModel,
@@ -174,6 +184,14 @@ __all__ = [
     "CreateTriggerInput",
     "TriggerIdInput",
     "FireTriggerInput",
+    "CreateScriptInput",
+    "CreateScriptInputModel",
+    "DeleteScriptInput",
+    "ReviseScriptInput",
+    "ReviseScriptInputModel",
+    "ScriptContentModel",
+    "ScriptFunctionInput",
+    "UpdateScriptInput",
     "WiregramInput",
     "WireScheduleInput",
     "WireTriggerInput",

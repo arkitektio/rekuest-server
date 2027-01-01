@@ -392,22 +392,6 @@ def _edited(
     )
 
 
-def _task_of(caller: CallerContext, task_id: str | None) -> models.Task | None:
-    """The task a write is made by, which must be one the calling client's agent runs."""
-    if task_id is None:
-        return None
-    try:
-        return models.Task.objects.get(
-            id=task_id,
-            agent__client=caller.client,
-            agent__organization=caller.organization,
-        )
-    except models.Task.DoesNotExist:
-        raise PermissionError(
-            f"Task {task_id} is not one of this client's agents runs."
-        ) from None
-
-
 @transaction.atomic
 def edit_blok(info: Info, input: inputs.EditBlokInput) -> types.BlokEdit:
     """Edit a blok in one write: on the blok itself, or through a materialization with its bindings there.
@@ -419,7 +403,7 @@ def edit_blok(info: Info, input: inputs.EditBlokInput) -> types.BlokEdit:
     """
     model = input.to_pydantic()
     caller = CallerContext.from_info(info)
-    task = _task_of(caller, model.task)
+    task = caller.task(model.task)
     if model.materialized_blok is not None:
         mblok = scoped_get(
             models.MaterializedBlok,
@@ -574,7 +558,7 @@ def revert_blok(info: Info, input: inputs.RevertBlokInput) -> types.BlokRevision
         content_of_revision(earlier),
         base=base,
         author=caller.user,
-        task=_task_of(caller, input.task),
+        task=caller.task(input.task),
         message=message,
     )
     return cast("types.BlokRevision", revision)

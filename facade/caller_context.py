@@ -31,6 +31,21 @@ class CallerContext:
             user=self.user, client=self.client, organization=self.organization
         )[0]
 
+    def task(self, task_id: str | None) -> models.Task | None:
+        """The task a write is made by, which must be one the calling client's agent runs."""
+        if task_id is None:
+            return None
+        try:
+            return models.Task.objects.get(
+                id=task_id,
+                agent__client=self.client,
+                agent__organization=self.organization,
+            )
+        except models.Task.DoesNotExist:
+            raise PermissionError(
+                f"Task {task_id} is not one of this client's agents runs."
+            ) from None
+
     @classmethod
     def from_info(cls, info: Info) -> CallerContext:
         """The identity of a GraphQL request.
